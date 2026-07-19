@@ -1,0 +1,304 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import {
+  applyFeedback,
+  createEmptyFeedbackState,
+  deriveSceneFeedbackSummary,
+  deriveUserFeedbackSignals,
+  normalizeContentPool,
+  normalizeFeedbackState,
+  recommendForScene,
+  recordPlayback,
+  recordRecommendation,
+  scoreVideoForScene
+} from "../src/recommendation-core/recommender.mjs";
+import {
+  ORDINAL_LEVELS,
+  assertExpectedMockPool,
+  inspectContentPool,
+  validateVideoItem
+} from "../src/recommendation-core/schema.mjs";
+
+const sceneCards = await readJson("data/scene-cards.json");
+const contentPool = await readJson("data/content-pool.json");
+const userProfiles = await readJson("data/user-profiles.json");
+const cleanedPool = normalizeContentPool(contentPool);
+const items = cleanedPool.items;
+const techProfile = userProfiles.find((profile) => profile.profile_id === "profile_tech_analyst");
+const calmProfile = userProfiles.find((profile) => profile.profile_id === "profile_calm_listener");
+const visualProfile = userProfiles.find((profile) => profile.profile_id === "profile_visual_entertainment");
+const focusScene = sceneCards.find((scene) => scene.scene_id === "scene_focus");
+const sleepScene = sceneCards.find((scene) => scene.scene_id === "scene_sleep");
+
+test("500 条原始内容经 schema 分类与去重后得到 480 条候选", () => {
+  const report = assertExpectedMockPool(contentPool);
+  assert.equal(contentPool.items.length, 500);
+  assert.equal(report.availableCount, 484);
+  assert.equal(report.expiredCount, 4);
+  assert.equal(report.invalidCount, 12);
+  assert.equal(report.duplicateRows, 4);
+  assert.equal(items.length, 480);
+  assert.equal(new Set(items.map((video) => video.video_id)).size, 480);
+});
+
+test("可推荐视频完整覆盖八类标签和统一五级枚举", () => {
+  const requiredFields = ["topics", "content_types", "creator_styles", "duration_bucket", "information_density", "listenability", "visual_dependency", "emotional_intensity"];
+  const levelFields = ["information_density", "listenability", "visual_dependency", "emotional_intensity"];
+  for (const video of items) {
+    assert.deepEqual(validateVideoItem(video), []);
+    for (const field of requiredFields) assert.ok(video.ai_tags[field], `${video.video_id} 缺少 ${field}`);
+    for (const field of levelFields) assert.ok(ORDINAL_LEVELS.includes(video.ai_tags[field]), `${video.video_id}/${field}`);
+  }
+  for (const field of levelFields) {
+    const values = new Set(items.map((video) => video.ai_tags[field]));
+    assert.deepEqual([...values].sort(), [...ORDINAL_LEVELS].sort(), field);
+  }
+});
+
+test("未知等级不会静默降级", () => {
+  const invalid = makeVideo("unknown-level", { visual_dependency: "medium_high" });
+  assert.ok(validateVideoItem(invalid).some((error) => error.code === "unknown_level"));
+  const brokenPool = structuredClone(contentPool);
+  brokenPool.items[0].ai_tags.visual_dependency = "medium_high";
+  assert.throws(() => assertExpectedMockPool(brokenPool), /未知等级/);
+  assert.throws(() => normalizeContentPool(brokenPool), /未知等级/);
+});
+
+test("纪录片画面依赖不再被映射为 very_low", () => {
+  const documentary = items.filter((video) => video._mock.archetype_id === "documentary");
+  assert.equal(documentary.length, 24);
+  assert.ok(documentary.every((video) => ["medium", "high", "very_high"].includes(video.ai_tags.visual_dependency)));
+});
+
+test("三种用户画像和四张 Scene Card 只使用五级枚举", () => {
+  for (const profile of userProfiles) assertOrdinalPreferences(profile.consumption_preferences);
+  for (const scene of sceneCards) {
+    assertOrdinalPreferences(scene.preferences);
+    assert.equal(scene.feedback_summary, undefined);
+  }
+});
+
+test("每种用户和场景组合返回规则 Top 1、Top 20 和清洗诊断", () => {
+  for (const profile of userProfiles) {
+    for (const scene of sceneCards) {
+      const result = recommendForScene(sceneCards, contentPool, scene.scene_id, profile);
+      assert.ok(result.top?.video.title);
+      assert.ok(result.top?.reason);
+      assert.equal(result.candidates.length, 20);
+      assert.equal(result.diagnostics.poolSize, 500);
+      assert.equal(result.diagnostics.recommendablePoolSize, 480);
+      assert.equal(result.diagnostics.schemaInvalidCount, 12);
+      assert.ok(result.scene.feedback_summary);
+    }
+  }
+});
+
+test("科技用户对同一 AI 视频的用户匹配分高于温和人声用户", () => {
+  const video = makeVideo("ai-controlled", {
+    topics: ["AI", "科技"],
+    content_types: ["深度分析"],
+    creator_styles: ["严谨理性"],
+    information_density: "high",
+    listenability: "high",
+    visual_dependency: "low",
+    emotional_intensity: "low"
+  });
+  const tech = scoreVideoForScene(video, focusScene, techProfile).breakdown.raw.userProfile;
+  const calm = scoreVideoForScene(video, focusScene, calmProfile).breakdown.raw.userProfile;
+  assert.ok(tech > calm + 0.3, `${tech} 应明显高于 ${calm}`);
+});
+
+test("睡前场景稳定惩罚高画面依赖和高情绪内容", () => {
+  const lowStimulus = makeVideo("sleep-low", {
+    topics: ["人文", "故事"], content_types: ["故事叙述"], creator_styles: ["温和陪伴"],
+    information_density: "low", listenability: "very_high", visual_dependency: "very_low", emotional_intensity: "low", pace: "relaxed"
+  });
+  const highStimulus = makeVideo("sleep-high", {
+    topics: ["人文", "故事"], content_types: ["故事叙述"], creator_styles: ["温和陪伴"],
+    information_density: "low", listenability: "very_high", visual_dependency: "very_high", emotional_intensity: "very_high", pace: "relaxed"
+  });
+  const calmState = createEmptyFeedbackState(calmProfile.profile_id);
+  const low = scoreVideoForScene(lowStimulus, sleepScene, calmProfile, calmState);
+  const high = scoreVideoForScene(highStimulus, sleepScene, calmProfile, calmState);
+  assert.ok(low.breakdown.raw.sceneFit > high.breakdown.raw.sceneFit + 0.1);
+  assert.ok(low.score > high.score);
+});
+
+test("重复喜欢十次与喜欢一次完全相同", () => {
+  const video = makeVideo("like-idempotent");
+  const base = createEmptyFeedbackState(techProfile.profile_id);
+  const once = applyFeedback(base, { profileId: techProfile.profile_id, sceneId: "scene_focus", video, action: "like" });
+  let repeated = base;
+  for (let index = 0; index < 10; index += 1) {
+    repeated = applyFeedback(repeated, { profileId: techProfile.profile_id, sceneId: "scene_focus", video, action: "like" });
+  }
+  assert.deepEqual(repeated, once);
+});
+
+test("喜欢改为不喜欢会撤销全部正向影响", () => {
+  const video = makeVideo("reverse-feedback", { topics: ["AI"], content_types: ["教程"], creator_styles: ["严谨理性"] });
+  const base = createEmptyFeedbackState(techProfile.profile_id);
+  const liked = applyFeedback(base, { profileId: techProfile.profile_id, sceneId: "scene_focus", video, action: "like" });
+  const disliked = applyFeedback(liked, { profileId: techProfile.profile_id, sceneId: "scene_focus", video, action: "dislike" });
+  const likedSignals = deriveUserFeedbackSignals(liked);
+  const reversedSignals = deriveUserFeedbackSignals(disliked);
+  assert.equal(likedSignals.liked.topics.AI, 1);
+  assert.deepEqual(reversedSignals.liked.topics, {});
+  assert.equal(reversedSignals.disliked.topics.AI, 1);
+  assert.equal(disliked.videos[video.video_id].content_feedback, "dislike");
+});
+
+test("Profile A 的反馈状态不能用于 Profile B", () => {
+  const stateA = createEmptyFeedbackState(techProfile.profile_id);
+  assert.throws(() => recommendForScene(sceneCards, contentPool, "scene_focus", calmProfile, stateA), /不能用于/);
+});
+
+test("not_fit_scene 只更新对应 Scene Card，不修改全局兴趣", () => {
+  const video = makeVideo("scene-only", { topics: ["AI"], content_types: ["教程"], creator_styles: ["严谨理性"] });
+  const base = createEmptyFeedbackState(techProfile.profile_id);
+  const state = applyFeedback(base, { profileId: techProfile.profile_id, sceneId: "scene_sleep", video, action: "not_fit_scene" });
+  assert.deepEqual(deriveUserFeedbackSignals(state).liked.topics, {});
+  assert.deepEqual(deriveUserFeedbackSignals(state).disliked.topics, {});
+  assert.equal(deriveSceneFeedbackSummary(state, "scene_sleep").not_fit_scene_count, 1);
+  assert.equal(deriveSceneFeedbackSummary(state, "scene_focus").not_fit_scene_count, 0);
+});
+
+test("旧 bad_scene_fit 状态和动作迁移为 not_fit_scene", () => {
+  const video = makeVideo("legacy-not-fit");
+  const legacyState = normalizeFeedbackState({ badSceneFitByScene: { scene_sleep: [video.video_id] } }, techProfile.profile_id);
+  assert.equal(legacyState.videos[video.video_id].scene_feedback.scene_sleep, "not_fit_scene");
+  const viaAlias = applyFeedback(createEmptyFeedbackState(techProfile.profile_id), {
+    profileId: techProfile.profile_id, sceneId: "scene_sleep", video, action: "bad_scene_fit"
+  });
+  assert.equal(viaAlias.videos[video.video_id].scene_feedback.scene_sleep, "not_fit_scene");
+});
+
+test("skip 只抑制后续三轮，之后自动恢复", () => {
+  const skippedVideo = makeVideo("skip-three");
+  const otherVideo = makeVideo("round-driver");
+  let state = applyFeedback(createEmptyFeedbackState(techProfile.profile_id), {
+    profileId: techProfile.profile_id, sceneId: "scene_focus", video: skippedVideo, action: "skip"
+  });
+  for (let round = 0; round < 3; round += 1) {
+    assert.equal(scoreVideoForScene(skippedVideo, focusScene, techProfile, state).eligible, false);
+    state = recordRecommendation(state, { profileId: techProfile.profile_id, sceneId: "scene_focus", video: otherVideo });
+  }
+  assert.equal(scoreVideoForScene(skippedVideo, focusScene, techProfile, state).eligible, true);
+  assert.equal(state.videos[skippedVideo.video_id].delivery_status, "available");
+});
+
+test("later 暂停推荐，resume 后恢复", () => {
+  const video = makeVideo("later-resume");
+  const base = createEmptyFeedbackState(techProfile.profile_id);
+  const saved = applyFeedback(base, { profileId: techProfile.profile_id, sceneId: "scene_focus", video, action: "later" });
+  assert.equal(scoreVideoForScene(video, focusScene, techProfile, saved).eligible, false);
+  const resumed = applyFeedback(saved, { profileId: techProfile.profile_id, sceneId: "scene_focus", video, action: "resume" });
+  assert.equal(scoreVideoForScene(video, focusScene, techProfile, resumed).eligible, true);
+});
+
+test("已推荐和已播放内容具有稳定重复惩罚", () => {
+  const video = makeVideo("repeat-penalty");
+  const base = createEmptyFeedbackState(techProfile.profile_id);
+  const initial = scoreVideoForScene(video, focusScene, techProfile, base).score;
+  const recommendedState = recordRecommendation(base, { profileId: techProfile.profile_id, sceneId: "scene_focus", video });
+  const recommended = scoreVideoForScene(video, focusScene, techProfile, recommendedState).score;
+  const playedState = recordPlayback(recommendedState, { profileId: techProfile.profile_id, video });
+  const played = scoreVideoForScene(video, focusScene, techProfile, playedState).score;
+  const recommendedAgain = recordRecommendation(playedState, { profileId: techProfile.profile_id, sceneId: "scene_focus", video });
+  const playedAfterRecommendation = scoreVideoForScene(video, focusScene, techProfile, recommendedAgain).score;
+  assert.equal(round(initial - recommended), 0.12);
+  assert.equal(round(initial - played), 0.3);
+  assert.equal(round(initial - playedAfterRecommendation), 0.3);
+  assert.equal(recommendedAgain.last_recommended_by_scene.scene_focus, video.video_id);
+});
+
+test("脏数据、过期数据和重复视频不会进入候选", () => {
+  const report = inspectContentPool(contentPool);
+  assert.equal(report.recommendableCount, 480);
+  assert.ok(report.items.every((video) => video.availability === "available"));
+  assert.equal(new Set(report.items.map((video) => video.video_id)).size, report.items.length);
+  assert.ok(report.validationErrors.some((item) => item.errors.some((error) => error.code === "missing_tags")));
+  assert.ok(report.validationErrors.some((item) => item.errors.some((error) => error.code === "missing_duration")));
+});
+
+test("具有共同候选的不同内容池会因新增强候选改变排序", () => {
+  const commonA = makeVideo("common-a", { topics: ["生活"], content_types: ["人声杂谈"], creator_styles: ["松弛闲聊"] });
+  const commonB = makeVideo("common-b", { topics: ["科技"], content_types: ["知识讲解"], creator_styles: ["严谨理性"] });
+  const aiSpecial = makeVideo("ai-special", { topics: ["AI", "科技"], content_types: ["深度分析"], creator_styles: ["数据驱动"], information_density: "high" });
+  const calmSpecial = makeVideo("calm-special", { topics: ["人文", "故事"], content_types: ["故事叙述"], creator_styles: ["温和陪伴"], listenability: "very_high", visual_dependency: "very_low", emotional_intensity: "low", pace: "relaxed" });
+  const poolA = poolOf([commonA, commonB, aiSpecial]);
+  const poolB = poolOf([commonA, commonB, calmSpecial]);
+  const topA = recommendForScene(sceneCards, poolA, "scene_focus", techProfile).top.video.video_id;
+  const topB = recommendForScene(sceneCards, poolB, "scene_focus", techProfile).top.video.video_id;
+  assert.equal(topA, "ai-special");
+  assert.notEqual(topA, topB);
+});
+
+test("同一真实模拟池中用户和场景得到语义符合预期的排序", () => {
+  const techFocus = recommendForScene(sceneCards, contentPool, "scene_focus", techProfile).top.video;
+  const calmSleep = recommendForScene(sceneCards, contentPool, "scene_sleep", calmProfile).top.video;
+  const visualFocus = recommendForScene(sceneCards, contentPool, "scene_focus", visualProfile).top.video;
+  assert.equal(techFocus._mock.archetype_id, "ai");
+  assert.ok(["books", "calm_story", "history"].includes(calmSleep._mock.archetype_id));
+  assert.equal(visualFocus._mock.archetype_id, "film");
+  assert.equal(new Set([techFocus.video_id, calmSleep.video_id, visualFocus.video_id]).size, 3);
+});
+
+test("连续多轮推荐会利用推荐惩罚产生候选轮换", () => {
+  let state = createEmptyFeedbackState(techProfile.profile_id);
+  const ids = [];
+  for (let round = 0; round < 5; round += 1) {
+    const top = recommendForScene(sceneCards, contentPool, "scene_focus", techProfile, state).top;
+    ids.push(top.video.video_id);
+    state = recordRecommendation(state, { profileId: techProfile.profile_id, sceneId: "scene_focus", video: top.video });
+  }
+  assert.ok(new Set(ids).size >= 4, ids.join(", "));
+});
+
+function makeVideo(id, overrides = {}) {
+  const tags = {
+    topics: overrides.topics ?? ["AI"],
+    content_types: overrides.content_types ?? ["深度分析"],
+    creator_styles: overrides.creator_styles ?? ["严谨理性"],
+    duration_bucket: "medium",
+    information_density: overrides.information_density ?? "high",
+    listenability: overrides.listenability ?? "high",
+    listenability_score: 0.75,
+    visual_dependency: overrides.visual_dependency ?? "low",
+    emotional_intensity: overrides.emotional_intensity ?? "low",
+    pace: overrides.pace ?? "steady",
+    suitable_scenes: overrides.suitable_scenes ?? ["scene_focus"],
+    taxonomy_version: "4.0"
+  };
+  return {
+    video_id: id,
+    title: overrides.title ?? id,
+    up_name: overrides.up_name ?? "受控UP",
+    url: `https://example.invalid/video/${id}`,
+    cover_url: `https://example.invalid/covers/${id}.jpg`,
+    duration_seconds: overrides.duration_seconds ?? 1800,
+    source: "controlled_test",
+    collected_at: "2026-07-09T10:00:00.000Z",
+    published_at: "2026-07-08T10:00:00.000Z",
+    basic_stats: { views: 100000, likes: 8000, favorites: 3000 },
+    ai_tags: tags,
+    summary: "受控测试视频。",
+    quality_score: overrides.quality_score ?? 0.9,
+    availability: overrides.availability ?? "available",
+    _mock: { fixture_kind: "controlled", archetype_id: "controlled" }
+  };
+}
+
+function poolOf(videos) {
+  return { schema_version: "4.0", pool_id: "controlled", name: "受控池", generated_at: "2026-07-10T10:00:00.000Z", item_count: videos.length, items: videos };
+}
+
+function assertOrdinalPreferences(preferences) {
+  for (const field of ["information_density", "minimum_listenability", "maximum_visual_dependency", "maximum_emotional_intensity"]) {
+    assert.ok(ORDINAL_LEVELS.includes(preferences[field]), `${field}=${preferences[field]}`);
+  }
+}
+
+function round(value) { return Math.round(value * 1000) / 1000; }
+async function readJson(path) { return JSON.parse(await readFile(path, "utf8")); }

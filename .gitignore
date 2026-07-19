@@ -1,0 +1,4 @@
+.DS_Store
+data/.feedback-state.*.json
+data/.feedback-state.*.json.*.tmp
+node_modules/

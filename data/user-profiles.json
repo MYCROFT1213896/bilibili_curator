@@ -1,0 +1,83 @@
+[
+  {
+    "schema_version": "2.0",
+    "profile_id": "profile_tech_analyst",
+    "name": "科技深度用户",
+    "description": "偏好 AI、科技、商业和高信息密度内容，重视严谨与效率。",
+    "interest_weights": {
+      "topics": { "AI": 1, "科技": 0.95, "商业": 0.82, "行业分析": 0.9, "工作流": 0.86, "财经": 0.65 },
+      "content_types": { "深度分析": 1, "知识讲解": 0.88, "资讯解读": 0.78, "方法论": 0.82, "教程": 0.72 },
+      "creator_styles": { "严谨理性": 1, "数据驱动": 0.96, "叙事沉浸": 0.35, "幽默吐槽": 0.2 }
+    },
+    "consumption_preferences": {
+      "duration_minutes": { "min": 12, "max": 48 },
+      "information_density": "high",
+      "minimum_listenability": "medium",
+      "maximum_visual_dependency": "medium",
+      "maximum_emotional_intensity": "medium",
+      "pace": ["steady", "fast"]
+    },
+    "creator_affinity": { "数据显微镜1": 0.9, "理性观察室2": 0.75 },
+    "avoidance": {
+      "topics": ["搞笑", "游戏"],
+      "content_types": ["高能混剪"],
+      "creator_styles": [],
+      "blocked_creators": []
+    },
+    "exploration": { "novelty_strength": 0.25, "unfamiliar_creator_bonus": 0.05 }
+  },
+  {
+    "schema_version": "2.0",
+    "profile_id": "profile_calm_listener",
+    "name": "温和人声用户",
+    "description": "偏好历史、人文、读书和松弛人声，尤其在睡前避免刺激与画面依赖。",
+    "interest_weights": {
+      "topics": { "历史": 1, "人文": 0.96, "读书": 0.92, "故事": 0.88, "治愈": 0.9, "生活": 0.62 },
+      "content_types": { "故事叙述": 1, "读书分享": 0.95, "人声杂谈": 0.82, "播客": 0.72, "纪录片解说": 0.74 },
+      "creator_styles": { "温和陪伴": 1, "叙事沉浸": 0.9, "松弛闲聊": 0.78, "节奏明快": 0.08 }
+    },
+    "consumption_preferences": {
+      "duration_minutes": { "min": 20, "max": 90 },
+      "information_density": "low",
+      "minimum_listenability": "high",
+      "maximum_visual_dependency": "low",
+      "maximum_emotional_intensity": "low",
+      "pace": ["relaxed", "steady"]
+    },
+    "creator_affinity": { "纸页电台1": 0.9, "慢声陪伴2": 0.85 },
+    "avoidance": {
+      "topics": ["电竞", "搞笑"],
+      "content_types": ["高能混剪", "新闻盘点"],
+      "creator_styles": ["节奏明快"],
+      "blocked_creators": []
+    },
+    "exploration": { "novelty_strength": 0.12, "unfamiliar_creator_bonus": 0.02 }
+  },
+  {
+    "schema_version": "2.0",
+    "profile_id": "profile_visual_entertainment",
+    "name": "视觉娱乐用户",
+    "description": "偏好游戏、影视、旅行和高情绪内容，愿意看屏幕，喜欢短而有冲击力的视频。",
+    "interest_weights": {
+      "topics": { "游戏": 1, "影视": 0.94, "娱乐": 0.9, "旅行": 0.82, "音乐": 0.76, "美食": 0.62 },
+      "content_types": { "游戏实况": 1, "高能混剪": 0.96, "影视解说": 0.88, "旅行记录": 0.82, "音乐表演": 0.7 },
+      "creator_styles": { "节奏明快": 1, "视觉表达": 0.94, "幽默吐槽": 0.86, "温和陪伴": 0.12 }
+    },
+    "consumption_preferences": {
+      "duration_minutes": { "min": 5, "max": 32 },
+      "information_density": "low",
+      "minimum_listenability": "very_low",
+      "maximum_visual_dependency": "very_high",
+      "maximum_emotional_intensity": "high",
+      "pace": ["fast", "steady"]
+    },
+    "creator_affinity": { "高能十分钟1": 0.92, "镜头漫游3": 0.8 },
+    "avoidance": {
+      "topics": ["宏观经济"],
+      "content_types": ["读书分享"],
+      "creator_styles": [],
+      "blocked_creators": []
+    },
+    "exploration": { "novelty_strength": 0.55, "unfamiliar_creator_bonus": 0.1 }
+  }
+]

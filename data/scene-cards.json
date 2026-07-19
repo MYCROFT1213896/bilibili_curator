@@ -1,0 +1,90 @@
+[
+  {
+    "schema_version": "2.0",
+    "scene_id": "scene_commute",
+    "name": "通勤",
+    "type": "preset",
+    "short_description": "移动途中收听，信息密度适中，不持续看屏幕。",
+    "intent": "利用碎片时间获得有价值的信息，同时保持环境注意力。",
+    "context": { "attention_mode": "partial", "screen_availability": "occasional", "desired_outcome": "informed" },
+    "preferences": {
+      "topics": { "科技": 1, "商业": 0.85, "社会观察": 0.8, "历史": 0.65, "知识科普": 0.7 },
+      "content_types": { "资讯解读": 0.9, "知识讲解": 0.85, "深度分析": 0.78, "故事叙述": 0.65, "播客": 0.55 },
+      "creator_styles": { "严谨理性": 0.9, "数据驱动": 0.8, "松弛闲聊": 0.55 },
+      "duration_minutes": { "min": 10, "max": 42 },
+      "information_density": "high",
+      "minimum_listenability": "high",
+      "maximum_visual_dependency": "low",
+      "maximum_emotional_intensity": "medium",
+      "pace": ["steady", "fast"]
+    },
+    "hard_constraints": { "excluded_topics": ["搞笑"], "excluded_content_types": ["高能混剪", "游戏实况"], "minimum_quality": 0.55 },
+    "ranking_weights": { "user_profile": 0.34, "scene_fit": 0.42, "quality": 0.12, "freshness": 0.06, "novelty": 0.06 }
+  },
+  {
+    "schema_version": "2.0",
+    "scene_id": "scene_sleep",
+    "name": "睡前助眠",
+    "type": "preset",
+    "short_description": "睡前放松听，低刺激、慢节奏、人声稳定。",
+    "intent": "降低刺激并自然进入休息状态。",
+    "context": { "attention_mode": "low", "screen_availability": "none", "desired_outcome": "relaxed" },
+    "preferences": {
+      "topics": { "历史": 0.9, "人文": 1, "故事": 0.9, "读书": 0.88, "治愈": 0.92 },
+      "content_types": { "故事叙述": 1, "读书分享": 0.92, "人声杂谈": 0.8, "纪录片解说": 0.72 },
+      "creator_styles": { "温和陪伴": 1, "叙事沉浸": 0.88, "松弛闲聊": 0.7 },
+      "duration_minutes": { "min": 18, "max": 90 },
+      "information_density": "low",
+      "minimum_listenability": "very_high",
+      "maximum_visual_dependency": "low",
+      "maximum_emotional_intensity": "low",
+      "pace": ["relaxed"]
+    },
+    "hard_constraints": { "excluded_topics": ["电竞", "搞笑", "资讯"], "excluded_content_types": ["高能混剪", "新闻盘点", "游戏实况"], "minimum_quality": 0.55 },
+    "ranking_weights": { "user_profile": 0.28, "scene_fit": 0.5, "quality": 0.1, "freshness": 0.02, "novelty": 0.1 }
+  },
+  {
+    "schema_version": "2.0",
+    "scene_id": "scene_focus",
+    "name": "学习工作",
+    "type": "preset",
+    "short_description": "学习、写作或工作时获取结构化知识。",
+    "intent": "在较完整注意力下获得高价值、结构清晰的知识。",
+    "context": { "attention_mode": "focused", "screen_availability": "available", "desired_outcome": "learned" },
+    "preferences": {
+      "topics": { "科技": 0.95, "AI": 1, "商业": 0.78, "科学": 0.82, "工程": 0.9, "工作流": 0.88 },
+      "content_types": { "深度分析": 1, "知识讲解": 0.92, "教程": 0.88, "方法论": 0.84, "案例拆解": 0.78 },
+      "creator_styles": { "严谨理性": 1, "数据驱动": 0.94, "叙事沉浸": 0.35 },
+      "duration_minutes": { "min": 12, "max": 58 },
+      "information_density": "high",
+      "minimum_listenability": "medium",
+      "maximum_visual_dependency": "high",
+      "maximum_emotional_intensity": "medium",
+      "pace": ["steady"]
+    },
+    "hard_constraints": { "excluded_topics": ["搞笑"], "excluded_content_types": ["高能混剪", "幽默短片"], "minimum_quality": 0.62 },
+    "ranking_weights": { "user_profile": 0.38, "scene_fit": 0.38, "quality": 0.16, "freshness": 0.04, "novelty": 0.04 }
+  },
+  {
+    "schema_version": "2.0",
+    "scene_id": "scene_radio_talk",
+    "name": "收音机人声杂谈",
+    "type": "preset",
+    "short_description": "不看屏幕，像听电台一样听人说话。",
+    "intent": "获得持续陪伴感和适量信息，不占用视觉注意力。",
+    "context": { "attention_mode": "background", "screen_availability": "none", "desired_outcome": "accompanied" },
+    "preferences": {
+      "topics": { "杂谈": 1, "生活": 0.9, "社会观察": 0.8, "故事": 0.78, "人物": 0.68 },
+      "content_types": { "人声杂谈": 1, "播客": 0.95, "访谈": 0.88, "故事叙述": 0.72 },
+      "creator_styles": { "松弛闲聊": 1, "温和陪伴": 0.82, "叙事沉浸": 0.65, "幽默吐槽": 0.52 },
+      "duration_minutes": { "min": 28, "max": 120 },
+      "information_density": "medium",
+      "minimum_listenability": "very_high",
+      "maximum_visual_dependency": "very_low",
+      "maximum_emotional_intensity": "medium",
+      "pace": ["relaxed", "steady"]
+    },
+    "hard_constraints": { "excluded_topics": ["电竞"], "excluded_content_types": ["高能混剪", "游戏实况", "音乐表演"], "minimum_quality": 0.5 },
+    "ranking_weights": { "user_profile": 0.32, "scene_fit": 0.48, "quality": 0.08, "freshness": 0.02, "novelty": 0.1 }
+  }
+]
