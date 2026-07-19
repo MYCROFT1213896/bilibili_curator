@@ -1,4 +1,8 @@
 .DS_Store
 data/.feedback-state.*.json
 data/.feedback-state.*.json.*.tmp
+data/.content-pool.backup.json
+data/content-pool.json.*.tmp
+logs/*.log
+logs/pool-updates/*.log*
 node_modules/

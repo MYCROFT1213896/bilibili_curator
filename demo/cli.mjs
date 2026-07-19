@@ -181,7 +181,7 @@ function printRecommendation(result, userProfile, profileId, sceneId) {
 }
 
 function printHelp() {
-  console.log(`B站个人内容策展 Agent（mock 基线）
+  console.log(`B站个人内容策展 Agent（真实 B站内容池）
 
 用法：
   node demo/cli.mjs [--profile <画像>] [--scene <场景>]

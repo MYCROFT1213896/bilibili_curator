@@ -1,10 +1,10 @@
 # 内容池规格
 
-内容池是规则推荐的候选输入。TASK-001 基线使用 schema `4.0` 的确定性 mock 回归池。
+内容池是规则推荐的候选输入。TASK-002 使用 schema `4.0` 的真实 B站公开视频池；单元测试继续使用隔离的 mock API 响应，不依赖外部网络。
 
 ## 清洗流程
 
-处理顺序固定为：schema 校验、排除 `expired/invalid`、按 `video_id` 去重。重复项优先保留较新的 `collected_at`，再比较 `quality_score`。当前预期为 500 条原始记录、484 条可用记录、去重后 480 条候选。
+采集处理顺序为：热门/画像分区采集、过滤小于 30 秒和广告内容、规则标签、schema 校验、按 BVID 去重、合并 7 天内旧池。发布门槛为 300 条，上限 350 条，热门内容约占 30%。重复项合并采集来源，优先保留热门版本，再比较采集时间和质量分。
 
 ## 状态边界
 
@@ -18,7 +18,7 @@
 - 时间与来源：`source`、`collected_at`、`published_at`。
 - 基础特征：`duration_seconds`、`basic_stats`、`quality_score`、`availability`。
 - 内容理解：`ai_tags`、`summary`。
-- `_mock`：仅用于离线样本分类和测试报告。
+- B站来源边界：`origin: "bilibili"`、`content_kind: "video"`、`is_ad: false`、`collection_sources`、首次/最后采集时间和公开 API 字段置信度。
 
 ## 标签体系 v3
 
@@ -33,7 +33,8 @@ very_low, low, medium, high, very_high
 ## 验证
 
 ```bash
-node --test tests/recommender.test.mjs
+npm test
+npm run update-pool:dry-run
 ```
 
-真实 B 站内容采集不在 TASK-001 范围内；未来接入时需重新定义来源字段、发布门槛和失败降级。
+rule-v1 标签来自标题、简介、分区、时长和互动量，必须携带 `tagging_metadata`；当前统一标记 `needs_llm_enrichment: true`，避免把规则推断冒充高质量语义理解。

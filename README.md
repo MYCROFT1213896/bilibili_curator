@@ -4,9 +4,9 @@
 
 ---
 
-## 当前可运行基线
+## 当前可运行版本
 
-TASK-001 已迁入零外部依赖的规则推荐核心、4 张 Scene Card、3 份 mock 用户画像和 500 条 mock 内容。当前只使用模拟数据，不登录 B 站，也不读取 Cookie、Token 或浏览器数据。
+TASK-002 已接入 B站公开 API。仓库内的 `data/content-pool.json` 包含 300–350 条真实视频，其中热门榜单约占 30%，其余内容按 3 份用户画像的兴趣权重选择分区。系统不登录 B站，也不读取 Cookie、Token 或浏览器数据。
 
 环境要求：Node.js 20 或更高版本。
 
@@ -25,11 +25,27 @@ node demo/cli.mjs --profile calm --reset
 
 # 运行全部单元测试和 CLI 集成测试
 npm test
+
+# 先采集并校验，不修改当前内容池
+npm run update-pool:dry-run
+
+# 正式更新；替换前备份，替换后自动运行回归测试
+npm run update-pool
 ```
 
 反馈状态按画像保存在 `data/.feedback-state.<profile>.json`，不会提交到 Git。状态损坏或不可读时，CLI 会使用空状态继续推荐并显示警告。
 
-核心代码位于 `src/recommendation-core/`，数据规格见 `docs/specs/`，迁移边界和验证证据见 [TASK-001 迁移记录](docs/TASK-001-MIGRATION.md)。
+内容池更新失败、有效视频不足 300 条、schema 校验失败或回归测试失败时，旧池保持可用；回归失败会自动回滚。更新前备份位于 `data/.content-pool.backup.json`，运行日志位于 `logs/pool-updates/`，两者均不会提交到 Git。
+
+按单一画像采集可使用：
+
+```bash
+node scripts/update-content-pool.mjs --profile=profile_tech_analyst
+```
+
+北京时间每天 15:00 的 cron 示例见 `scripts/schedule-daily-update.sh`。安装前请把注释里的项目路径替换为本机绝对路径，再通过 `crontab -e` 添加；若 cron 找不到 Node.js，请设置 `NODE_BIN=/Node绝对路径`。脚本本身不会擅自修改系统的 crontab。
+
+推荐核心位于 `src/recommendation-core/`，公开数据采集层位于 `src/data-collection/`，数据规格见 `docs/specs/`。
 
 ---
 

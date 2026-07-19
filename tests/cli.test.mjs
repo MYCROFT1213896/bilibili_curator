@@ -16,7 +16,7 @@ test.after(async () => {
 
 test("帮助信息包含场景、画像和反馈说明", async () => {
   const { stdout } = await runCli(["--help"]);
-  assert.match(stdout, /mock 基线/);
+  assert.match(stdout, /真实 B站内容池/);
   assert.match(stdout, /commute \/ scene_commute/);
   assert.match(stdout, /like\s+喜欢/);
 });

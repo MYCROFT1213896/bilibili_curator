@@ -2,8 +2,8 @@
 
 **任务编号**：TASK-002  
 **任务标题**：接入真实B站数据，替代mock内容池  
-**状态**：IN_PROGRESS
-**当前负责人**：开发工程师
+**状态**：READY_FOR_REVIEW
+**当前负责人**：技术负责人兼 QA
 **创建日期**：2026-07-19  
 **技术负责人**：Claude Code
 
@@ -750,6 +750,64 @@ node scripts/update-content-pool.mjs [--dry-run] [--no-backup] [--profile=profil
 
 ---
 
+## 开发变更清单
+
+### 新增文件
+
+- `src/data-collection/category-mapping.mjs`：13 个产品分区、B站父/子分区及反向查询
+- `src/data-collection/profile-based-planner.mjs`：画像权重计算、配额归一化和多画像计划合并
+- `src/data-collection/bilibili-api-client.mjs`：热门、分区、详情 API，含频控、超时、指数退避和错误分类
+- `src/data-collection/rule-based-tagger.mjs`：公开字段到 schema 4.0 的规则标签器
+- `src/data-collection/content-pool-builder.mjs`：采集、过滤、去重、7 天合并、补偿和发布门槛
+- `src/data-collection/scheduler.mjs`：北京时间 15:00 cron 配置生成
+- `scripts/update-content-pool.mjs`：dry-run、单画像、备份、原子替换、回归验证和回滚
+- `scripts/schedule-daily-update.sh`：每日更新执行脚本及 cron 示例
+- `tests/api-client.test.mjs`、`tests/category-mapping.test.mjs`、`tests/profile-planner.test.mjs`、`tests/rule-tagger.test.mjs`、`tests/pool-builder.test.mjs`、`tests/update-script.test.mjs`、`tests/integration.test.mjs`：单元与集成测试
+- `tests/helpers/fake-bilibili.mjs`：不依赖网络和真实用户数据的 API 测试替身
+
+### 修改文件
+
+- `data/content-pool.json`：500 条 mock 内容替换为 350 条真实 B站视频
+- `tests/recommender.test.mjs`、`tests/cli.test.mjs`：保留原推荐/反馈回归行为，改用真实池契约
+- `demo/cli.mjs`：帮助文案改为真实 B站内容池
+- `package.json`：新增更新、dry-run 和覆盖率命令
+- `.gitignore`：忽略内容池备份、临时文件和运行日志
+- `README.md`、`docs/ARCHITECTURE.md`、`docs/DECISIONS.md`、`docs/specs/content-pool.md`：补充使用、架构、决策和数据规格
+
+### 核心变更说明
+
+- 真实池为 350 条，热门 100 条，占 28.6%；全部 URL 为 `https://www.bilibili.com/video/<BVID>`。
+- 分区计划按 `interest_weights` 动态分配 200 条目标配额，`avoidance` 命中的分区配额为 0。
+- B站热门返回子分区 ID；实现按平台分区名称和子 ID 归一化，避免游戏等内容被误标为“综合”。
+- `newlist` 当前忽略页码且个别分区返回空列表；实现扩大可用分区单页配额的智能补偿，不降低 300 条发布门槛。
+- 更新失败、有效条目不足、schema 校验失败或回归失败时保留/恢复旧内容池。
+- 只读取公开 API，不读取或记录 Cookie、Token、关注列表、收藏夹和观看历史。
+
+### 测试覆盖
+
+- `npm test`：66/66 通过。
+- `npm run test:coverage`：全项目行覆盖率 94.08%。
+- 采集核心行覆盖率：API Client 86.18%、Planner 100%、Tagger 99.59%、Pool Builder 93.89%、Scheduler 100%。
+- 真实更新成功：350 条、热门 100 条、重复 BVID 0、无效 URL 0、schema 错误 0。
+- 真实完整采集与回归在本机约 55 秒完成，低于 12 分钟要求；单日日志当前 838 字节，低于 1MB 要求。
+- CLI 实测：科技专注场景与温和睡前场景均能返回 20 条候选和可点击 B站链接。
+- 降级实测：首次正式更新的受控回归失败后自动恢复旧池；修正测试后正式更新成功。
+
+### 已知问题
+
+- rule-v1 仍是粗粒度标签，所有条目保留 `needs_llm_enrichment: true`，标签质量需 QA 人工抽样。
+- B站 `newlist` 的分页行为与部分分区可用性不稳定；当前补偿路径已覆盖，但需要持续观察失败率。
+- 本次严格按 v2 实施 L1 公开数据；关注列表、收藏夹等授权数据属于后续 L2，不在本任务实现范围。
+- 仓库提供北京时间 15:00 的 cron 示例，但不会擅自修改用户系统的 crontab；实际部署时需人工安装并观察 3 天。
+
+### 需要 QA 重点验证
+
+- 抽样打开真实链接，并检查科技、温和人声、视觉娱乐三类推荐的主观相关性。
+- 验证系统 cron 安装后的每日执行和日志轮转。
+- 观察热门/分区 API 失败时旧池保留、补偿和回滚行为。
+
+---
+
 ## 决策历史
 
 | 日期 | 决策者 | 决策内容 | 原因 |
@@ -757,6 +815,7 @@ node scripts/update-content-pool.mjs [--dry-run] [--no-backup] [--profile=profil
 | 2026-07-19 | 产品负责人 | 批准 TASK-002 | 接入真实B站数据，替代mock |
 | 2026-07-19 | 产品负责人 | ❌ 技术方案v1需修改 | 要求两处关键改进 |
 | 2026-07-19 | 技术负责人 | ✅ 技术方案v2已提交 | 满足两点改进要求，等待产品负责人审批 |
+| 2026-07-19 | 产品负责人 | ✅ 批准实施技术方案v2 | 指示开发工程师开始 TASK-002 并提交 QA |
 
 ### 产品负责人对技术方案的修改要求
 
