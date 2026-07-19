@@ -1,7 +1,11 @@
+import { validateTaxonomyTags } from "./taxonomy.mjs";
+
 export const SCHEMA_VERSION = "4.0";
 export const ORDINAL_LEVELS = Object.freeze(["very_low", "low", "medium", "high", "very_high"]);
 export const INTRINSIC_STATUSES = Object.freeze(["available", "expired", "invalid"]);
 export const TAG_CONFIDENCE_STATUSES = Object.freeze(["known", "low_confidence", "unknown"]);
+export const DURATION_BUCKETS = Object.freeze(["short", "medium", "long", "extra_long", "unknown"]);
+export const TAGGING_SOURCES = Object.freeze(["rule-v1", "llm-v1"]);
 
 const REQUIRED_TAG_FIELDS = [
   "topics",
@@ -15,7 +19,6 @@ const REQUIRED_TAG_FIELDS = [
 ];
 const LEVEL_FIELDS = ["information_density", "listenability", "visual_dependency", "emotional_intensity"];
 const ARRAY_TAG_FIELDS = ["topics", "content_types", "creator_styles"];
-const DURATION_BUCKETS = ["short", "medium", "long", "extra_long", "unknown"];
 const TAG_CONFIDENCE_FIELDS = [...REQUIRED_TAG_FIELDS, "pace", "suitable_scenes"];
 
 export function assertOrdinalLevel(value, field, context = "") {
@@ -60,6 +63,7 @@ export function validateVideoItem(video) {
       errors.push({ code: "invalid_tag_array", field });
     }
   }
+  errors.push(...validateTaxonomyTags(video.ai_tags));
   if (video.ai_tags.duration_bucket !== undefined && !DURATION_BUCKETS.includes(video.ai_tags.duration_bucket)) {
     errors.push({ code: "unknown_duration_bucket", field: "duration_bucket", value: video.ai_tags.duration_bucket });
   }
@@ -237,14 +241,17 @@ function validateBilibiliFields(video, errors) {
   if (video.content_kind !== "video") errors.push({ code: "non_video", field: "content_kind" });
   if (video.is_ad !== false) errors.push({ code: "ad", field: "is_ad" });
   if (video.capture_metadata) validateCaptureMetadata(video.capture_metadata, errors);
-  if (metadata.source !== "rule-v1") errors.push({ code: "invalid_tagging_source", field: "ai_tags.tagging_metadata.source" });
+  if (!TAGGING_SOURCES.includes(metadata.source)) {
+    errors.push({ code: "invalid_tagging_source", field: "ai_tags.tagging_metadata.source" });
+  }
   if (!Number.isFinite(metadata.confidence) || metadata.confidence < 0 || metadata.confidence > 1) {
     errors.push({ code: "invalid_tagging_confidence", field: "ai_tags.tagging_metadata.confidence" });
   }
   if (typeof metadata.version !== "string" || !metadata.version) {
     errors.push({ code: "missing_tagging_version", field: "ai_tags.tagging_metadata.version" });
   }
-  if (metadata.needs_llm_enrichment !== true) {
+  const expectedEnrichmentFlag = metadata.source === "llm-v1" ? false : true;
+  if (metadata.needs_llm_enrichment !== expectedEnrichmentFlag) {
     errors.push({ code: "invalid_enrichment_flag", field: "ai_tags.tagging_metadata.needs_llm_enrichment" });
   }
   if (!metadata.field_confidence || typeof metadata.field_confidence !== "object") {
