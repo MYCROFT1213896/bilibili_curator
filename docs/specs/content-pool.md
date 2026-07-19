@@ -4,7 +4,7 @@
 
 ## 清洗流程
 
-采集处理顺序为：热门/画像分区采集、过滤小于 30 秒和广告内容、规则标签、schema 校验、按 BVID 去重、合并 7 天内旧池。发布门槛为 300 条，上限 350 条，热门内容约占 30%。重复项合并采集来源，优先保留热门版本，再比较采集时间和质量分。
+采集处理顺序为：热门/画像与场景分区采集、过滤小于 30 秒和广告内容、rule-v1 粗标签、按 BVID 去重、合并 7 天内旧池、llm-v1 批量增强、schema 校验。发布门槛为 300 条，上限 350 条，热门内容约占 30%。重复项合并采集来源，优先保留热门版本，再比较采集时间和质量分。
 
 ## 状态边界
 
@@ -20,7 +20,7 @@
 - 内容理解：`ai_tags`、`summary`。
 - B站来源边界：`origin: "bilibili"`、`content_kind: "video"`、`is_ad: false`、`collection_sources`、首次/最后采集时间和公开 API 字段置信度。
 
-## 标签体系 v3
+## 标签体系 v4.1
 
 `topics`、`content_types`、`creator_styles` 可多选；`duration_bucket` 使用 `short/medium/long/extra_long`。信息密度、可听性、画面依赖和情绪强度统一使用：
 
@@ -28,13 +28,21 @@
 very_low, low, medium, high, very_high
 ```
 
-未知等级是致命错误，不能静默降级。辅助标签 `pace`、`suitable_scenes` 和 `tag_confidence` 只作为弱信号。
+未知等级和词表外标签是致命错误，不能静默接受。`suitable_scenes` 可以为空，因为并非所有内容都适合四个预设场景；空数组比强制制造场景匹配更准确。
+
+`tagging_metadata.source` 支持：
+
+- `rule-v1`：粗标签，`needs_llm_enrichment: true`。
+- `llm-v1`：通过 strict JSON Schema、规范词表和 VideoItem 校验的增强标签，`needs_llm_enrichment: false`，包含按字段置信度、短理由和增强时间。
+
+LLM 调用失败、输出不合法或预算用尽时，单条视频保留 rule-v1；不会因为一条失败而丢弃整个内容池。
 
 ## 验证
 
 ```bash
 npm test
 npm run update-pool:dry-run
+npm run evaluate-tags
 ```
 
-rule-v1 标签来自标题、简介、分区、时长和互动量，必须携带 `tagging_metadata`；当前统一标记 `needs_llm_enrichment: true`，避免把规则推断冒充高质量语义理解。
+黄金集固定 30 条真实池样本，整体加权得分必须 >80% 才满足 LLM 标签质量门槛。Mock 测试只验证工程契约，不能替代真实模型评分和人工复核。

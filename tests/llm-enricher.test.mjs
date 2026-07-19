@@ -49,6 +49,17 @@ test("7 天内相同 video_id 与标题直接复用缓存且不调用 API", asyn
   assert.equal(result.videos[0].ai_tags.tagging_metadata.source, "llm-v1");
 });
 
+test("重复内容达到 70% 时缓存命中率超过技术门槛", async () => {
+  const videos = makeVideos(10);
+  const cachedItems = videos.slice(0, 7).map((video) => applyLlmResult(video, validResult(video.video_id), now));
+  const result = await enrichVideos(videos, {
+    client: fakeClient(), oldPool: { items: cachedItems }, now: new Date("2026-07-22T00:00:00.000Z")
+  });
+  assert.equal(result.qualityReport.cache_hit_count, 7);
+  assert.equal(result.qualityReport.cache_hit_rate, 0.7);
+  assert.ok(result.qualityReport.cache_hit_rate > 0.6);
+});
+
 test("调用次数硬预算到达后停止并保留剩余 rule-v1", async () => {
   const result = await enrichVideos(makeVideos(25), {
     client: fakeClient(), now, batchSize: 10, concurrency: 1, maxCalls: 1

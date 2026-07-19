@@ -26,3 +26,21 @@
 - 密钥、Cookie 和令牌不得进入仓库、日志、截图或普通提示词。
 - 对授权数据采用最小权限、最短保留和可撤销访问。
 - 采集器和用户记忆层必须解耦，方便用户删除或更换数据来源。
+
+## TASK-003 授权数据与大模型边界
+
+### 内容标签
+
+- 发送范围：公开视频标题、UP 主名称、分区、时长、公开统计和 rule-v1 粗标签。
+- 不发送：用户身份、UID、Cookie、Token、密码、观看历史。
+- 用途：生成结构化内容标签；失败时退回 rule-v1，不阻塞推荐。
+
+### 用户画像
+
+- 数据来源：用户手动放入 `data/user-data/follows.json` 与 `favorites.json` 的关注名称、收藏标题、UP 主和分区。
+- 发送前确认：只有运行 `npm run generate-profile -- --confirm-send` 才会向配置的大模型 API 发送上述偏好数据。
+- 本地保留：真实输入 JSON 被 `.gitignore` 排除；生成画像写入 `data/user-profiles.json`，用户可修改或删除。
+- avoidance：关注与收藏是正向信号，程序不会据此推断厌恶；只有用户明确提供的 avoidance 文件会写入画像。
+- 请求控制：OpenAI 请求设置 `store: false`。根据 [OpenAI 官方数据说明](https://openai.com/enterprise-privacy/)，API/业务数据默认不用于训练；实际留存仍以所使用服务商和账号的数据控制设置为准。
+
+如果改用 `OPENAI_BASE_URL` 指向其他兼容服务商，必须重新核对该服务商的数据留存、训练和跨境处理政策，不能沿用 OpenAI 的说明。

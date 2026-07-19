@@ -94,6 +94,14 @@ test("每种用户和场景组合返回规则 Top 1、Top 20 和清洗诊断", (
   }
 });
 
+test("真实池的专注工作 Top 3 不再包含高信息科技内容", () => {
+  const result = recommendForScene(sceneCards, contentPool, "scene_focus", techProfile);
+  const topThree = result.candidates.slice(0, 3).map((candidate) => candidate.video.ai_tags);
+  assert.equal(topThree.length, 3);
+  assert.ok(topThree.every((tags) => !tags.topics.some((topic) => ["AI", "科技"].includes(topic))));
+  assert.ok(topThree.every((tags) => !["high", "very_high"].includes(tags.information_density)));
+});
+
 test("科技用户对同一 AI 视频的用户匹配分高于温和人声用户", () => {
   const video = makeVideo("ai-controlled", {
     topics: ["AI", "科技"],

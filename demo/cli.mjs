@@ -192,7 +192,7 @@ function printHelp() {
 场景（短名 / 完整 ID）：
   commute / scene_commute       通勤
   sleep   / scene_sleep         睡前助眠
-  focus   / scene_focus         学习工作
+  focus   / scene_focus         专注工作
   radio   / scene_radio_talk    收音机人声杂谈
 
 用户画像（短名 / 完整 ID）：

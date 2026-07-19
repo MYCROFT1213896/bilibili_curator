@@ -6,7 +6,7 @@
 
 ## 当前可运行版本
 
-TASK-002 已接入 B站公开 API。仓库内的 `data/content-pool.json` 包含 300–350 条真实视频，其中热门榜单约占 30%，其余内容按 3 份用户画像的兴趣权重选择分区。系统不登录 B站，也不读取 Cookie、Token 或浏览器数据。
+TASK-003 已实现 LLM 内容标签、真实画像生成工具和“专注工作”场景重设计，等待独立 QA。仓库内现有 `data/content-pool.json` 仍是 TASK-002 的 rule-v1 真实池；设置 API Key 并重新更新后才会产生 llm-v1 标签。系统不登录 B站，也不读取 Cookie、Token 或浏览器数据。
 
 环境要求：Node.js 20 或更高版本。
 
@@ -31,6 +31,9 @@ npm run update-pool:dry-run
 
 # 正式更新；替换前备份，替换后自动运行回归测试
 npm run update-pool
+
+# 对当前池运行 30 条黄金集评价（rule-v1 基线预期不通过 80% 门槛）
+npm run evaluate-tags
 ```
 
 反馈状态按画像保存在 `data/.feedback-state.<profile>.json`，不会提交到 Git。状态损坏或不可读时，CLI 会使用空状态继续推荐并显示警告。
@@ -42,6 +45,27 @@ npm run update-pool
 ```bash
 node scripts/update-content-pool.mjs --profile=profile_tech_analyst
 ```
+
+### 启用 LLM 内容标签
+
+```bash
+export OPENAI_API_KEY="你的 API Key"
+# 可选；默认 gpt-5.6-terra
+export OPENAI_MODEL="gpt-5.6-terra"
+npm run update-pool:dry-run
+```
+
+更新默认按 15 条/批、4 并发处理，复用 7 天内同 ID 且标题未变化的 llm-v1 标签。单次运行有 30 次调用、40 万 Token 和 2 美元硬上限；失败或超预算的视频自动保留 rule-v1。API Key 只从环境变量读取，`.env` 文件不会提交到 Git。
+
+### 生成真实用户画像
+
+先按 [`data/user-data/README.md`](data/user-data/README.md) 手动准备 `follows.json` 和 `favorites.json`。确认其中不含 UID、Cookie、Token、密码和观看历史后运行：
+
+```bash
+npm run generate-profile -- --confirm-send
+```
+
+这会把关注名称、收藏标题、UP 主和分区发送给配置的大模型 API，并在 `data/user-profiles.json` 中新增或更新 `profile_real_user`。不加 `--confirm-send` 不会发送；avoidance 默认空，只能通过单独的 `--avoidance=路径` 明确提供。
 
 北京时间每天 15:00 的 cron 示例见 `scripts/schedule-daily-update.sh`。安装前请把注释里的项目路径替换为本机绝对路径，再通过 `crontab -e` 添加；若 cron 找不到 Node.js，请设置 `NODE_BIN=/Node绝对路径`。脚本本身不会擅自修改系统的 crontab。
 

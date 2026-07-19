@@ -2,10 +2,53 @@
 
 **任务编号**：TASK-003  
 **任务标题**：升级内容理解（LLM标签引擎）+ 建立真实用户画像与场景  
-**状态**：IN_PROGRESS
-**当前负责人**：开发工程师
+**状态**：READY_FOR_REVIEW
+**当前负责人**：技术负责人
 **创建日期**：2026-07-19  
 **负责人**：待分配
+
+---
+
+## 开发实施报告（2026-07-20）
+
+### 实施结果
+
+已按技术方案 v2 从任务 3.0 到 3.8 完成工程实现，并保持推荐引擎核心算法不变：
+
+1. 新增 `taxonomy.mjs` 作为规范词表单一来源，schema 同时支持 `rule-v1` 与 `llm-v1`，拒绝词表外标签和错误状态组合。
+2. 新增零依赖 Responses API 客户端、Prompt 与 LLM Enricher；支持 strict JSON Schema、15 条/批、默认 4 并发、7 天 ID+标题缓存、指数退避、逐条降级，以及 30 次调用/40 万 Token/2 美元硬预算。
+3. 内容池在最终候选集上执行 LLM 增强并输出质量、缓存、成本与抽样报告；无密钥、API 失败、越界输出或超预算时继续使用 `rule-v1`。
+4. `scene_focus` 从“学习工作”改为“专注工作”：低信息、低画面依赖的背景音定位；规则标签与采集规划同步支持白噪音、环境音和氛围音乐。供给盘点发现原池环境音供给不足，因此采用技术方案 v2 的方案 A，增加音乐分区供给。
+5. 新增隐私受控的真实画像生成工具。只读取关注名称/视频标题与收藏标题/UP 主/分区；必须显式 `--confirm-send`，真实输入默认不提交，avoidance 仅接受用户单独明确提供。
+6. 建立 30 条真实池黄金集与分字段评价器。当前仓库 rule-v1 基线为 49.3%，用于证明旧方案未达标；真实 llm-v1 必须 >80% 才能满足质量标准。
+
+### 主要新增文件
+
+- `src/recommendation-core/taxonomy.mjs`
+- `src/data-collection/llm-client.mjs`
+- `src/data-collection/llm-prompts.mjs`
+- `src/data-collection/llm-enricher.mjs`
+- `tools/generate-user-profile.mjs`
+- `tools/evaluate-video-tags.mjs`
+- `data/evaluation/video-tagging-golden-set.json`
+- `data/user-data/README.md` 与两份脱敏示例文件
+- 对应的 taxonomy/schema、LLM、画像、评价、构建器和推荐回归测试
+
+### 自动化验证证据
+
+- `npm test`：87/87 通过。
+- `npm run test:coverage`：行覆盖率 93.70%，分支覆盖率 73.80%，函数覆盖率 94.43%。
+- LLM Mock 集成：300 条候选全部可生成合法 `llm-v1`，预算与质量报告符合契约。
+- 缓存：70% 重复样本命中率为 70%，超过 >60% 门槛。
+- 专注场景：真实当前池 Top 3 不含 AI/科技主题，也不含 `high`/`very_high` 信息密度。
+- JSON 解析、`git diff --check` 和敏感凭证模式扫描通过；仓库中未发现真实 API Key、Cookie 或 Token。
+
+### 交由 QA / 产品负责人验证
+
+- 当前环境没有产品负责人的真实关注/收藏文件，因此未生成、也未伪造 `profile_real_user`。需产品负责人提供已授权的最小化导出数据并显式确认发送。
+- 当前签入的内容池仍是 `rule-v1`；需技术负责人在受控 API Key 环境运行真实 LLM，使用黄金集确认整体得分 >80%，并抽查“这波躺赢了”等关键反例。
+- 通勤、睡前、专注工作至少三个场景的“是否合理”属于主观产品验收，仍由产品负责人判断。
+- 本报告仅表示开发提交 `READY_FOR_REVIEW`，不代表 QA 或产品验收通过。
 
 ---
 
