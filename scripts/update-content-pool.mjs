@@ -85,6 +85,7 @@ export async function runUpdate(options = {}) {
     item_count: result.pool.item_count,
     popular_count: result.pool.collection_summary.popular_count,
     profile_ids: result.pool.collection_summary.profile_ids,
+    tagging_quality: summarizeTaggingQuality(result.pool.collection_summary.tagging_quality),
     warning_count: warningMessages.length,
     backup_created: !options.noBackup
   });
@@ -150,6 +151,17 @@ function parseJson(text, label) {
 
 function safeMessage(error) {
   return String(error?.message ?? error).slice(0, 500);
+}
+
+function summarizeTaggingQuality(report = {}) {
+  return {
+    status: report.status ?? "unknown",
+    model: report.model ?? null,
+    llm_success_count: report.llm_success_count ?? 0,
+    cache_hit_rate: report.cache_hit_rate ?? 0,
+    fallback_rule_v1_count: report.fallback_rule_v1_count ?? 0,
+    estimated_cost_usd: report.estimated_cost_usd ?? 0
+  };
 }
 
 function printHelp() {

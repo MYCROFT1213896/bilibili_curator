@@ -26,6 +26,30 @@ test("智能构建生成 300 条 schema 4.0 视频且热门约占三分之一", 
   assert.ok(result.pool.items.every((video) => validateVideoItem(video).length === 0));
 });
 
+test("内容池构建器批量接入 LLM 并输出质量与成本报告", async () => {
+  const llmClient = {
+    model: "gpt-5.6-terra",
+    async generateStructured(request) {
+      const input = JSON.parse(request.input);
+      return {
+        model: this.model,
+        data: { results: input.videos.map((video) => llmResult(video.video_id)) },
+        usage: { input_tokens: 500, cached_input_tokens: 100, output_tokens: 300, total_tokens: 800 }
+      };
+    }
+  };
+  const result = await buildIntelligentPool(profiles, {
+    client: new FakeBilibiliClient(), llmClient, now,
+    enrichmentOptions: { batchSize: 20, concurrency: 5 }
+  });
+  const quality = result.pool.collection_summary.tagging_quality;
+  assert.equal(quality.llm_success_count, 300);
+  assert.equal(quality.fallback_rule_v1_count, 0);
+  assert.ok(quality.api_call_count <= 15);
+  assert.ok(quality.estimated_cost_usd < 2);
+  assert.ok(result.pool.items.every((video) => video.ai_tags.tagging_metadata.source === "llm-v1"));
+});
+
 test("特定科技画像只采集计划允许的分区", async () => {
   const client = new FakeBilibiliClient();
   const result = await buildIntelligentPool([techProfile], { client, now });
@@ -90,4 +114,19 @@ test("旧池只保留 7 天内的真实 B站有效视频", () => {
 
 function poolOf(items) {
   return { schema_version: "4.0", items };
+}
+
+function llmResult(videoId) {
+  return {
+    video_id: videoId,
+    topics: ["科技"], content_types: ["知识讲解"], creator_styles: ["平实叙述"],
+    information_density: "medium", listenability: "medium", visual_dependency: "medium",
+    emotional_intensity: "low", pace: "steady", suitable_scenes: ["scene_commute"],
+    field_confidence: {
+      topics: "known", content_types: "low_confidence", creator_styles: "low_confidence",
+      information_density: "low_confidence", listenability: "low_confidence", visual_dependency: "low_confidence",
+      emotional_intensity: "low_confidence", pace: "known", suitable_scenes: "low_confidence"
+    },
+    reasoning: "测试结构化标签。"
+  };
 }

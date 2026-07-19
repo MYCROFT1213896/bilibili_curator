@@ -1,6 +1,7 @@
 import { BilibiliApiClient } from "./bilibili-api-client.mjs";
 import { mergePlans, planForAllProfiles, planForSceneCards } from "./profile-based-planner.mjs";
 import { isAdvertisement, tagVideo } from "./rule-based-tagger.mjs";
+import { enrichVideos } from "./llm-enricher.mjs";
 import { validateVideoItem } from "../recommendation-core/schema.mjs";
 
 export const DEFAULT_POOL_OPTIONS = Object.freeze({
@@ -79,7 +80,17 @@ export async function buildIntelligentPool(userProfiles, options = {}) {
     });
   }
 
-  const selected = selectCapacity(mergedItems, settings.maximumItems, settings.popularTarget);
+  const selectedRuleItems = selectCapacity(mergedItems, settings.maximumItems, settings.popularTarget);
+  const enrichment = await enrichVideos(selectedRuleItems, {
+    client: options.llmClient,
+    clientOptions: options.llmClientOptions,
+    enabled: options.enableLlm,
+    oldPool: options.oldPool,
+    sceneCards: options.sceneCards ?? [],
+    now,
+    ...(options.enrichmentOptions ?? {})
+  });
+  const selected = enrichment.videos;
   const collectedNewCount = selected.filter((video) => video.last_collected_at === now.toISOString()).length;
   const validationErrors = selected
     .map((video) => ({ video_id: video.video_id, errors: validateVideoItem(video) }))
@@ -109,6 +120,7 @@ export async function buildIntelligentPool(userProfiles, options = {}) {
       newly_collected_count: collectedNewCount,
       retained_count: Math.max(0, selected.length - collectedNewCount),
       failed_categories: failedCategories,
+      tagging_quality: enrichment.qualityReport,
       plan: mergedPlan.categories.filter((category) => category.quota > 0)
         .map(({ tid, api_tid, name, quota, weight }) => ({ tid, api_tid, name, quota, weight }))
     },
