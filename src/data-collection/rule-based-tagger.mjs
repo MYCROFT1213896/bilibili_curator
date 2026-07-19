@@ -213,7 +213,7 @@ function inferScenes(tags) {
     && ["high", "very_high"].includes(tags.listenability)
     && ["very_low", "low"].includes(tags.visual_dependency)
     && ["very_low", "low"].includes(tags.information_density)) scenes.push("scene_focus");
-  return unique(scenes.length ? scenes : ["scene_commute"]);
+  return unique(scenes);
 }
 
 function createSummary(title, tags) {

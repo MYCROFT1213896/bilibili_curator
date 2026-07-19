@@ -107,7 +107,7 @@ export function applyLlmResult(video, result, now = new Date()) {
     if (!ORDINAL_LEVELS.includes(result[field])) throw validationError("invalid_level", { field, value: result[field] });
   }
   if (!PACES.has(result.pace)) throw validationError("invalid_pace");
-  if (!Array.isArray(result.suitable_scenes) || result.suitable_scenes.length === 0 || result.suitable_scenes.some((scene) => !SCENES.has(scene))) {
+  if (!Array.isArray(result.suitable_scenes) || result.suitable_scenes.some((scene) => !SCENES.has(scene))) {
     throw validationError("invalid_scenes");
   }
   for (const field of CONFIDENCE_FIELDS) {

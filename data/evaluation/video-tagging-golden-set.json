@@ -1,0 +1,205 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "task003_video_tagging_golden_v1",
+  "source_pool_id": "bilibili_daily_2026-07-19",
+  "created_at": "2026-07-20T00:00:00.000Z",
+  "annotation_policy": {
+    "basis": "以标题可直接核查的语义为主；分区只作弱证据，冲突时不采信分区。",
+    "array_scoring": "topics、content_types、creator_styles、suitable_scenes 使用集合 F1；部分命中按比例得分。",
+    "ordinal_scoring": "四个五级字段完全一致得 1 分，相差一级得 0.5 分，其余为 0。",
+    "field_weights": {
+      "topics": 0.25,
+      "content_types": 0.2,
+      "creator_styles": 0.1,
+      "information_density": 0.1,
+      "listenability": 0.1,
+      "visual_dependency": 0.08,
+      "emotional_intensity": 0.05,
+      "pace": 0.05,
+      "suitable_scenes": 0.07
+    },
+    "passing_score": 0.8
+  },
+  "items": [
+    {
+      "video_id": "BV1KKKn6HE67",
+      "title": "这波躺赢了",
+      "expected": { "topics": ["娱乐", "搞笑"], "content_types": ["幽默吐槽"], "creator_styles": ["幽默吐槽", "节奏明快"], "information_density": "very_low", "listenability": "low", "visual_dependency": "high", "emotional_intensity": "high", "pace": "fast", "suitable_scenes": [] },
+      "notes": "关键反例：野生技能分区不得覆盖标题的娱乐语义，不得进入专注场景。"
+    },
+    {
+      "video_id": "BV1y1Kz6iEUz",
+      "title": "【秋叶最新ComfyUI】八月ComfyUI中文整合包来袭！最强AI软件，Win+Mac 双系统一键安装解压即用，全套中文工作流打包带走",
+      "expected": { "topics": ["AI", "工作流", "科技"], "content_types": ["教程"], "creator_styles": ["严谨理性"], "information_density": "high", "listenability": "medium", "visual_dependency": "high", "emotional_intensity": "medium", "pace": "steady", "suitable_scenes": ["scene_commute"] },
+      "notes": "关键反例：手机游戏分区不得覆盖明确的 AI 工作流教程语义。"
+    },
+    {
+      "video_id": "BV1C1Kz6iECm",
+      "title": "太极养生音乐优选《女儿情》经典纯音乐加长版筝韵绵柔怀旧拳伴随",
+      "expected": { "topics": ["音乐", "氛围音乐", "治愈"], "content_types": ["环境音"], "creator_styles": ["温和陪伴"], "information_density": "very_low", "listenability": "very_high", "visual_dependency": "very_low", "emotional_intensity": "low", "pace": "relaxed", "suitable_scenes": ["scene_focus", "scene_sleep"] },
+      "notes": "现有内容池中最明确的专注背景音正例。"
+    },
+    {
+      "video_id": "BV1X1KP6SEpX",
+      "title": "最适合掌机的芯片？深度体验 搭载G3E的三合一PC掌机！",
+      "expected": { "topics": ["科技", "数码", "游戏"], "content_types": ["深度分析"], "creator_styles": ["严谨理性"], "information_density": "high", "listenability": "medium", "visual_dependency": "high", "emotional_intensity": "medium", "pace": "steady", "suitable_scenes": ["scene_commute"] },
+      "notes": "科技产品深度体验，不适合背景音专注场景。"
+    },
+    {
+      "video_id": "BV1WPNh6zEcx",
+      "title": "跟着中国第一个旅游博主徐霞客的足迹去旅行，看看400年后变成了什么样！",
+      "expected": { "topics": ["旅行", "历史", "人文"], "content_types": ["旅行记录", "故事叙述"], "creator_styles": ["叙事沉浸"], "information_density": "medium", "listenability": "high", "visual_dependency": "high", "emotional_intensity": "medium", "pace": "steady", "suitable_scenes": ["scene_commute"] },
+      "notes": "长篇旅行人文内容。"
+    },
+    {
+      "video_id": "BV13RNe6wEg1",
+      "title": "【纪录片】闪闪的儿科医生4 第8集 爱的回归线",
+      "expected": { "topics": ["纪录片", "人文", "故事"], "content_types": ["纪录片解说", "故事叙述"], "creator_styles": ["叙事沉浸", "温和陪伴"], "information_density": "medium", "listenability": "high", "visual_dependency": "medium", "emotional_intensity": "medium", "pace": "steady", "suitable_scenes": ["scene_commute", "scene_radio_talk"] },
+      "notes": "人文医疗纪录片。"
+    },
+    {
+      "video_id": "BV1ssKB6wEw7",
+      "title": "[中配]大西洋最深处及其隐藏的威胁 - Casual Earth",
+      "expected": { "topics": ["科学", "知识科普"], "content_types": ["知识讲解", "纪录片解说"], "creator_styles": ["严谨理性", "叙事沉浸"], "information_density": "high", "listenability": "high", "visual_dependency": "medium", "emotional_intensity": "low", "pace": "steady", "suitable_scenes": ["scene_commute"] },
+      "notes": "科学探索中配内容。"
+    },
+    {
+      "video_id": "BV11kKz6BEMT",
+      "title": "西安老三样烤肉完整版攻略！性价比拉满的存在！八宝稀饭，豆皮牛肚溜缝儿舒坦！",
+      "expected": { "topics": ["美食", "生活"], "content_types": ["生活记录", "旅行记录"], "creator_styles": ["平实叙述"], "information_density": "low", "listenability": "medium", "visual_dependency": "high", "emotional_intensity": "medium", "pace": "steady", "suitable_scenes": [] },
+      "notes": "探店攻略，强画面依赖。"
+    },
+    {
+      "video_id": "BV1qyNo6TEX3",
+      "title": "躲在超市后门拆炸弹的三人",
+      "expected": { "topics": ["游戏", "娱乐"], "content_types": ["游戏实况"], "creator_styles": ["幽默吐槽"], "information_density": "low", "listenability": "low", "visual_dependency": "very_high", "emotional_intensity": "high", "pace": "fast", "suitable_scenes": [] },
+      "notes": "游戏实况娱乐内容。"
+    },
+    {
+      "video_id": "BV1oQNB6SEHv",
+      "title": "我把你们奇怪的想法都做到了我的世界里#14",
+      "expected": { "topics": ["游戏", "创作"], "content_types": ["游戏实况", "创意"], "creator_styles": ["幽默吐槽", "视觉表达"], "information_density": "low", "listenability": "low", "visual_dependency": "very_high", "emotional_intensity": "high", "pace": "fast", "suitable_scenes": [] },
+      "notes": "Minecraft 创意游戏内容。"
+    },
+    {
+      "video_id": "BV1qXKc67EJC",
+      "title": "国有化，分封制，北境之王，英国新首相要跑步进入社会主义？",
+      "expected": { "topics": ["社会观察", "人文", "历史"], "content_types": ["资讯解读", "深度分析"], "creator_styles": ["幽默吐槽", "严谨理性"], "information_density": "high", "listenability": "high", "visual_dependency": "low", "emotional_intensity": "medium", "pace": "steady", "suitable_scenes": ["scene_commute", "scene_radio_talk"] },
+      "notes": "国际政治评论，标题带幽默表达。"
+    },
+    {
+      "video_id": "BV1z2Kv6JECB",
+      "title": "新纪元：“重塑现代海战规则的万吨蛟龙，人民海军的终极守卫者！”",
+      "expected": { "topics": ["科技", "历史", "人文"], "content_types": ["知识讲解", "深度分析"], "creator_styles": ["叙事沉浸", "严谨理性"], "information_density": "high", "listenability": "high", "visual_dependency": "medium", "emotional_intensity": "high", "pace": "steady", "suitable_scenes": ["scene_commute"] },
+      "notes": "军事科技讲解。"
+    },
+    {
+      "video_id": "BV1y1Kz6qE3w",
+      "title": "i-dle最新回归曲Gimme Dat Love 260719打歌舞台",
+      "expected": { "topics": ["音乐", "娱乐"], "content_types": ["音乐表演"], "creator_styles": ["节奏明快", "视觉表达"], "information_density": "very_low", "listenability": "high", "visual_dependency": "high", "emotional_intensity": "high", "pace": "fast", "suitable_scenes": [] },
+      "notes": "音乐舞台表演。"
+    },
+    {
+      "video_id": "BV1puNd6GEvC",
+      "title": "《Billie Jean》迈克尔杰克逊死亡迪斯科乐器演奏音游音乐游戏",
+      "expected": { "topics": ["音乐", "游戏"], "content_types": ["音乐表演", "游戏实况"], "creator_styles": ["节奏明快", "视觉表达"], "information_density": "very_low", "listenability": "high", "visual_dependency": "high", "emotional_intensity": "high", "pace": "fast", "suitable_scenes": [] },
+      "notes": "音乐演奏与音游混合内容。"
+    },
+    {
+      "video_id": "BV1PmKz6KEDe",
+      "title": "农家一碗香保姆级教学",
+      "expected": { "topics": ["美食"], "content_types": ["教程"], "creator_styles": ["平实叙述"], "information_density": "medium", "listenability": "low", "visual_dependency": "very_high", "emotional_intensity": "low", "pace": "steady", "suitable_scenes": [] },
+      "notes": "烹饪教程，必须看画面。"
+    },
+    {
+      "video_id": "BV1kmKz6NEzF",
+      "title": "关于相机，我们必须要知道这些",
+      "expected": { "topics": ["科技", "数码", "知识科普"], "content_types": ["知识讲解"], "creator_styles": ["严谨理性"], "information_density": "high", "listenability": "medium", "visual_dependency": "high", "emotional_intensity": "low", "pace": "steady", "suitable_scenes": ["scene_commute"] },
+      "notes": "相机基础知识。"
+    },
+    {
+      "video_id": "BV1y1Kz6iEdw",
+      "title": "【.NET全版本安装修复工具】很多程序运行失败，其实都是缺少 .NET 组件导致的，全版本离线安装，不管是安装失败、版本冲突，还是报错打不开，都能解决。",
+      "expected": { "topics": ["科技", "工作流"], "content_types": ["教程", "方法论"], "creator_styles": ["严谨理性"], "information_density": "high", "listenability": "low", "visual_dependency": "high", "emotional_intensity": "low", "pace": "steady", "suitable_scenes": [] },
+      "notes": "软件修复教程。"
+    },
+    {
+      "video_id": "BV17QKG6mEaX",
+      "title": "EMA20均线战法 一根线 定多空 股市里顶级的高手从来没有那么多花里胡哨的指标，核心就一根线",
+      "expected": { "topics": ["财经"], "content_types": ["教程", "方法论"], "creator_styles": ["数据驱动", "严谨理性"], "information_density": "high", "listenability": "medium", "visual_dependency": "high", "emotional_intensity": "medium", "pace": "steady", "suitable_scenes": ["scene_commute"] },
+      "notes": "股票技术分析教程。"
+    },
+    {
+      "video_id": "BV1uUKV6zE9R",
+      "title": "特朗普出手机了！美国总统卖的手机有多离谱？Trump Phone 开箱",
+      "expected": { "topics": ["科技", "数码", "社会观察"], "content_types": ["深度分析", "幽默吐槽"], "creator_styles": ["幽默吐槽", "视觉表达"], "information_density": "medium", "listenability": "medium", "visual_dependency": "high", "emotional_intensity": "high", "pace": "fast", "suitable_scenes": ["scene_commute"] },
+      "notes": "数码开箱兼社会话题吐槽。"
+    },
+    {
+      "video_id": "BV111Kz6iEup",
+      "title": "【RIYU｜AI COVER】Blooming CROWN(原唱:IDID)",
+      "expected": { "topics": ["音乐", "AI"], "content_types": ["音乐表演", "创作"], "creator_styles": ["视觉表达"], "information_density": "very_low", "listenability": "high", "visual_dependency": "medium", "emotional_intensity": "medium", "pace": "steady", "suitable_scenes": [] },
+      "notes": "AI 翻唱，不是 AI 教程。"
+    },
+    {
+      "video_id": "BV1mBKN65Ew4",
+      "title": "四个一起冒烟！狂！大司马杯最搞笑一幕：导播可以开摄像头了。",
+      "expected": { "topics": ["游戏", "电竞", "搞笑"], "content_types": ["游戏实况", "幽默吐槽"], "creator_styles": ["幽默吐槽", "节奏明快"], "information_density": "low", "listenability": "low", "visual_dependency": "very_high", "emotional_intensity": "very_high", "pace": "fast", "suitable_scenes": [] },
+      "notes": "电竞搞笑片段。"
+    },
+    {
+      "video_id": "BV1PmKz6KEK3",
+      "title": "爸爸为了不让儿子玩游戏，把密码改了，不料自己也忘了",
+      "expected": { "topics": ["影视", "娱乐", "搞笑"], "content_types": ["影视解说", "幽默吐槽"], "creator_styles": ["幽默吐槽", "叙事沉浸"], "information_density": "low", "listenability": "medium", "visual_dependency": "high", "emotional_intensity": "medium", "pace": "fast", "suitable_scenes": [] },
+      "notes": "影视喜剧剪辑，不是游戏实况。"
+    },
+    {
+      "video_id": "BV1W9KF6ZEUR",
+      "title": "【微电影】星河外卖员：晨昏线",
+      "expected": { "topics": ["影视", "故事"], "content_types": ["故事叙述"], "creator_styles": ["叙事沉浸", "视觉表达"], "information_density": "medium", "listenability": "medium", "visual_dependency": "very_high", "emotional_intensity": "medium", "pace": "steady", "suitable_scenes": [] },
+      "notes": "微电影，鬼畜分区不得覆盖内容形态。"
+    },
+    {
+      "video_id": "BV1C1Kz6iECc",
+      "title": "【mjyuasmr】肯德基全鸡",
+      "expected": { "topics": ["美食", "治愈"], "content_types": ["生活记录"], "creator_styles": ["温和陪伴"], "information_density": "very_low", "listenability": "high", "visual_dependency": "medium", "emotional_intensity": "low", "pace": "relaxed", "suitable_scenes": ["scene_sleep"] },
+      "notes": "美食 ASMR，低信息低刺激。"
+    },
+    {
+      "video_id": "BV1C1Kz6iE1p",
+      "title": "01年蛋糕店主vlog108|今日份治愈时刻",
+      "expected": { "topics": ["美食", "生活", "治愈"], "content_types": ["生活记录"], "creator_styles": ["温和陪伴"], "information_density": "low", "listenability": "medium", "visual_dependency": "high", "emotional_intensity": "low", "pace": "relaxed", "suitable_scenes": ["scene_sleep"] },
+      "notes": "治愈向生活 Vlog。"
+    },
+    {
+      "video_id": "BV1C1Kz6iE2b",
+      "title": "500档入门进阶耳塞难以逾越的标杆——达音科KIMA2使用体验分享",
+      "expected": { "topics": ["科技", "数码", "音乐"], "content_types": ["深度分析"], "creator_styles": ["严谨理性"], "information_density": "high", "listenability": "medium", "visual_dependency": "high", "emotional_intensity": "low", "pace": "steady", "suitable_scenes": ["scene_commute"] },
+      "notes": "耳塞产品体验。"
+    },
+    {
+      "video_id": "BV1ooKq6nEyR",
+      "title": "控糖饮食｜低卡又营养🉐西红柿鸡蛋饼🍅",
+      "expected": { "topics": ["美食", "生活"], "content_types": ["教程"], "creator_styles": ["平实叙述"], "information_density": "medium", "listenability": "low", "visual_dependency": "very_high", "emotional_intensity": "low", "pace": "steady", "suitable_scenes": [] },
+      "notes": "健康烹饪教程。"
+    },
+    {
+      "video_id": "BV12PNZ6WE8A",
+      "title": "孩子爱玩什么游戏，暴露了什么性格？快来对号入座！",
+      "expected": { "topics": ["人文", "生活", "游戏"], "content_types": ["知识讲解"], "creator_styles": ["平实叙述"], "information_density": "medium", "listenability": "high", "visual_dependency": "low", "emotional_intensity": "medium", "pace": "steady", "suitable_scenes": ["scene_commute", "scene_radio_talk"] },
+      "notes": "心理科普，不是动画/手书。"
+    },
+    {
+      "video_id": "BV1SbKq6zE5f",
+      "title": "【熟肉】在喷火式战斗机里-Blue Paw Print",
+      "expected": { "topics": ["历史", "科技"], "content_types": ["纪录片解说", "知识讲解"], "creator_styles": ["叙事沉浸"], "information_density": "medium", "listenability": "high", "visual_dependency": "medium", "emotional_intensity": "medium", "pace": "steady", "suitable_scenes": ["scene_commute"] },
+      "notes": "航空历史译制内容。"
+    },
+    {
+      "video_id": "BV1AmKz6KEas",
+      "title": "“天日昭昭，天日昭昭。”——岳飞",
+      "expected": { "topics": ["历史", "人物", "人文"], "content_types": ["故事叙述"], "creator_styles": ["叙事沉浸"], "information_density": "medium", "listenability": "high", "visual_dependency": "medium", "emotional_intensity": "high", "pace": "steady", "suitable_scenes": ["scene_commute", "scene_radio_talk"] },
+      "notes": "历史人物短内容。"
+    }
+  ]
+}

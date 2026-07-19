@@ -54,7 +54,7 @@ export function videoTaggingSchema() {
       visual_dependency: { type: "string", enum: ORDINAL_LEVELS },
       emotional_intensity: { type: "string", enum: ORDINAL_LEVELS },
       pace: { type: "string", enum: PACE_VALUES },
-      suitable_scenes: stringArray(SCENE_VALUES, 1, 4),
+      suitable_scenes: stringArray(SCENE_VALUES, 0, 4),
       field_confidence: {
         type: "object",
         additionalProperties: false,
