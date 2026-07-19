@@ -1,4 +1,7 @@
 .DS_Store
+.env
+.env.*
+!.env.example
 data/.feedback-state.*.json
 data/.feedback-state.*.json.*.tmp
 data/.content-pool.backup.json
@@ -6,3 +9,5 @@ data/content-pool.json.*.tmp
 logs/*.log
 logs/pool-updates/*.log*
 node_modules/
+data/user-data/*.json
+!data/user-data/*.example.json
