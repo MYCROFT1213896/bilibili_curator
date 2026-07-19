@@ -230,26 +230,27 @@ test("脏数据、过期数据和重复视频不会进入候选", () => {
 test("具有共同候选的不同内容池会因新增强候选改变排序", () => {
   const commonA = makeVideo("common-a", { topics: ["生活"], content_types: ["人声杂谈"], creator_styles: ["松弛闲聊"] });
   const commonB = makeVideo("common-b", { topics: ["科技"], content_types: ["知识讲解"], creator_styles: ["严谨理性"] });
-  const aiSpecial = makeVideo("ai-special", { topics: ["AI", "科技"], content_types: ["深度分析"], creator_styles: ["数据驱动"], information_density: "high" });
+  const ambientSpecial = makeVideo("ambient-special", { topics: ["白噪音", "环境音"], content_types: ["环境音"], creator_styles: ["温和陪伴"], information_density: "very_low", listenability: "very_high", visual_dependency: "very_low", emotional_intensity: "low", pace: "relaxed", suitable_scenes: ["scene_focus"] });
   const calmSpecial = makeVideo("calm-special", { topics: ["人文", "故事"], content_types: ["故事叙述"], creator_styles: ["温和陪伴"], listenability: "very_high", visual_dependency: "very_low", emotional_intensity: "low", pace: "relaxed" });
-  const poolA = poolOf([commonA, commonB, aiSpecial]);
+  const poolA = poolOf([commonA, commonB, ambientSpecial]);
   const poolB = poolOf([commonA, commonB, calmSpecial]);
   const topA = recommendForScene(sceneCards, poolA, "scene_focus", techProfile).top.video.video_id;
   const topB = recommendForScene(sceneCards, poolB, "scene_focus", techProfile).top.video.video_id;
-  assert.equal(topA, "ai-special");
+  assert.equal(topA, "ambient-special");
   assert.notEqual(topA, topB);
 });
 
 test("同一受控池中用户和场景得到语义符合预期的排序", () => {
   const techVideo = makeVideo("tech-semantic", { topics: ["AI", "科技"], content_types: ["深度分析"], creator_styles: ["严谨理性"], information_density: "high" });
+  const ambientVideo = makeVideo("ambient-semantic", { topics: ["白噪音", "环境音"], content_types: ["环境音"], creator_styles: ["温和陪伴"], information_density: "very_low", listenability: "very_high", visual_dependency: "very_low", emotional_intensity: "low", pace: "relaxed", suitable_scenes: ["scene_focus"] });
   const calmVideo = makeVideo("calm-semantic", { topics: ["历史", "人文"], content_types: ["故事叙述"], creator_styles: ["温和陪伴"], information_density: "low", listenability: "very_high", visual_dependency: "very_low", emotional_intensity: "low", pace: "relaxed" });
   const visualVideo = makeVideo("visual-semantic", { topics: ["影视", "娱乐"], content_types: ["影视解说", "高能混剪"], creator_styles: ["视觉表达"], information_density: "low", visual_dependency: "very_high", emotional_intensity: "high", pace: "fast" });
-  const controlledPool = poolOf([techVideo, calmVideo, visualVideo]);
+  const controlledPool = poolOf([techVideo, ambientVideo, calmVideo, visualVideo]);
   const techFocus = recommendForScene(sceneCards, controlledPool, "scene_focus", techProfile).top.video;
   const calmSleep = recommendForScene(sceneCards, controlledPool, "scene_sleep", calmProfile).top.video;
   const visualMatch = scoreVideoForScene(visualVideo, focusScene, visualProfile).breakdown.raw.userProfile;
   const visualToTechMatch = scoreVideoForScene(techVideo, focusScene, visualProfile).breakdown.raw.userProfile;
-  assert.equal(techFocus.video_id, techVideo.video_id);
+  assert.equal(techFocus.video_id, ambientVideo.video_id);
   assert.equal(calmSleep.video_id, calmVideo.video_id);
   assert.ok(visualMatch > visualToTechMatch);
   assert.equal(new Set([techFocus.video_id, calmSleep.video_id]).size, 2);

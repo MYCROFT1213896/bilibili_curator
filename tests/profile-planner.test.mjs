@@ -5,11 +5,13 @@ import {
   allocateQuota,
   calculateCategoryWeight,
   mergePlans,
-  planForAllProfiles
+  planForAllProfiles,
+  planForSceneCards
 } from "../src/data-collection/profile-based-planner.mjs";
 import { getCategoryByTid } from "../src/data-collection/category-mapping.mjs";
 
 const profiles = JSON.parse(await readFile(new URL("../data/user-profiles.json", import.meta.url), "utf8"));
+const sceneCards = JSON.parse(await readFile(new URL("../data/scene-cards.json", import.meta.url), "utf8"));
 const byId = new Map(profiles.map((profile) => [profile.profile_id, profile]));
 
 test("科技画像优先科技并跳过游戏和搞笑分区", () => {
@@ -51,6 +53,13 @@ test("所有画像计划与合并计划的配额都精确归一化", () => {
   const merged = mergePlans(plans, 200);
   assert.equal(merged.total_quota, 200);
   assert.equal(merged.categories.reduce((sum, item) => sum + item.quota, 0), 200);
+});
+
+test("专注场景的环境音需求会转为音乐分区供给配额", () => {
+  const focusScene = sceneCards.find((scene) => scene.scene_id === "scene_focus");
+  const [plan] = planForSceneCards([focusScene], 40);
+  assert.ok(quota(plan, 3) > 0);
+  assert.ok(plan.categories.find((category) => category.tid === 3).weight >= 0.8);
 });
 
 test("无直接兴趣时使用不含低质量分区的默认计划", () => {

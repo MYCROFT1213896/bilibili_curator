@@ -46,24 +46,24 @@
   {
     "schema_version": "2.0",
     "scene_id": "scene_focus",
-    "name": "学习工作",
+    "name": "专注工作",
     "type": "preset",
-    "short_description": "学习、写作或工作时获取结构化知识。",
-    "intent": "在较完整注意力下获得高价值、结构清晰的知识。",
-    "context": { "attention_mode": "focused", "screen_availability": "available", "desired_outcome": "learned" },
+    "short_description": "学习、写作或工作时播放低干扰背景音，减少分心。",
+    "intent": "用稳定、低刺激的声音营造专注氛围，不额外占用认知和视觉注意力。",
+    "context": { "attention_mode": "background", "screen_availability": "none", "desired_outcome": "sustained_focus" },
     "preferences": {
-      "topics": { "科技": 0.95, "AI": 1, "商业": 0.78, "科学": 0.82, "工程": 0.9, "工作流": 0.88 },
-      "content_types": { "深度分析": 1, "知识讲解": 0.92, "教程": 0.88, "方法论": 0.84, "案例拆解": 0.78 },
-      "creator_styles": { "严谨理性": 1, "数据驱动": 0.94, "叙事沉浸": 0.35 },
-      "duration_minutes": { "min": 12, "max": 58 },
-      "information_density": "high",
-      "minimum_listenability": "medium",
-      "maximum_visual_dependency": "high",
-      "maximum_emotional_intensity": "medium",
-      "pace": ["steady"]
+      "topics": { "白噪音": 1, "环境音": 1, "氛围音乐": 0.95, "音乐": 0.82, "治愈": 0.65 },
+      "content_types": { "环境音": 1, "音乐表演": 0.62 },
+      "creator_styles": { "温和陪伴": 1, "平实叙述": 0.55 },
+      "duration_minutes": { "min": 20, "max": 180 },
+      "information_density": "low",
+      "minimum_listenability": "very_high",
+      "maximum_visual_dependency": "very_low",
+      "maximum_emotional_intensity": "low",
+      "pace": ["relaxed", "steady"]
     },
-    "hard_constraints": { "excluded_topics": ["搞笑"], "excluded_content_types": ["高能混剪", "幽默短片"], "minimum_quality": 0.62 },
-    "ranking_weights": { "user_profile": 0.38, "scene_fit": 0.38, "quality": 0.16, "freshness": 0.04, "novelty": 0.04 }
+    "hard_constraints": { "excluded_topics": ["AI", "科技", "商业", "搞笑"], "excluded_content_types": ["高能混剪", "幽默短片", "深度分析", "知识讲解", "教程", "资讯解读", "游戏实况"], "minimum_quality": 0.55 },
+    "ranking_weights": { "user_profile": 0.2, "scene_fit": 0.58, "quality": 0.12, "freshness": 0.02, "novelty": 0.08 }
   },
   {
     "schema_version": "2.0",

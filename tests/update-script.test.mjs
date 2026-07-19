@@ -104,6 +104,7 @@ async function makeProjectFixture() {
   tempDirectories.push(rootDir);
   await mkdir(resolve(rootDir, "data"), { recursive: true });
   await writeFile(resolve(rootDir, "data/user-profiles.json"), `${JSON.stringify(profiles)}\n`, "utf8");
+  await writeFile(resolve(rootDir, "data/scene-cards.json"), await readFile(new URL("../data/scene-cards.json", import.meta.url), "utf8"), "utf8");
   await writeFile(resolve(rootDir, "data/content-pool.json"), `${JSON.stringify({ schema_version: "4.0", items: [] }, null, 2)}\n`, "utf8");
   return rootDir;
 }

@@ -16,7 +16,10 @@ const TOPIC_KEYWORDS = [
   [/美食|烹饪|做饭|菜谱/i, "美食"],
   [/游戏|电竞|通关|实况/i, "游戏"],
   [/电影|影视|电视剧|导演/i, "影视"],
-  [/音乐|歌曲|演奏|翻唱/i, "音乐"]
+  [/音乐|歌曲|演奏|翻唱/i, "音乐"],
+  [/白噪音|雨声|海浪|溪流|篝火|壁炉|咖啡馆|自然声/i, "白噪音"],
+  [/环境音|自然声|雨声|海浪|溪流|篝火|壁炉|咖啡馆/i, "环境音"],
+  [/氛围音乐|轻音乐|纯音乐|学习音乐|专注音乐/i, "氛围音乐"]
 ];
 
 const CONTENT_TYPE_KEYWORDS = [
@@ -30,6 +33,7 @@ const CONTENT_TYPE_KEYWORDS = [
   [/混剪|高燃|高能|名场面/i, "高能混剪"],
   [/实况|通关/i, "游戏实况"],
   [/演奏|翻唱|现场|MV/i, "音乐表演"],
+  [/白噪音|环境音|自然声|雨声|海浪|溪流|篝火|壁炉|咖啡馆|氛围音乐|轻音乐|纯音乐|专注音乐/i, "环境音"],
   [/旅行|旅游|自驾/i, "旅行记录"],
   [/故事|传奇|一生/i, "故事叙述"]
 ];
@@ -96,6 +100,7 @@ export function createAiTags(rawVideo, category = resolveVideoCategory(rawVideo)
   const views = nonNegative(rawVideo.stat?.views);
   const isPopular = views > 1_000_000;
   const profile = categoryTagProfile(category?.tid);
+  const ambient = contentTypes.includes("环境音");
   const fieldConfidence = {
     topics: isPopular ? "known" : "low_confidence",
     content_types: matchKeywords(text, CONTENT_TYPE_KEYWORDS).length ? "known" : "low_confidence",
@@ -115,10 +120,10 @@ export function createAiTags(rawVideo, category = resolveVideoCategory(rawVideo)
     creator_styles: creatorStyles,
     duration_bucket: durationBucket(duration),
     information_density: informationDensity(duration, contentTypes),
-    listenability: profile.listenability,
-    listenability_score: ordinalScore(profile.listenability),
-    visual_dependency: profile.visualDependency,
-    emotional_intensity: profile.emotionalIntensity,
+    listenability: ambient ? "very_high" : profile.listenability,
+    listenability_score: ordinalScore(ambient ? "very_high" : profile.listenability),
+    visual_dependency: ambient ? "very_low" : profile.visualDependency,
+    emotional_intensity: ambient ? "low" : profile.emotionalIntensity,
     pace: inferPace(duration, text),
     suitable_scenes: [],
     tag_confidence: isPopular ? 0.78 : 0.6,
@@ -170,6 +175,7 @@ function levels(listenability, visualDependency, emotionalIntensity) {
 }
 
 function informationDensity(duration, contentTypes) {
+  if (contentTypes.includes("环境音")) return "very_low";
   if (contentTypes.some((type) => ["深度分析", "知识讲解", "教程", "资讯解读"].includes(type))) {
     return duration >= 900 ? "high" : "medium";
   }
@@ -182,6 +188,7 @@ function inferCreatorStyles(text, contentTypes) {
   const styles = [];
   if (/数据|实验|研究|原理|报告/i.test(text)) styles.push("数据驱动", "严谨理性");
   if (/治愈|睡前|温柔|陪伴/i.test(text)) styles.push("温和陪伴");
+  if (/白噪音|环境音|自然声|雨声|海浪|溪流|篝火|壁炉|咖啡馆|氛围音乐|轻音乐|纯音乐|专注音乐/i.test(text)) styles.push("温和陪伴");
   if (/搞笑|吐槽|离谱|笑死/i.test(text)) styles.push("幽默吐槽");
   if (/故事|纪录片|历史|一生/i.test(text)) styles.push("叙事沉浸");
   if (contentTypes.includes("高能混剪")) styles.push("节奏明快", "视觉表达");
@@ -190,7 +197,7 @@ function inferCreatorStyles(text, contentTypes) {
 
 function inferPace(duration, text) {
   if (/高能|速看|一分钟|混剪|燃/i.test(text) || duration < 300) return "fast";
-  if (/睡前|治愈|慢|闲聊|播客/i.test(text) || duration >= 3600) return "relaxed";
+  if (/睡前|治愈|慢|闲聊|播客|白噪音|环境音|自然声|雨声|海浪|氛围音乐|轻音乐|纯音乐|专注音乐/i.test(text) || duration >= 3600) return "relaxed";
   return "steady";
 }
 
@@ -200,7 +207,12 @@ function inferScenes(tags) {
     scenes.push("scene_commute", "scene_radio_talk");
   }
   if (["low", "medium"].includes(tags.emotional_intensity) && tags.visual_dependency !== "very_high") scenes.push("scene_sleep");
-  if (["medium", "high", "very_high"].includes(tags.information_density)) scenes.push("scene_focus");
+  const focusAmbient = tags.content_types.includes("环境音")
+    || tags.topics.some((topic) => ["白噪音", "环境音", "氛围音乐"].includes(topic));
+  if (focusAmbient
+    && ["high", "very_high"].includes(tags.listenability)
+    && ["very_low", "low"].includes(tags.visual_dependency)
+    && ["very_low", "low"].includes(tags.information_density)) scenes.push("scene_focus");
   return unique(scenes.length ? scenes : ["scene_commute"]);
 }
 

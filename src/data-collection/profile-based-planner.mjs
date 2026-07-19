@@ -72,6 +72,13 @@ export function planForAllProfiles(profiles, totalQuota = 200) {
   return profiles.map((profile) => allocateQuota(profile, totalQuota));
 }
 
+export function planForSceneCards(sceneCards, totalQuota = 200) {
+  if (!Array.isArray(sceneCards)) throw new TypeError("sceneCards 必须是数组");
+  return sceneCards
+    .filter((scene) => scene?.scene_id && scene?.preferences)
+    .map((scene) => allocateQuota(sceneSupplyProfile(scene), totalQuota));
+}
+
 export function mergePlans(plans, totalQuota = 200) {
   assertPositiveInteger(totalQuota, "totalQuota");
   if (!Array.isArray(plans) || plans.length === 0) throw new TypeError("plans 必须是非空数组");
@@ -146,6 +153,34 @@ function weightedMatches(values, weights = {}, kind) {
   return values
     .filter((value) => Number(weights?.[value]) > 0)
     .map((value) => ({ kind, value, weight: clampWeight(weights[value]) }));
+}
+
+function sceneSupplyProfile(scene) {
+  const preferences = scene.preferences ?? {};
+  const topics = { ...(preferences.topics ?? {}) };
+  const contentTypes = { ...(preferences.content_types ?? {}) };
+  const environmentDemand = Math.max(
+    Number(topics["白噪音"]) || 0,
+    Number(topics["环境音"]) || 0,
+    Number(topics["氛围音乐"]) || 0,
+    Number(contentTypes["环境音"]) || 0
+  );
+  if (environmentDemand > 0) {
+    topics["音乐"] = Math.max(Number(topics["音乐"]) || 0, environmentDemand);
+    contentTypes["音乐表演"] = Math.max(Number(contentTypes["音乐表演"]) || 0, environmentDemand * 0.8);
+  }
+  return {
+    profile_id: `supply_${scene.scene_id}`,
+    interest_weights: {
+      topics,
+      content_types: contentTypes,
+      creator_styles: { ...(preferences.creator_styles ?? {}) }
+    },
+    avoidance: {
+      topics: [...(scene.hard_constraints?.excluded_topics ?? [])],
+      content_types: [...(scene.hard_constraints?.excluded_content_types ?? [])]
+    }
+  };
 }
 
 function firstOverlap(left = [], right = []) {

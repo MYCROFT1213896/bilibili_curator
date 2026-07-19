@@ -81,6 +81,19 @@ test("输出只包含公开字段且带可追踪采集来源", () => {
   assert.equal(JSON.stringify(video).includes("cookie"), false);
 });
 
+test("环境音适配专注场景，高信息科技内容不再误入", () => {
+  const ambient = createAiTags(rawVideo({ title: "雨声白噪音：三小时专注学习环境音", duration: 10_800, tid: 3, collection_tid: 3 }));
+  assert.ok(ambient.topics.includes("白噪音"));
+  assert.ok(ambient.content_types.includes("环境音"));
+  assert.equal(ambient.information_density, "very_low");
+  assert.equal(ambient.listenability, "very_high");
+  assert.equal(ambient.visual_dependency, "very_low");
+  assert.ok(ambient.suitable_scenes.includes("scene_focus"));
+
+  const tech = createAiTags(rawVideo({ title: "AI 编程深度分析教程", duration: 1200, tid: 188, collection_tid: 188 }));
+  assert.equal(tech.suitable_scenes.includes("scene_focus"), false);
+});
+
 function rawVideo(overrides = {}) {
   return {
     bvid: "BV1xx411c7mD",

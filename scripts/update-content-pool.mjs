@@ -36,8 +36,9 @@ export async function runUpdate(options = {}) {
   const now = options.now instanceof Date ? options.now : new Date(options.now ?? Date.now());
   if (Number.isNaN(now.getTime())) throw new TypeError("now 不是有效时间");
 
-  const [profiles, oldPoolText] = await Promise.all([
+  const [profiles, sceneCards, oldPoolText] = await Promise.all([
     readJson(profilePath, "用户画像"),
+    readJson(resolve(rootDir, "data/scene-cards.json"), "场景卡"),
     readFile(poolPath, "utf8")
   ]);
   const oldPool = parseJson(oldPoolText, "旧内容池");
@@ -48,6 +49,7 @@ export async function runUpdate(options = {}) {
     result = await buildIntelligentPool(selectedProfiles, {
       client: options.client,
       oldPool,
+      sceneCards,
       now,
       logger: (message) => warningMessages.push(message),
       ...(options.builderOptions ?? {})
