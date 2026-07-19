@@ -138,13 +138,15 @@ B站API → API Client → Pool Builder → [内容理解层] → content-pool.j
 
 ### 对产品负责人疑问的专业判断
 
-**方向A（搜集前沿案例和资料）：不需要**
+**方向A（搜集前沿/成熟案例和资料）：部分需要**
 
 理由：
-1. 内容标注和用户画像构建是成熟的 NLP 应用场景，主流 LLM 开箱即用
-2. 本项目的标签体系已定义（schema 4.0），不是开放式研究问题
-3. 建立知识库的成本高（需要评估、过滤、更新），而收益有限
-4. 快速验证 > 过度准备：先用现有 LLM 实现 MVP，根据实际效果迭代
+1. **研究型知识库：不需要**。内容标注和用户画像构建是成熟的 NLP 应用场景，主流 LLM 开箱即用。建立研究型知识库的成本高（需要评估、过滤、更新），而收益有限。
+2. **小型评价数据集：建议做**。25-30 条人工标注的黄金集，成本低（2-3 小时），但：
+   - 直接支撑 ">80%" 验收标准（统计学上站得住）
+   - 支持 prompt 迭代时的回归测试
+   - 支持备选方案2（切换开源模型时的质量基准）
+3. 快速验证 > 过度准备：先用现有 LLM 实现 MVP，根据实际效果迭代
 
 **方向B（直接引入LLM）：推荐，这是工程问题**
 
@@ -157,7 +159,7 @@ B站API → API Client → Pool Builder → [内容理解层] → content-pool.j
    - 本项目 schema 已定义，是约束性任务，LLM 表现稳定
 4. **不需要训练**：零样本或少样本即可达到可用质量，无需标注数据集
 
-**结论**：直接使用 LLM API，快速实现 → 验证效果 → 迭代优化。不建议在实施前投入时间建立知识库。
+**结论**：直接使用 LLM API，快速实现 → 验证效果 → 迭代优化。建议建立小型评价数据集（支撑验收和迭代），但不建议投入时间建立研究型知识库。
 
 ### 推荐方案
 
@@ -181,8 +183,9 @@ B站API → API Client → Pool Builder → [内容理解层] → content-pool.j
 **输入**：
 ```javascript
 {
+  video_id: "BV1234567890",  // 用于缓存查询
   title: "标题",
-  description: "简介",
+  // description: "简介",  // 注意：现有 VideoItem schema 不持久化 description
   duration_seconds: 1200,
   up_name: "UP主",
   platform_category: "科技",
@@ -193,6 +196,8 @@ B站API → API Client → Pool Builder → [内容理解层] → content-pool.j
   }
 }
 ```
+
+**注意**：现有 schema 不持久化 `description`，从旧池合并的视频无法获取简介。方案选择：仅基于标题 + rule_tags 进行标注（实际 LLM 仍有足够语义信息）。
 
 **输出**（Structured Output / Function Calling）：
 ```javascript
@@ -211,27 +216,34 @@ B站API → API Client → Pool Builder → [内容理解层] → content-pool.j
 ```
 
 **Prompt 设计原则**：
-1. 提供完整的标签词表（从 schema.mjs 和 scene-cards.json 提取）
+1. **基于规范词表**（taxonomy.mjs）：提供完整的 topics、content_types、creator_styles 词表
 2. 给出 3-5 个标注示例（few-shot）
-3. 明确定义每个维度的判断标准
+3. 明确定义每个维度的判断标准（特别是 suitable_scenes，基于任务 3.4 重定义后的场景语义）
 4. 要求输出 reasoning 字段（帮助调试和质量评估）
+5. 要求按字段自报置信度（不一律标记 "known"）
 
 **模型选择**：
-- 优先：Claude 3.5 Sonnet（平衡质量和成本，上下文理解强）
-- 备选：GPT-4o（Structured Outputs 稳定性高）
-- 不推荐：Haiku/GPT-3.5（标注质量可能不稳定）
+- 实施时选择当前代默认模型（2026-07 时点：Claude Sonnet 4 或 GPT-4o 最新版）
+- 复核最新定价（输出 token 价格约为输入的 5倍）
+- 优先使用 Prompt Caching（约 -50% 成本）
+- 考虑 Batch API（进一步降低成本，适合批量预标注场景）
+- 不推荐：过时模型或小型模型（标注质量可能不稳定）
 
 **批处理优化**：
 - 每次更新内容池约 350 条视频
-- 批量调用：每批 10-20 条（控制单次请求大小）
+- 批量调用：每批 10-20 条（控制单次请求大小，批内逐条解析与校验）
 - 并发控制：3-5 个并发请求（避免触发频控）
-- 成本估算：350条 × ~500 tokens/条 × $3/1M tokens ≈ $0.5/次更新
+- 缓存机制：按 video_id 回查旧池，标题未变则复用 llm-v1 标签（避免重复付费标注热门视频）
+- 硬预算上限：单次更新设置 token/调用次数上限，超限即停并降级
+- **成本估算修正**：350条 × ~800 tokens总计（输入+输出+reasoning）× $10/1M tokens（含输出价和 caching 优惠）≈ $1.5-2/次更新
+- 性能测试门槛：单次更新 < $2
 
 **质量保障**：
-1. schema 校验：确保输出符合 ORDINAL_LEVELS 和 DURATION_BUCKETS
-2. 置信度标记：LLM 输出标记为 `source: "llm-v1", field_confidence: "known"`
-3. 降级机制：LLM 调用失败或输出无效时，回退到 rule-v1 标签
-4. 人工抽检：每次更新后随机抽取 10 条，人工验证准确率
+1. **词表白名单校验**：LLM 输出标签必须在 taxonomy.mjs 规范词表中，否则降级到 rule-v1
+2. schema 校验：确保输出符合 ORDINAL_LEVELS 和 DURATION_BUCKETS
+3. 置信度标记：LLM 按字段自报置信度（不一律标记 "known"），标记为 `source: "llm-v1"`
+4. 降级机制：LLM 调用失败或输出无效时，回退到 rule-v1 标签
+5. **评价数据集**：固定 25-30 条人工标注的黄金集，分字段判定规则，支持 prompt 迭代和模型切换时的质量回归
 
 #### B. 用户理解建立：真实用户画像
 
@@ -244,6 +256,7 @@ B站API → API Client → Pool Builder → [内容理解层] → content-pool.j
 - **方案1（推荐）**：用户手动导出关注/收藏数据，粘贴到配置文件
   - 优点：合规、简单、无需浏览器自动化
   - 缺点：需要用户手动操作
+  - **隐私声明**：通过 Hermes 向产品负责人明确说明"你的关注/收藏清单会发送给大模型服务商用于生成画像，但不包含你的 UID 或密码"，并注明服务商的 API 数据留存/训练政策
 - **方案2（备选）**：通过 B站 API 查询公开关注列表（如果用户设置为公开）
   - 优点：自动化
   - 缺点：需要用户 UID，且关注列表必须公开
@@ -269,19 +282,33 @@ B站API → API Client → Pool Builder → [内容理解层] → content-pool.j
 {
   profile_id: "profile_real_user",
   name: "用户画像",
+  schema_version: "2.0",
   interest_weights: {
     topics: {"AI": 1.0, "编程": 0.95, "影视": 0.8, ...},
     content_types: {"教程": 0.9, "深度分析": 0.85, ...},
     creator_styles: {"严谨理性": 1.0, "数据驱动": 0.9, ...}
   },
+  consumption_preferences: {
+    duration_minutes: {min: 10, max: 60},
+    information_density: "high",
+    // ...
+  },
   avoidance: {
-    topics: ["游戏", "娱乐"],
-    content_types: ["游戏实况"],
-    ...
+    topics: [],  // 默认为空，仅用户显式确认时写入
+    content_types: [],
+    // ...
+  },
+  exploration: {
+    novelty_strength: 0.25,
+    unfamiliar_creator_bonus: 0.05
   },
   reasoning: "用户主要关注AI/编程领域，收藏以教程和深度分析为主..."
 }
 ```
+
+**关键设计变更**：
+- **avoidance 默认为空**：从纯正向数据（关注/收藏）推断 avoidance 不可靠，且 avoidance 会被规划器用来将分区配额置零，影响采集面。仅在用户显式确认时写入。
+- **输出完整 schema**：包含 schema_version、consumption_preferences、exploration（影响推荐评分的关键字段）。
 
 **Prompt 设计**：
 1. 提供完整的 topics/content_types/creator_styles 词表
@@ -307,13 +334,19 @@ B站API → API Client → Pool Builder → [内容理解层] → content-pool.j
    - `information_density: "low"` （背景音不应有高信息密度）
    - `listenability: "very_high"`, `visual_dependency: "very_low"`
    - `topics`: 降低科技/AI权重，提高音乐/治愈/环境音权重
-3. **新增场景（可选）**："深度学习" 场景
+3. **供给侧配套**（必须）：
+   - **前置检查**：对现有内容池进行供给盘点，检查白噪音/环境音类内容数量
+   - **方案A**：如供给不足，采集侧配套（profile-based-planner 纳入场景需求，或对环境音类内容做定向补采）
+   - **方案B**：与产品负责人确认缩小专注场景目标为"现有供给内的低刺激内容"（避免复现"推荐离谱"问题）
+4. **新增场景（可选）**："深度学习" 场景
    - 如果用户确实需要"摄入知识"的场景，单独创建
    - `information_density: "high"`, `attention_mode: "focused"`
 
 **实施方式**：
+- 与产品负责人确认场景调整（含供给侧方案）
 - 人工调整 scene-cards.json（场景定义是产品设计，不适合 LLM 生成）
-- 与产品负责人确认场景调整后再实施
+- 同步修改 rule-based-tagger.mjs 的 inferScenes 逻辑（避免降级时矛盾）
+- 在 taxonomy.mjs 中新增环境音类标签
 
 ### 备选方案与取舍
 
@@ -329,14 +362,14 @@ B站API → API Client → Pool Builder → [内容理解层] → content-pool.j
 **开源**：
 - 优点：成本低，数据留本地
 - 缺点：需要 GPU 部署，标注质量不如 GPT-4/Claude
-- 结论：**阶段性选择**。MVP 用闭源 API 快速验证，如果成本成为瓶颈再考虑开源
+- 结论：**阶段性选择**。MVP 用闭源 API 快速验证，如果成本成为瓶颈再考虑开源。**但需要评价数据集作为质量基准**，确保切换模型时质量不降。
 
 #### 备选3：用户画像完全人工配置 vs LLM 生成
 
 **人工配置**：
 - 优点：精确可控
 - 缺点：用户门槛高，需要理解 schema
-- 结论：**混合方案**。LLM 生成初始画像 + 用户可选人工调整
+- 结论：**混合方案**。LLM 生成初始画像（含完整 schema_version、consumption_preferences、exploration）+ 用户可选人工调整
 
 #### 备选4：实时标注 vs 批量预标注
 
@@ -398,9 +431,12 @@ B站API → API Client → Pool Builder → [内容理解层] → content-pool.j
    - 缓解：提供人工调整入口
 
 **隐私影响**：
-- ✅ **不传输敏感数据**：仅传输标题、UP主、分区（公开信息）
+- ✅ **视频标注不传输敏感数据**：仅传输标题、UP主、分区（公开信息）
 - ✅ **不传输用户身份**：LLM 调用时不包含用户 UID/Cookie
-- ⚠️ **关注/收藏数据**：用户手动提供，不自动采集
+- ⚠️ **用户画像生成传输偏好数据**：用户的关注/收藏清单（个人偏好数据）会发送给大模型服务商用于生成画像。
+  - 数据范围：仅标题、UP主、分区（不含观看历史、浏览记录）
+  - 用户控制：手动提供，不自动采集
+  - 透明度要求：通过 Hermes 向产品负责人明确说明数据流向，并注明服务商的 API 数据留存/训练政策
 - ✅ **API Key 安全**：存储在 `.env`，不提交到 Git
 
 ### 失败降级
@@ -415,112 +451,198 @@ B站API → API Client → Pool Builder → [内容理解层] → content-pool.j
 
 ### 开发任务拆分
 
-#### 任务 3.1：LLM Enricher 实现
-- **输入**：rule-v1 标签 + 原始视频元数据
-- **输出**：llm-v1 标签（schema 4.0 兼容）
+#### 任务 3.0：规范词表模块（前置任务）
+- **输出**：`src/recommendation-core/taxonomy.mjs`
 - **工作量**：2-3 小时
+- **内容**：
+  - 从 category-mapping.mjs、scene-cards.json、user-profiles.json 提取并归一化所有 topics、content_types、creator_styles
+  - 新增环境音类标签：`topics: ["白噪音", "环境音", "氛围音乐"]`, `content_types: ["环境音"]`
+  - 提供词表验证函数供 enricher 输出白名单校验
+  - 作为单一事实来源，供 enricher prompt、画像生成器 prompt、推荐引擎共用
+- **测试**：确保现有所有场景、画像、分区映射中的标签都在词表中
+
+#### 任务 3.1：Schema 校验器升级（前置任务）
+- **修改**：`src/recommendation-core/schema.mjs`
+- **工作量**：2 小时
+- **变更**：
+  1. 支持 `source: "llm-v1"`（修改 L240）
+  2. llm-v1 允许 `needs_llm_enrichment: false`（修改 L247-249）
+  3. 添加词表白名单校验（可选，基于 taxonomy.mjs）
+- **测试修复**：
+  - 修复 rule-based-tagger 测试
+  - 修复 content-pool-builder 测试
+  - 添加 llm-v1 标签的 schema 校验测试
+
+#### 任务 3.2：LLM Enricher 实现
+- **输入**：rule-v1 标签 + 原始视频元数据
+- **输出**：llm-v1 标签（schema 4.0 兼容，词表白名单校验）
+- **工作量**：3-4 小时
 - **文件**：
   - 新增 `src/data-collection/llm-enricher.mjs`
-  - 新增 `src/data-collection/llm-prompts.mjs`（Prompt 模板）
+  - 新增 `src/data-collection/llm-prompts.mjs`（Prompt 模板，基于 taxonomy.mjs）
+  - 新增 `src/data-collection/llm-client.mjs`（直接 fetch 调用 API，保持零依赖）
+- **关键设计**：
+  - 缓存机制：按 video_id 回查旧池，标题未变则复用 llm-v1 标签
+  - 词表白名单：输出标签必须在 taxonomy.mjs 中，否则降级到 rule-v1
+  - 按字段自报置信度（不一律标记 "known"）
+  - Prompt Caching 和 Batch API 优化成本
 - **测试**：
-  - 单元测试：schema 校验、降级逻辑
-  - 集成测试：标注 10 条真实视频，人工验证准确率
+  - 单元测试：schema 校验、词表白名单、降级逻辑、缓存机制
+  - 集成测试：标注 25-30 条黄金集，分字段人工验证准确率
 
-#### 任务 3.2：集成 LLM Enricher 到内容池构建器
-- **修改**：`src/data-collection/update-content-pool.mjs`
-- **工作量**：1-2 小时
+#### 任务 3.3：集成 LLM Enricher 到内容池构建器
+- **修改**：`scripts/update-content-pool.mjs`（不是 src/data-collection/）
+- **工作量**：2-3 小时
 - **逻辑**：
   1. rule-based-tagger 生成粗标签
-  2. 批量调用 llm-enricher（10条/批，3并发）
-  3. 失败时保留 rule-v1 标签
-  4. 写入 content-pool.json
+  2. enricher 回查旧池，命中缓存则复用（避免重复付费标注热门视频）
+  3. 批量调用 llm-enricher（10-20条/批，3-5并发，批内逐条解析）
+  4. 设置 token/调用次数硬预算上限，超限即停并降级
+  5. 失败时保留 rule-v1 标签
+  6. 写入 content-pool.json
+- **成本控制**：
+  - 利用 Prompt Caching（约 -50%）
+  - 考虑 Batch API（进一步降低成本）
+  - 硬预算：单次更新 < $2
 
-#### 任务 3.3：用户画像生成工具
+#### 任务 3.4：Scene Card 调整（前置于 3.2）
+- **修改**：`data/scene-cards.json`、`src/data-collection/rule-based-tagger.mjs`
+- **工作量**：1-2 小时
+- **变更**：
+  1. 与产品负责人确认场景重设计（含供给侧方案）
+  2. "学习工作" → "专注工作"，调整 `information_density: "low"`、降低科技/AI权重、提高白噪音/环境音权重
+  3. 同步修改 `rule-based-tagger.mjs:203` 的 `inferScenes` 逻辑（避免降级时矛盾）
+  4. 内容池供给盘点：检查现有池中环境音类内容数量，如不足则：
+     - 方案A：采集侧配套（profile-based-planner 纳入场景需求）
+     - 方案B：与产品负责人确认缩小专注场景目标为"现有供给内的低刺激内容"
+
+#### 任务 3.5：用户画像生成工具
 - **新增**：`tools/generate-user-profile.mjs`
 - **输入**：`data/user-data/follows.json`, `data/user-data/favorites.json`
-- **输出**：`data/user-profiles.json`
-- **工作量**：2 小时
+- **输出**：`data/user-profiles.json`（完整 schema，含 consumption_preferences、exploration）
+- **工作量**：2-3 小时
+- **关键设计**：
+  - avoidance 默认为空，仅用户显式确认时写入（不从正向数据推断）
+  - Prompt 基于 taxonomy.mjs 词表
+  - 输出兼容现有 user-profiles.json schema（含 schema_version、consumption_preferences、exploration）
+  - LLM 客户端支持依赖注入（测试时不触网）
+- **隐私声明**：向产品负责人明确说明"关注/收藏清单会发送给大模型服务商"
 - **测试**：用产品负责人的真实数据生成画像，人工验证
 
-#### 任务 3.4：Scene Card 调整
-- **修改**：`data/scene-cards.json`
+#### 任务 3.6：文档更新
 - **工作量**：30 分钟
 - **变更**：
-  - "学习工作" → "专注工作"，调整 `information_density` 和 `topics`
-  - 与产品负责人确认后实施
+  - 更新 `docs/ARCHITECTURE.md`："rule-v1 何时升级为 LLM 增强" → 已实施
+  - 更新用户授权数据边界描述（本任务引入关注/收藏数据）
+  - 更新 `docs/STATUS.md`
 
-#### 任务 3.5：集成测试与质量验证
+#### 任务 3.7：评价数据集建立
+- **输出**：`data/evaluation/video-tagging-golden-set.json`
 - **工作量**：1-2 小时
+- **内容**：
+  - 固定 25-30 条人工标注的黄金集（从真实内容池抽样）
+  - 分字段判定规则（如：topics 对但 pace 错，算部分正确）
+  - 支持 prompt 迭代回归、模型切换时的质量基准
+- **用途**：
+  - 验收标准：准确率 > 80%
+  - Prompt 迭代时的回归测试
+  - 备选方案2（切换开源模型）时的质量保障
+
+#### 任务 3.8：集成测试与质量验证
+- **工作量**：2-3 小时
 - **测试内容**：
   1. 端到端：更新内容池 → 生成推荐 → 验证结果合理性
-  2. 标签准确率：随机抽取 10 条，人工验证 > 80%
+  2. 标签准确率：使用黄金评价集，分字段验证 > 80%
   3. 推荐效果：每个场景推荐 3 条，验证是否符合场景定位
-  4. 回归测试：所有现有测试通过
+  4. 回归测试：所有现有测试通过（含修复的 schema 校验测试）
+  5. 成本监控：单次更新 < $2
+  6. 缓存命中率：7天内重复视频 > 60% 复用
 
 ### 测试要求
 
 #### 单元测试
 
-1. **llm-enricher.mjs**
+1. **taxonomy.mjs（新增）**
+   - 词表完整性：现有所有场景、画像、分区映射的标签都在词表中
+   - 词表验证函数正确性
+
+2. **llm-enricher.mjs**
    - 输入格式校验
    - 输出 schema 校验
+   - 词表白名单校验（词表外标签触发降级）
    - 降级逻辑（LLM 失败时回退 rule-v1）
+   - 缓存机制（video_id + 标题未变 → 复用）
+   - Mock LLM API 响应（测试时不触网）
+
+3. **generate-user-profile.mjs**
+   - 输入数据校验
+   - 输出 schema 完整性（schema_version、consumption_preferences、exploration）
+   - 权重归一化
+   - avoidance 默认为空的逻辑
    - Mock LLM API 响应
 
-2. **generate-user-profile.mjs**
-   - 输入数据校验
-   - 输出 schema 兼容性
-   - 权重归一化
-   - avoidance 推断逻辑
+4. **schema.mjs（修改）**
+   - 支持 `source: "llm-v1"`
+   - 支持 `needs_llm_enrichment: false`
+   - 修复现有测试（rule-based-tagger、content-pool-builder）
 
 #### 集成测试
 
 1. **内容池构建**
-   - 更新内容池后，所有视频包含 llm-v1 标签
+   - 更新内容池后，所有视频包含 llm-v1 或 rule-v1 标签
    - schema 4.0 校验通过
    - 降级场景：Mock LLM 失败，验证回退到 rule-v1
+   - 缓存场景：7天内重复视频复用 llm-v1 标签，缓存命中率 > 60%
+   - 成本监控：单次更新 < $2
 
 2. **推荐效果**
    - 新画像 + 新场景 + 旧推荐引擎 → 推荐结果符合直觉
    - 每个场景推荐 3 条，人工验证内容类型正确
+   - 专注工作场景：不再推荐高信息密度科技内容
 
 #### 人工验证
 
-1. **标签准确率**
-   - 随机抽取 10 条视频
-   - 对比 LLM 标签和人工判断
-   - 目标：准确率 > 80%
+1. **标签准确率（基于评价数据集）**
+   - 使用固定 25-30 条黄金集
+   - 分字段判定规则（如：topics 对但 pace 错，算部分正确）
+   - 目标：整体准确率 > 80%
+   - 支持 prompt 迭代回归测试
 
 2. **场景适配性**
-   - 专注工作场景：不再推荐高信息密度科技内容
+   - 专注工作场景：低信息密度、高音频友好内容
    - 睡前助眠场景：温和人声、低刺激
    - 通勤场景：适中信息密度、音频友好
 
 3. **用户画像准确性**
    - 产品负责人检查生成的画像是否符合真实偏好
    - 兴趣权重是否合理
-   - avoidance 是否准确
+   - avoidance 默认为空（不误推断）
+   - schema 完整性（consumption_preferences、exploration）
 
 #### 回归测试
 
 - 所有现有测试通过（推荐引擎、schema 校验、内容池构建）
+- 修复 schema 校验器变更导致的测试失败
 - 不破坏现有功能
 
 #### 性能测试
 
 1. **LLM 调用耗时**
-   - 350 条视频批量标注 < 5 分钟（3-5 并发）
+   - 350 条视频批量标注 < 10 分钟（3-5 并发，含缓存命中）
 2. **成本监控**
-   - 单次更新成本 < $1
+   - 单次更新成本 < $2
    - 记录每次调用的 token 使用量
+   - 缓存命中率 > 60%（7天内重复视频）
 
 #### 质量监控
 
 - 每次更新后输出质量报告：
   - LLM 成功率
   - 降级到 rule-v1 的视频数量
+  - 缓存命中率
   - 平均 token 消耗
   - 随机抽样 3 条视频的标注结果（包含 reasoning）
+  - 词表外标签触发次数
 
 ---
 
@@ -529,7 +651,8 @@ B站API → API Client → Pool Builder → [内容理解层] → content-pool.j
 | 日期 | 决策者 | 决策内容 | 原因 |
 |------|--------|----------|------|
 | 2026-07-19 | 产品负责人 | 创建 TASK-003 | 内容理解+用户理解同步升级，解决推荐结果离谱问题 |
-| 2026-07-20 | 技术负责人 | 技术方案设计完成 | 采用 LLM 标签引擎 + LLM 画像生成器，直接实施不需要前期知识库准备 |
+| 2026-07-20 | 技术负责人 | 技术方案设计完成（v1） | 采用 LLM 标签引擎 + LLM 画像生成器，直接实施不需要前期知识库准备 |
+| 2026-07-20 | 技术负责人 | 技术方案修订（v2，Fable 5 审核后） | 新增规范词表模块、修改 schema 校验器、完善供给侧方案、建立评价数据集 |
 
 ### 产品负责人的疑问（征集技术负责人和开发工程师意见）
 
