@@ -2,10 +2,11 @@ import { CONTENT_TYPES, CREATOR_STYLES, TAXONOMY, TOPICS } from "../recommendati
 import { ORDINAL_LEVELS, TAG_CONFIDENCE_STATUSES } from "../recommendation-core/schema.mjs";
 
 const PACE_VALUES = Object.freeze(["relaxed", "steady", "fast"]);
-const SCENE_VALUES = Object.freeze(["scene_commute", "scene_sleep", "scene_focus", "scene_radio_talk"]);
+export const DEFAULT_SCENE_VALUES = Object.freeze(["scene_commute", "scene_sleep", "scene_focus", "scene_radio_talk"]);
 
 export function buildVideoTaggingRequest(videos, sceneCards = []) {
   if (!Array.isArray(videos) || videos.length === 0) throw new TypeError("videos 必须是非空数组");
+  const sceneIds = sceneValues(sceneCards);
   return {
     name: "bilibili_video_tags",
     instructions: videoTaggingInstructions(sceneCards),
@@ -13,7 +14,7 @@ export function buildVideoTaggingRequest(videos, sceneCards = []) {
       taxonomy_version: TAXONOMY.version,
       videos: videos.map(publicVideoInput)
     }),
-    schema: videoTaggingSchema(),
+    schema: videoTaggingSchema(sceneIds),
     maxOutputTokens: Math.max(1200, videos.length * 260)
   };
 }
@@ -36,7 +37,7 @@ export function buildUserProfileRequest(userData) {
   };
 }
 
-export function videoTaggingSchema() {
+export function videoTaggingSchema(sceneIds = DEFAULT_SCENE_VALUES) {
   const confidenceProperties = Object.fromEntries([
     "topics", "content_types", "creator_styles", "information_density", "listenability",
     "visual_dependency", "emotional_intensity", "pace", "suitable_scenes"
@@ -54,7 +55,7 @@ export function videoTaggingSchema() {
       visual_dependency: { type: "string", enum: ORDINAL_LEVELS },
       emotional_intensity: { type: "string", enum: ORDINAL_LEVELS },
       pace: { type: "string", enum: PACE_VALUES },
-      suitable_scenes: stringArray(SCENE_VALUES, 0, 4),
+      suitable_scenes: stringArray(sceneIds, 0, sceneIds.length),
       field_confidence: {
         type: "object",
         additionalProperties: false,
@@ -129,7 +130,7 @@ function videoTaggingInstructions(sceneCards) {
     "reasoning 只写可核查的短理由，不输出隐藏思维过程。",
     `当前场景定义：${JSON.stringify(scenes)}`,
     "示例1：标题“雨声白噪音 3小时专注学习” → topics=[白噪音,环境音]，content_types=[环境音]，scene_focus。",
-    "示例2：标题“这波躺赢了！爆笑名场面” → topics=[娱乐,搞笑]，content_types=[幽默吐槽]，不得标科技或 scene_focus。",
+    "示例2（黄金集关键反例）：标题“这波躺赢了” → topics=[娱乐,搞笑]，content_types=[幽默吐槽]，不得标科技、工作流或任何 suitable_scenes。",
     "示例3：标题“AI Agent 从零入门教程” → topics=[AI,科技]，content_types=[教程]，高信息密度，不适合 scene_focus。"
   ].join("\n");
 }
@@ -138,6 +139,7 @@ function publicVideoInput(video) {
   return {
     video_id: video.video_id,
     title: video.title,
+    description: video.description ?? null,
     duration_seconds: video.duration_seconds,
     up_name: video.up_name,
     platform_category: video.capture_metadata?.platform_category ?? null,
@@ -151,6 +153,13 @@ function publicVideoInput(video) {
       visual_dependency: video.ai_tags?.visual_dependency ?? "medium"
     }
   };
+}
+
+function sceneValues(sceneCards) {
+  const values = sceneCards
+    .map((scene) => String(scene?.scene_id ?? "").trim())
+    .filter(Boolean);
+  return Object.freeze([...new Set(values.length ? values : DEFAULT_SCENE_VALUES)]);
 }
 
 function stringArray(values, minItems, maxItems) {

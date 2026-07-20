@@ -2,6 +2,7 @@
 import { readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadOpenAIEnv } from "../src/config/openai-env.mjs";
 import { buildUserProfileRequest } from "../src/data-collection/llm-prompts.mjs";
 import { OpenAIResponsesClient } from "../src/data-collection/llm-client.mjs";
 import { CONTENT_TYPES, CREATOR_STYLES, TOPICS, isTaxonomyValue } from "../src/recommendation-core/taxonomy.mjs";
@@ -288,6 +289,7 @@ function printHelp() {
 async function main() {
   const args = parseProfileArgs(process.argv.slice(2));
   if (args.help) return printHelp();
+  await loadOpenAIEnv(defaultRootDir);
   console.log("隐私提示：关注名称、收藏标题、UP主和分区将发送给配置的大模型 API；不包含 UID、Cookie、Token、密码或观看历史。");
   const result = await runProfileGeneration(args);
   console.log(`画像已写入 ${result.outputPath}（${result.generationStatus}）。`);

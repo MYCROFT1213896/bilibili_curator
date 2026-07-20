@@ -1,11 +1,10 @@
-import { buildVideoTaggingRequest } from "./llm-prompts.mjs";
+import { buildVideoTaggingRequest, DEFAULT_SCENE_VALUES } from "./llm-prompts.mjs";
 import { estimateOpenAICost, OpenAIResponsesClient } from "./llm-client.mjs";
 import { ORDINAL_LEVELS, TAG_CONFIDENCE_STATUSES, validateVideoItem } from "../recommendation-core/schema.mjs";
 import { TAXONOMY_VERSION, validateTaxonomyTags } from "../recommendation-core/taxonomy.mjs";
 
 const ENRICHER_VERSION = "1.0.0";
 const PACES = new Set(["relaxed", "steady", "fast"]);
-const SCENES = new Set(["scene_commute", "scene_sleep", "scene_focus", "scene_radio_talk"]);
 const CONFIDENCE_FIELDS = [
   "topics", "content_types", "creator_styles", "information_density", "listenability",
   "visual_dependency", "emotional_intensity", "pace", "suitable_scenes"
@@ -29,6 +28,8 @@ export async function enrichVideos(videos, options = {}) {
   const output = new Array(videos.length);
   const pending = [];
   const stats = createStats(videos.length);
+  const allowedScenes = new Set((options.sceneCards ?? []).map((scene) => scene?.scene_id).filter(Boolean));
+  if (allowedScenes.size === 0) DEFAULT_SCENE_VALUES.forEach((sceneId) => allowedScenes.add(sceneId));
 
   videos.forEach((video, index) => {
     const cached = cache.get(video.video_id);
@@ -74,7 +75,7 @@ export async function enrichVideos(videos, options = {}) {
           try {
             const result = results.get(entry.video.video_id);
             if (!result) throw validationError("missing_result");
-            output[entry.index] = applyLlmResult(entry.video, result, now);
+            output[entry.index] = applyLlmResult(entry.video, result, now, allowedScenes);
             stats.llmSuccess += 1;
           } catch (error) {
             output[entry.index] = structuredClone(entry.video);
@@ -100,14 +101,15 @@ export async function enrichVideos(videos, options = {}) {
   return { videos: output, qualityReport: finalizeReport(stats, output, client, settings, budget) };
 }
 
-export function applyLlmResult(video, result, now = new Date()) {
+export function applyLlmResult(video, result, now = new Date(), allowedScenes = new Set(DEFAULT_SCENE_VALUES)) {
   const taxonomyErrors = validateTaxonomyTags(result);
   if (taxonomyErrors.length > 0) throw validationError("out_of_taxonomy", taxonomyErrors[0]);
   for (const field of ["information_density", "listenability", "visual_dependency", "emotional_intensity"]) {
     if (!ORDINAL_LEVELS.includes(result[field])) throw validationError("invalid_level", { field, value: result[field] });
   }
   if (!PACES.has(result.pace)) throw validationError("invalid_pace");
-  if (!Array.isArray(result.suitable_scenes) || result.suitable_scenes.some((scene) => !SCENES.has(scene))) {
+  const scenes = allowedScenes instanceof Set ? allowedScenes : new Set(allowedScenes);
+  if (!Array.isArray(result.suitable_scenes) || result.suitable_scenes.some((scene) => !scenes.has(scene))) {
     throw validationError("invalid_scenes");
   }
   for (const field of CONFIDENCE_FIELDS) {

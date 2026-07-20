@@ -48,6 +48,8 @@ node scripts/update-content-pool.mjs --profile=profile_tech_analyst
 
 ### 启用 LLM 内容标签
 
+方式一：只在当前终端设置：
+
 ```bash
 export OPENAI_API_KEY="你的 API Key"
 # 可选；默认 gpt-5.6-terra
@@ -55,7 +57,11 @@ export OPENAI_MODEL="gpt-5.6-terra"
 npm run update-pool:dry-run
 ```
 
-更新默认按 15 条/批、4 并发处理，复用 7 天内同 ID 且标题未变化的 llm-v1 标签。单次运行有 30 次调用、40 万 Token 和 2 美元硬上限；失败或超预算的视频自动保留 rule-v1。API Key 只从环境变量读取，`.env` 文件不会提交到 Git。
+方式二：在项目根目录创建 `.env`，写入相同的 `OPENAI_API_KEY`、可选的 `OPENAI_MODEL` 和 `OPENAI_BASE_URL`。更新与画像命令会读取这三个白名单字段，不执行变量展开，也不会覆盖终端中已存在的配置；`.env` 不会提交到 Git。
+
+更新默认按 15 条/批、4 并发处理，复用 7 天内同 ID 且标题未变化的 llm-v1 标签。单次运行有 30 次调用、40 万 Token 和 2 美元硬上限；失败或超预算的视频自动保留 rule-v1。
+
+分区配额同时来自全部用户画像和运行时读取的全部 Scene Card。Planner 通过规范词表与分区映射反查需求；新增、删除或修改场景的 topics/content_types 后，下次更新自动改变采集计划，无需为某个场景修改代码。
 
 ### 生成真实用户画像
 

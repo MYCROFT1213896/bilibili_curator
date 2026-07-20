@@ -51,6 +51,7 @@ export function tagVideo(rawVideo, options = {}) {
   return {
     video_id: rawVideo.bvid,
     title: rawVideo.title.trim(),
+    description: cleanDescription(rawVideo.description),
     up_name: rawVideo.owner.name.trim(),
     url: `https://www.bilibili.com/video/${rawVideo.bvid}`,
     cover_url: rawVideo.pic || null,
@@ -238,6 +239,11 @@ function unique(values) {
 
 function nonNegative(value) {
   return Math.max(0, Number(value) || 0);
+}
+
+function cleanDescription(value) {
+  const cleaned = String(value ?? "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+  return cleaned ? cleaned.slice(0, 2000) : null;
 }
 
 function ordinalScore(value) {

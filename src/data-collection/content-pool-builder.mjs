@@ -1,5 +1,5 @@
 import { BilibiliApiClient } from "./bilibili-api-client.mjs";
-import { mergePlans, planForAllProfiles, planForSceneCards } from "./profile-based-planner.mjs";
+import { planForProfilesAndScenes } from "./profile-based-planner.mjs";
 import { isAdvertisement, tagVideo } from "./rule-based-tagger.mjs";
 import { enrichVideos } from "./llm-enricher.mjs";
 import { validateVideoItem } from "../recommendation-core/schema.mjs";
@@ -38,11 +38,11 @@ export async function buildIntelligentPool(userProfiles, options = {}) {
   const categoryQuota = popularFailed ? settings.minimumItems : settings.categoryTarget;
   if (popularFailed) log(`热门 API 无可用结果，分区采集配额提升到 ${categoryQuota}`);
 
-  const plans = [
-    ...planForAllProfiles(userProfiles, categoryQuota),
-    ...planForSceneCards(options.sceneCards ?? [], categoryQuota)
-  ];
-  const mergedPlan = mergePlans(plans, categoryQuota);
+  const { plans, mergedPlan, demandSources } = planForProfilesAndScenes(
+    userProfiles,
+    options.sceneCards ?? [],
+    categoryQuota
+  );
   const categoryRaw = [];
   const successfulCategories = [];
   for (const category of mergedPlan.categories.filter((item) => item.quota > 0)) {
@@ -111,9 +111,10 @@ export async function buildIntelligentPool(userProfiles, options = {}) {
     taxonomy_version: "4.0",
     item_count: selected.length,
     collection_summary: {
-      strategy: "popular-plus-profile-categories-v2",
+      strategy: "popular-plus-dynamic-profile-scene-demand-v3",
       profile_ids: userProfiles.map((profile) => profile.profile_id),
       scene_ids: (options.sceneCards ?? []).map((scene) => scene.scene_id),
+      demand_sources: demandSources,
       popular_count: popularCount,
       category_count: selected.length - popularCount,
       popular_ratio: round(selected.length ? popularCount / selected.length : 0),

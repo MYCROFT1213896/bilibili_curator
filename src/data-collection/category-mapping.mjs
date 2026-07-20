@@ -7,7 +7,13 @@ const CATEGORY_DEFINITIONS = [
   { tid: 37, api_tid: 180, name: "旅行", topics: ["旅行", "生活", "人文"], content_types: ["旅行记录", "故事叙述"], child_tids: [185] },
   { tid: 211, name: "美食", topics: ["美食", "生活"], content_types: ["生活记录", "教程"], child_tids: [76, 212, 213, 214, 215] },
   { tid: 1, name: "动画", topics: ["动画", "二次元"], content_types: ["动画剪辑", "故事叙述"], child_tids: [24, 25, 27, 47, 86, 210] },
-  { tid: 3, name: "音乐", topics: ["音乐", "创作"], content_types: ["音乐表演", "创作"], child_tids: [28, 29, 30, 31, 59, 193, 243, 244] },
+  {
+    tid: 3,
+    name: "音乐",
+    topics: ["音乐", "创作", "白噪音", "环境音", "氛围音乐"],
+    content_types: ["音乐表演", "创作", "环境音"],
+    child_tids: [28, 29, 30, 31, 59, 193, 243, 244]
+  },
   { tid: 4, name: "游戏", topics: ["游戏", "电竞"], content_types: ["游戏实况", "高能混剪"], child_tids: [17, 19, 65, 121, 136, 171, 172, 173] },
   { tid: 181, name: "影视", topics: ["影视", "娱乐"], content_types: ["影视解说", "高能混剪"], child_tids: [85, 182, 183, 184] },
   { tid: 5, name: "娱乐", topics: ["娱乐", "搞笑"], content_types: ["高能混剪", "幽默吐槽"], child_tids: [71, 137, 241] },

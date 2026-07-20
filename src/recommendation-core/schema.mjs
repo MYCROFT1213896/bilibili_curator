@@ -35,6 +35,10 @@ export function validateVideoItem(video) {
   if (!video.video_id) errors.push({ code: "missing_video_id", field: "video_id" });
   if (!video.title) errors.push({ code: "missing_title", field: "title" });
   if (!video.up_name) errors.push({ code: "missing_creator", field: "up_name" });
+  if (video.description !== undefined && video.description !== null
+    && (typeof video.description !== "string" || video.description.length > 2000)) {
+    errors.push({ code: "invalid_description", field: "description" });
+  }
   const durationUnknown = video.origin === "bilibili"
     && video.duration_seconds === null
     && video.ai_tags?.duration_bucket === "unknown"

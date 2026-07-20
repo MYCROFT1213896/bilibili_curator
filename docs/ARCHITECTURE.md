@@ -29,9 +29,9 @@
 `真实用户画像 + Scene Card → 分区计划器 → 热门/分区 API → rule-v1 粗标签 → llm-v1 增强 → 去重与 7 天合并 → schema 4.0 校验 → 原子替换 → 推荐核心`
 
 - `category-mapping.mjs`：维护 13 个产品分区、B站父/子分区 ID 和主题映射。
-- `profile-based-planner.mjs`：按 `interest_weights` 分配配额，将 `avoidance` 命中的分区置零，并把专注场景的环境音需求映射为音乐分区供给。
+- `profile-based-planner.mjs`：把全部用户画像和运行时 Scene Card 的 topics/content_types 合并为供给需求；通过 taxonomy 白名单反向匹配分区定义，再归一化配额。场景增删或偏好修改会在下一次更新自动生效，不包含 `scene_focus` 等场景 ID 特判。
 - `bilibili-api-client.mjs`：封装热门、分区和视频详情接口；统一请求头、5 秒超时、3 次指数退避重试及错误分类。
-- `rule-based-tagger.mjs`：把公开字段转换为 schema 4.0 VideoItem，并标记 `needs_llm_enrichment: true`。
+- `rule-based-tagger.mjs`：把公开字段（含最长 2000 字的公开简介）转换为 schema 4.0 VideoItem，并标记 `needs_llm_enrichment: true`。
 - `taxonomy.mjs`：topics、content_types、creator_styles 的单一规范词表，供 Prompt、schema、画像工具和测试共用。
 - `llm-client.mjs`：通过 OpenAI Responses API 请求 strict JSON Schema 输出；模型由 `OPENAI_MODEL` 配置，默认 `gpt-5.6-terra`，请求设置 `store: false`。
 - `llm-enricher.mjs`：默认 15 条/批、4 并发，按视频 ID + 标题复用 7 天缓存；词表或 schema 不合格时逐条退回 rule-v1，并受调用次数、Token 和 2 美元成本硬预算约束。
@@ -44,7 +44,7 @@
 
 内容标注只向 LLM 发送公开视频标题、UP 主、分区、时长、公开统计和粗标签。用户画像输入来自用户手动放入 `data/user-data/` 的关注/收藏数据；程序不读取 Cookie、Token、UID、密码或观看历史，真实输入文件默认不进入 Git。
 
-未设置 `OPENAI_API_KEY`、API 超时/频控、输出越界或预算耗尽时，内容池继续使用 rule-v1。已有 llm-v1 标签在 7 天内且标题未变化时直接复用，避免重复付费。质量报告写入 `collection_summary.tagging_quality`，只包含公开样本与汇总指标。
+CLI 可从当前进程或项目根目录 `.env` 读取 OpenAI 三个白名单配置。未设置 `OPENAI_API_KEY`、API 超时/频控、输出越界或预算耗尽时，内容池继续使用 rule-v1。已有 llm-v1 标签在 7 天内且标题未变化时直接复用，避免重复付费。质量报告写入 `collection_summary.tagging_quality`，只包含公开样本与汇总指标。
 
 ## 待决技术问题
 

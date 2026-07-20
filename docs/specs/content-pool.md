@@ -4,7 +4,7 @@
 
 ## 清洗流程
 
-采集处理顺序为：热门/画像与场景分区采集、过滤小于 30 秒和广告内容、rule-v1 粗标签、按 BVID 去重、合并 7 天内旧池、llm-v1 批量增强、schema 校验。发布门槛为 300 条，上限 350 条，热门内容约占 30%。重复项合并采集来源，优先保留热门版本，再比较采集时间和质量分。
+采集处理顺序为：用户画像与全部运行时 Scene Card 形成动态分区计划、热门/分区采集、过滤小于 30 秒和广告内容、rule-v1 粗标签、按 BVID 去重、合并 7 天内旧池、llm-v1 批量增强、schema 校验。发布门槛为 300 条，上限 350 条，热门内容约占 30%。重复项合并采集来源，优先保留热门版本，再比较采集时间和质量分。
 
 ## 状态边界
 
@@ -18,6 +18,7 @@
 - 时间与来源：`source`、`collected_at`、`published_at`。
 - 基础特征：`duration_seconds`、`basic_stats`、`quality_score`、`availability`。
 - 内容理解：`ai_tags`、`summary`。
+- LLM 公开上下文：标题、最长 2000 字公开简介、UP 主、分区、时长、公开统计和 rule-v1 粗标签。
 - B站来源边界：`origin: "bilibili"`、`content_kind: "video"`、`is_ad: false`、`collection_sources`、首次/最后采集时间和公开 API 字段置信度。
 
 ## 标签体系 v4.1
@@ -36,6 +37,8 @@ very_low, low, medium, high, very_high
 - `llm-v1`：通过 strict JSON Schema、规范词表和 VideoItem 校验的增强标签，`needs_llm_enrichment: false`，包含按字段置信度、短理由和增强时间。
 
 LLM 调用失败、输出不合法或预算用尽时，单条视频保留 rule-v1；不会因为一条失败而丢弃整个内容池。
+
+`collection_summary.strategy` 为 `popular-plus-dynamic-profile-scene-demand-v3` 时，`demand_sources` 记录本次读取的画像与场景 ID，`plan` 记录反向映射后的实际分区配额。环境音、白噪音和氛围音乐在分区映射中归入音乐分区；其他场景标签同样通过映射数据匹配，不在 Planner 中硬编码场景逻辑。
 
 ## 验证
 

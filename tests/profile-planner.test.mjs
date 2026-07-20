@@ -6,9 +6,10 @@ import {
   calculateCategoryWeight,
   mergePlans,
   planForAllProfiles,
+  planForProfilesAndScenes,
   planForSceneCards
 } from "../src/data-collection/profile-based-planner.mjs";
-import { getCategoryByTid } from "../src/data-collection/category-mapping.mjs";
+import { findCategoriesByContentType, findCategoriesByTopic, getCategoryByTid } from "../src/data-collection/category-mapping.mjs";
 
 const profiles = JSON.parse(await readFile(new URL("../data/user-profiles.json", import.meta.url), "utf8"));
 const sceneCards = JSON.parse(await readFile(new URL("../data/scene-cards.json", import.meta.url), "utf8"));
@@ -60,6 +61,33 @@ test("专注场景的环境音需求会转为音乐分区供给配额", () => {
   const [plan] = planForSceneCards([focusScene], 40);
   assert.ok(quota(plan, 3) > 0);
   assert.ok(plan.categories.find((category) => category.tid === 3).weight >= 0.8);
+  assert.deepEqual(findCategoriesByTopic("白噪音").map((category) => category.tid), [3]);
+  assert.deepEqual(findCategoriesByContentType("环境音").map((category) => category.tid), [3]);
+});
+
+test("Planner 从全部 Scene Card 动态合并需求，不依赖场景 ID 特判", () => {
+  const baseline = planForProfilesAndScenes(profiles, [], 200).mergedPlan;
+  const withScenes = planForProfilesAndScenes(profiles, sceneCards, 200);
+  assert.ok(quota(withScenes.mergedPlan, 3) > quota(baseline, 3));
+  assert.deepEqual(withScenes.demandSources.scene_ids, sceneCards.map((scene) => scene.scene_id));
+});
+
+test("新增或修改 Scene Card 后对应分区自动进入下一次计划", () => {
+  const scene = demandScene("scene_dynamic_test", { topics: { 游戏: 1 } });
+  const gamePlan = planForProfilesAndScenes([byId.get("profile_calm_listener")], [scene], 120).mergedPlan;
+  assert.ok(quota(gamePlan, 4) > 0);
+
+  scene.preferences.topics = { 财经: 1 };
+  const financePlan = planForProfilesAndScenes([byId.get("profile_calm_listener")], [scene], 120).mergedPlan;
+  assert.ok(quota(financePlan, 209) > 0);
+  assert.ok(quota(financePlan, 209) > quota(gamePlan, 209));
+});
+
+test("Scene Card 的供给标签必须来自规范词表", () => {
+  assert.throws(
+    () => planForSceneCards([demandScene("scene_invalid", { topics: { 不存在的标签: 1 } })]),
+    /词表外标签/
+  );
 });
 
 test("无直接兴趣时使用不含低质量分区的默认计划", () => {
@@ -76,4 +104,12 @@ test("无直接兴趣时使用不含低质量分区的默认计划", () => {
 
 function quota(plan, tid) {
   return plan.categories.find((category) => category.tid === tid)?.quota ?? 0;
+}
+
+function demandScene(sceneId, preferences) {
+  return {
+    scene_id: sceneId,
+    preferences: { topics: {}, content_types: {}, ...preferences },
+    hard_constraints: { excluded_topics: [], excluded_content_types: [] }
+  };
 }

@@ -75,6 +75,7 @@ test("广告识别仅使用显式标志和明确商业措辞", () => {
 test("输出只包含公开字段且带可追踪采集来源", () => {
   const video = tagVideo(rawVideo({ source: "popular" }), { now: "2026-07-19T07:00:00.000Z" });
   assert.equal(video.url, "https://www.bilibili.com/video/BV1xx411c7mD");
+  assert.equal(video.description, "公开简介");
   assert.deepEqual(video.collection_sources, ["popular"]);
   assert.equal(video.first_collected_at, "2026-07-19T07:00:00.000Z");
   assert.equal(video.capture_metadata.source, "bilibili-public-api");

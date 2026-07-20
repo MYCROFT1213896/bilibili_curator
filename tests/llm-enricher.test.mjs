@@ -70,6 +70,14 @@ test("调用次数硬预算到达后停止并保留剩余 rule-v1", async () => 
   assert.equal(result.qualityReport.fallback_rule_v1_count, 15);
 });
 
+test("新增 Scene Card 的动态场景 ID 可通过 LLM 结果校验", () => {
+  const [video] = makeVideos(1);
+  const result = validResult(video.video_id);
+  result.suitable_scenes = ["scene_dynamic_audio"];
+  const enriched = applyLlmResult(video, result, now, new Set(["scene_dynamic_audio"]));
+  assert.deepEqual(enriched.ai_tags.suitable_scenes, ["scene_dynamic_audio"]);
+});
+
 function fakeClient(transform = (item) => validResult(item.video_id)) {
   return {
     model: "gpt-5.6-terra",

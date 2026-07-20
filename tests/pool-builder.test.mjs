@@ -60,6 +60,20 @@ test("特定科技画像只采集计划允许的分区", async () => {
   assert.equal(result.pool.collection_summary.profile_ids[0], techProfile.profile_id);
 });
 
+test("内容池构建器把运行时 Scene Card 变化写入动态供给计划", async () => {
+  const client = new FakeBilibiliClient();
+  const dynamicScene = {
+    scene_id: "scene_dynamic_game",
+    preferences: { topics: { 游戏: 1 }, content_types: {} },
+    hard_constraints: { excluded_topics: [], excluded_content_types: [] }
+  };
+  const result = await buildIntelligentPool([techProfile], { client, sceneCards: [dynamicScene], now });
+  const game = result.pool.collection_summary.plan.find((category) => category.tid === 4);
+  assert.ok(game.quota > 0);
+  assert.equal(result.pool.collection_summary.strategy, "popular-plus-dynamic-profile-scene-demand-v3");
+  assert.deepEqual(result.pool.collection_summary.demand_sources.scene_ids, ["scene_dynamic_game"]);
+});
+
 test("热门 API 失败时把分区配额提升到发布门槛", async () => {
   const result = await buildIntelligentPool([techProfile], {
     client: new FakeBilibiliClient({ failPopular: true }), now

@@ -6,6 +6,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { buildIntelligentPool } from "../src/data-collection/content-pool-builder.mjs";
+import { loadOpenAIEnv } from "../src/config/openai-env.mjs";
 
 const execFileAsync = promisify(execFile);
 const scriptPath = fileURLToPath(import.meta.url);
@@ -183,6 +184,7 @@ async function main() {
     printHelp();
     return;
   }
+  await loadOpenAIEnv(defaultRootDir);
   const result = await runUpdate(args);
   const prefix = result.dryRun ? "Dry-run 完成" : "内容池更新完成";
   console.log(`${prefix}：${result.pool.item_count} 条，热门 ${result.pool.collection_summary.popular_count} 条，警告 ${result.warnings.length} 条。`);

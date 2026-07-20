@@ -1,4 +1,5 @@
 import { getAllCategories } from "./category-mapping.mjs";
+import { isTaxonomyValue } from "../recommendation-core/taxonomy.mjs";
 
 const HIGH_QUOTA = 30;
 const MEDIUM_QUOTA = 15;
@@ -67,16 +68,30 @@ export function allocateQuota(userProfile, totalQuota = 200, categories = getAll
   };
 }
 
-export function planForAllProfiles(profiles, totalQuota = 200) {
+export function planForAllProfiles(profiles, totalQuota = 200, categories = getAllCategories()) {
   if (!Array.isArray(profiles) || profiles.length === 0) throw new TypeError("profiles 必须是非空数组");
-  return profiles.map((profile) => allocateQuota(profile, totalQuota));
+  return profiles.map((profile) => allocateQuota(profile, totalQuota, categories));
 }
 
-export function planForSceneCards(sceneCards, totalQuota = 200) {
+export function planForSceneCards(sceneCards, totalQuota = 200, categories = getAllCategories()) {
   if (!Array.isArray(sceneCards)) throw new TypeError("sceneCards 必须是数组");
   return sceneCards
     .filter((scene) => scene?.scene_id && scene?.preferences)
-    .map((scene) => allocateQuota(sceneSupplyProfile(scene), totalQuota));
+    .map((scene) => allocateQuota(sceneDemandProfile(scene), totalQuota, categories));
+}
+
+export function planForProfilesAndScenes(profiles, sceneCards = [], totalQuota = 200, categories = getAllCategories()) {
+  const profilePlans = planForAllProfiles(profiles, totalQuota, categories);
+  const scenePlans = planForSceneCards(sceneCards, totalQuota, categories);
+  const plans = [...profilePlans, ...scenePlans];
+  return {
+    plans,
+    mergedPlan: mergePlans(plans, totalQuota),
+    demandSources: {
+      profile_ids: profilePlans.map((plan) => plan.profile_id),
+      scene_ids: scenePlans.map((plan) => plan.profile_id.replace(/^supply_/, ""))
+    }
+  };
 }
 
 export function mergePlans(plans, totalQuota = 200) {
@@ -155,20 +170,12 @@ function weightedMatches(values, weights = {}, kind) {
     .map((value) => ({ kind, value, weight: clampWeight(weights[value]) }));
 }
 
-function sceneSupplyProfile(scene) {
+function sceneDemandProfile(scene) {
   const preferences = scene.preferences ?? {};
   const topics = { ...(preferences.topics ?? {}) };
   const contentTypes = { ...(preferences.content_types ?? {}) };
-  const environmentDemand = Math.max(
-    Number(topics["白噪音"]) || 0,
-    Number(topics["环境音"]) || 0,
-    Number(topics["氛围音乐"]) || 0,
-    Number(contentTypes["环境音"]) || 0
-  );
-  if (environmentDemand > 0) {
-    topics["音乐"] = Math.max(Number(topics["音乐"]) || 0, environmentDemand);
-    contentTypes["音乐表演"] = Math.max(Number(contentTypes["音乐表演"]) || 0, environmentDemand * 0.8);
-  }
+  assertSceneVocabulary(scene.scene_id, "topics", topics);
+  assertSceneVocabulary(scene.scene_id, "content_types", contentTypes);
   return {
     profile_id: `supply_${scene.scene_id}`,
     interest_weights: {
@@ -181,6 +188,15 @@ function sceneSupplyProfile(scene) {
       content_types: [...(scene.hard_constraints?.excluded_content_types ?? [])]
     }
   };
+}
+
+function assertSceneVocabulary(sceneId, field, weights) {
+  for (const [value, weight] of Object.entries(weights)) {
+    if (!isTaxonomyValue(field, value)) throw new TypeError(`场景 ${sceneId} 的 ${field} 包含词表外标签：${value}`);
+    if (!Number.isFinite(Number(weight)) || Number(weight) < 0 || Number(weight) > 1) {
+      throw new TypeError(`场景 ${sceneId} 的 ${field}.${value} 权重必须在 0-1`);
+    }
+  }
 }
 
 function firstOverlap(left = [], right = []) {
