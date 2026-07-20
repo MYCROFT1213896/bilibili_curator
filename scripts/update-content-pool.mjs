@@ -53,6 +53,7 @@ export async function runUpdate(options = {}) {
       sceneCards,
       now,
       logger: (message) => warningMessages.push(message),
+      ...funnelOptionsFromEnv(options.env ?? process.env),
       ...(options.builderOptions ?? {})
     });
   } catch (error) {
@@ -87,10 +88,41 @@ export async function runUpdate(options = {}) {
     popular_count: result.pool.collection_summary.popular_count,
     profile_ids: result.pool.collection_summary.profile_ids,
     tagging_quality: summarizeTaggingQuality(result.pool.collection_summary.tagging_quality),
+    funnel_stats: result.pool.collection_summary.funnel_stats,
     warning_count: warningMessages.length,
     backup_created: !options.noBackup
   });
   return { ...result, dryRun: false, poolPath, backupPath, warnings: warningMessages };
+}
+
+export function funnelOptionsFromEnv(env = {}) {
+  return {
+    enableFunnelFilter: parseBooleanEnv(env.ENABLE_FUNNEL_FILTER, true, "ENABLE_FUNNEL_FILTER"),
+    funnelLayer1MinOutput: parseIntegerEnv(env.FUNNEL_LAYER1_MIN_OUTPUT, 100, "FUNNEL_LAYER1_MIN_OUTPUT"),
+    funnelSceneFitThreshold: parseNumberEnv(env.FUNNEL_LAYER3_SCENE_FIT_THRESHOLD, 0.4, "FUNNEL_LAYER3_SCENE_FIT_THRESHOLD"),
+    funnelMinCandidatesPerScene: parseIntegerEnv(env.FUNNEL_MIN_CANDIDATES_PER_SCENE, 6, "FUNNEL_MIN_CANDIDATES_PER_SCENE")
+  };
+}
+
+function parseBooleanEnv(value, fallback, name) {
+  if (value === undefined || value === "") return fallback;
+  if (value === "true") return true;
+  if (value === "false") return false;
+  throw new Error(`${name} 必须是 true 或 false`);
+}
+
+function parseIntegerEnv(value, fallback, name) {
+  if (value === undefined || value === "") return fallback;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 0) throw new Error(`${name} 必须是非负整数`);
+  return parsed;
+}
+
+function parseNumberEnv(value, fallback, name) {
+  if (value === undefined || value === "") return fallback;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) throw new Error(`${name} 必须在 0 到 1 之间`);
+  return parsed;
 }
 
 export async function appendUpdateLog(rootDir, now, entry) {

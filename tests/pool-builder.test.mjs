@@ -13,6 +13,7 @@ import { validateVideoItem } from "../src/recommendation-core/schema.mjs";
 import { FakeBilibiliClient, makeRawVideo } from "./helpers/fake-bilibili.mjs";
 
 const profiles = JSON.parse(await readFile(new URL("../data/user-profiles.json", import.meta.url), "utf8"));
+const sceneCards = JSON.parse(await readFile(new URL("../data/scene-cards.json", import.meta.url), "utf8"));
 const techProfile = profiles.find((profile) => profile.profile_id === "profile_tech_analyst");
 const now = "2026-07-19T07:00:00.000Z";
 
@@ -48,6 +49,27 @@ test("内容池构建器批量接入 LLM 并输出质量与成本报告", async 
   assert.ok(quality.api_call_count <= 15);
   assert.ok(quality.estimated_cost_usd < 2);
   assert.ok(result.pool.items.every((video) => video.ai_tags.tagging_metadata.source === "llm-v1"));
+});
+
+test("漏斗在 LLM 前减少至少 25% 候选并返回多场景候选池", async () => {
+  const client = durationMixClient((index) => index % 2 === 0 ? 120 : 600);
+  const result = await buildIntelligentPool(profiles, { client, sceneCards, now });
+  assert.ok(result.funnelStats.cost_reduction >= 0.25);
+  assert.equal(result.funnelStats.layer1_bypassed, false);
+  assert.ok(result.candidatesByScene instanceof Map);
+  assert.deepEqual(result.pool.collection_summary.funnel_stats, result.funnelStats);
+  const unionIds = new Set([...result.candidatesByScene.values()].flat().map((video) => video.video_id));
+  assert.deepEqual(new Set(result.pool.items.map((video) => video.video_id)), unionIds);
+});
+
+test("第一层少于 100 条时自动绕过并保留全量 LLM 输入", async () => {
+  let seen = 0;
+  const client = durationMixClient(() => seen++ < 50 ? 600 : 120);
+  const result = await buildIntelligentPool(profiles, { client, sceneCards, now });
+  assert.equal(result.funnelStats.layer1_bypassed, true);
+  assert.equal(result.funnelStats.cost_reduction, 0);
+  assert.equal(result.pool.collection_summary.tagging_quality.total_videos, 300);
+  assert.ok(result.warnings.some((warning) => warning.includes("低于保护阈值 100")));
 });
 
 test("特定科技画像只采集计划允许的分区", async () => {
@@ -143,4 +165,22 @@ function llmResult(videoId) {
     },
     reasoning: "测试结构化标签。"
   };
+}
+
+function durationMixClient(durationForIndex) {
+  const base = new FakeBilibiliClient();
+  return {
+    calls: base.calls,
+    async fetchPopularVideos(...args) {
+      return (await base.fetchPopularVideos(...args)).map(withDuration);
+    },
+    async fetchCategoryVideos(...args) {
+      return (await base.fetchCategoryVideos(...args)).map(withDuration);
+    }
+  };
+
+  function withDuration(video) {
+    const index = Number(video.bvid.slice(2));
+    return { ...video, duration: durationForIndex(index) };
+  }
 }

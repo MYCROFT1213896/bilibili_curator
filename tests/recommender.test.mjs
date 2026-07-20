@@ -95,6 +95,19 @@ test("每种用户和场景组合返回规则 Top 1、Top 20 和清洗诊断", (
   }
 });
 
+test("传入 candidatesByScene 时只从该场景候选池推荐，未传入时保持旧逻辑", () => {
+  const sceneItems = items.slice(0, 3);
+  const candidatesByScene = new Map([["scene_focus", sceneItems]]);
+  const scoped = recommendForScene(sceneCards, contentPool, "scene_focus", techProfile, null, { candidatesByScene });
+  assert.ok(scoped.candidates.every((candidate) => sceneItems.some((video) => video.video_id === candidate.video.video_id)));
+  assert.equal(scoped.diagnostics.poolSize, 3);
+  assert.equal(scoped.diagnostics.fullPoolSize, items.length);
+
+  const legacy = recommendForScene(sceneCards, contentPool, "scene_focus", techProfile);
+  assert.equal(legacy.diagnostics.poolSize, items.length);
+  assert.equal(legacy.diagnostics.fullPoolSize, items.length);
+});
+
 test("真实池的专注工作 Top 3 不再包含高信息科技内容", () => {
   const result = recommendForScene(sceneCards, contentPool, "scene_focus", techProfile);
   const topThree = result.candidates.slice(0, 3).map((candidate) => candidate.video.ai_tags);

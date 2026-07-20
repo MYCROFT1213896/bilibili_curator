@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { parseUpdateArgs, regressionTestEnvironment, runUpdate } from "../scripts/update-content-pool.mjs";
+import { funnelOptionsFromEnv, parseUpdateArgs, regressionTestEnvironment, runUpdate } from "../scripts/update-content-pool.mjs";
 import { FakeBilibiliClient } from "./helpers/fake-bilibili.mjs";
 
 const tempDirectories = [];
@@ -36,13 +36,35 @@ test("更新后的回归测试不会继承真实模型配置", () => {
   assert.deepEqual(env, { PATH: "/example/bin" });
 });
 
+test("漏斗环境变量使用已批准默认值并校验覆盖值", () => {
+  assert.deepEqual(funnelOptionsFromEnv({}), {
+    enableFunnelFilter: true,
+    funnelLayer1MinOutput: 100,
+    funnelSceneFitThreshold: 0.4,
+    funnelMinCandidatesPerScene: 6
+  });
+  assert.deepEqual(funnelOptionsFromEnv({
+    ENABLE_FUNNEL_FILTER: "false",
+    FUNNEL_LAYER1_MIN_OUTPUT: "120",
+    FUNNEL_LAYER3_SCENE_FIT_THRESHOLD: "0.5",
+    FUNNEL_MIN_CANDIDATES_PER_SCENE: "8"
+  }), {
+    enableFunnelFilter: false,
+    funnelLayer1MinOutput: 120,
+    funnelSceneFitThreshold: 0.5,
+    funnelMinCandidatesPerScene: 8
+  });
+  assert.throws(() => funnelOptionsFromEnv({ ENABLE_FUNNEL_FILTER: "yes" }), /true 或 false/);
+});
+
 test("dry-run 完成采集校验但不修改任何文件", async () => {
   const rootDir = await makeProjectFixture();
   const poolPath = resolve(rootDir, "data/content-pool.json");
   const before = await readFile(poolPath, "utf8");
   const result = await runUpdate({ rootDir, client: new FakeBilibiliClient(), now, dryRun: true });
   assert.equal(result.dryRun, true);
-  assert.equal(result.pool.item_count, 300);
+  assert.ok(result.pool.item_count > 0 && result.pool.item_count <= 300);
+  assert.equal(result.pool.collection_summary.funnel_stats.enabled, true);
   assert.equal(await readFile(poolPath, "utf8"), before);
   assert.equal(existsSync(resolve(rootDir, "data/.content-pool.backup.json")), false);
   assert.equal(existsSync(resolve(rootDir, "logs")), false);
@@ -54,7 +76,8 @@ test("成功更新会原子替换内容池并保留备份和安全日志", async
   const before = await readFile(poolPath, "utf8");
   const result = await runUpdate({ rootDir, client: new FakeBilibiliClient(), now, runTests: false });
   const updated = JSON.parse(await readFile(poolPath, "utf8"));
-  assert.equal(updated.item_count, 300);
+  assert.ok(updated.item_count > 0 && updated.item_count <= 300);
+  assert.equal(updated.collection_summary.funnel_stats.enabled, true);
   assert.equal(result.dryRun, false);
   assert.equal(await readFile(resolve(rootDir, "data/.content-pool.backup.json"), "utf8"), before);
   const log = await readFile(resolve(rootDir, "logs/pool-updates/2026-07-19.log"), "utf8");

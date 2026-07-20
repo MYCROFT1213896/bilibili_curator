@@ -56,7 +56,14 @@ export function recommendForScene(sceneCards, contentPool, sceneId, userProfile 
   const profile = normalizeUserProfile(userProfile);
   const state = feedbackState ? normalizeFeedbackState(feedbackState, profile.profile_id) : createEmptyFeedbackState(profile.profile_id);
   assertProfileState(state, profile.profile_id);
-  const pool = normalizeContentPool(contentPool);
+  const fullPool = normalizeContentPool(contentPool);
+  const sceneCandidates = getSceneCandidates(options.candidatesByScene, sceneId);
+  const pool = sceneCandidates === null
+    ? fullPool
+    : normalizeContentPool({
+      ...(contentPool && !Array.isArray(contentPool) ? contentPool : {}),
+      items: sceneCandidates
+    });
   const feedbackContext = buildFeedbackContext(state, sceneId);
   const scene = { ...structuredCloneSafe(sceneSource), feedback_summary: feedbackContext.sceneSummary };
   const referenceTime = options.now ?? pool.metadata.generated_at ?? DEFAULT_REFERENCE_TIME;
@@ -80,9 +87,17 @@ export function recommendForScene(sceneCards, contentPool, sceneId, userProfile 
       recallProtectedCount: candidates.filter((item) => item.recall.protectedReasons.length > 0).length,
       schemaInvalidCount: pool.diagnostics.invalidCount,
       expiredCount: pool.diagnostics.expiredCount,
-      duplicateRows: pool.diagnostics.duplicateRows
+      duplicateRows: pool.diagnostics.duplicateRows,
+      fullPoolSize: fullPool.items.length
     }
   };
+}
+
+/**
+ * 暴露与推荐排序一致的场景匹配分，供漏斗过滤器复用。
+ */
+export function calculateSceneFitScore(video, scene) {
+  return sceneFitScore(video, normalizeTags(video?.ai_tags), normalizeSceneForScoring(scene));
 }
 
 export function scoreVideoForScene(video, scene, userProfile = DEFAULT_USER_PROFILE, feedbackState = null, options = {}) {
@@ -402,6 +417,34 @@ function sceneFitScore(video, tags, scene) {
     + emotion * 0.05 + pace * 0.03 + explicitScene * 0.05 - excludedPenalty
   );
   return { score, matches: { topics: topic.matches, contentTypes: contentType.matches, creatorStyles: creatorStyle.matches }, penalties };
+}
+
+function normalizeSceneForScoring(scene = {}) {
+  const preferences = scene.preferences ?? {};
+  return {
+    ...scene,
+    scene_id: scene.scene_id ?? "",
+    preferences: {
+      topics: {},
+      content_types: {},
+      creator_styles: {},
+      duration_minutes: { min: 0, max: 300 },
+      information_density: "medium",
+      minimum_listenability: "very_low",
+      maximum_visual_dependency: "very_high",
+      maximum_emotional_intensity: "very_high",
+      pace: ["relaxed", "steady", "fast"],
+      ...preferences
+    },
+    hard_constraints: scene.hard_constraints ?? {}
+  };
+}
+
+function getSceneCandidates(candidatesByScene, sceneId) {
+  if (candidatesByScene === undefined || candidatesByScene === null) return null;
+  if (candidatesByScene instanceof Map) return candidatesByScene.get(sceneId) ?? [];
+  if (typeof candidatesByScene === "object") return candidatesByScene[sceneId] ?? [];
+  throw new TypeError("candidatesByScene 必须是 Map 或按场景 ID 索引的对象");
 }
 
 function feedbackAdjustment(video, tags, sceneId, state, context) {
