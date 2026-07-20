@@ -7,6 +7,7 @@ import { buildUserProfileRequest } from "../src/data-collection/llm-prompts.mjs"
 import { OpenAIResponsesClient } from "../src/data-collection/llm-client.mjs";
 import { CONTENT_TYPES, CREATOR_STYLES, TOPICS, isTaxonomyValue } from "../src/recommendation-core/taxonomy.mjs";
 import { ORDINAL_LEVELS } from "../src/recommendation-core/schema.mjs";
+import { migrateProfileToV3 } from "../src/user-memory/profile-schema.mjs";
 
 const scriptPath = fileURLToPath(import.meta.url);
 const defaultRootDir = resolve(dirname(scriptPath), "..");
@@ -76,9 +77,10 @@ export async function runProfileGeneration(options = {}) {
     logger: options.logger
   });
   const existing = await readJson(outputPath, "用户画像");
-  const profiles = upsertProfile(existing, result.profile);
+  const v3Profile = migrateProfileToV3(result.profile, { now: options.now });
+  const profiles = upsertProfile(existing, v3Profile);
   await atomicWriteJson(outputPath, profiles);
-  return { ...result, outputPath, profileCount: profiles.length };
+  return { ...result, profile: v3Profile, outputPath, profileCount: profiles.length };
 }
 
 export function sanitizeUserData(value) {

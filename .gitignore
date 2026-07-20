@@ -8,6 +8,9 @@ data/.content-pool.backup.json
 data/content-pool.json.*.tmp
 logs/*.log
 logs/pool-updates/*.log*
+logs/profile-refresh/
 node_modules/
 data/user-data/*.json
 !data/user-data/*.example.json
+data/user-profiles-history/
+data/.profile-tag-cache.json

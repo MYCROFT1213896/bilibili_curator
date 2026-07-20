@@ -62,6 +62,18 @@ test("损坏的反馈状态会降级为空状态并继续推荐", async () => {
   assert.match(result.stdout, /推荐：.+/);
 });
 
+test("CLI 的 like/dislike 反馈会立即写入 Profile v3", async () => {
+  const stateDir = await makeStateDirectory();
+  const profilePath = resolve(stateDir, "user-profiles.json");
+  await writeFile(profilePath, await readFile(resolve("data/user-profiles.json"), "utf8"), "utf8");
+  await runCli(["--profile", "tech", "--scene", "focus"], stateDir, profilePath);
+  await runCli(["--profile", "tech", "--scene", "focus", "--feedback", "dislike"], stateDir, profilePath);
+  const profiles = JSON.parse(await readFile(profilePath, "utf8"));
+  const profile = profiles.find((item) => item.profile_id === "profile_tech_analyst");
+  assert.equal(profile.schema_version, "3.0");
+  assert.ok(Object.values(profile.feedback_adjustments.topics).some((value) => value === -0.15));
+});
+
 test("未知参数和无效反馈返回失败状态与明确提示", async () => {
   await assert.rejects(runCli(["--unknown"]), (error) => {
     assert.equal(error.code, 1);
@@ -81,9 +93,10 @@ async function makeStateDirectory() {
   return path;
 }
 
-function runCli(args, stateDir = undefined) {
+function runCli(args, stateDir = undefined, profilePath = undefined) {
   const env = { ...process.env };
   if (stateDir) env.BILIBILI_CURATOR_STATE_DIR = stateDir;
+  if (profilePath) env.BILIBILI_CURATOR_PROFILE_PATH = profilePath;
   return execFileAsync(process.execPath, [cliPath, ...args], {
     cwd: resolve("."),
     env,

@@ -8,6 +8,10 @@
     "update-pool": "node scripts/update-content-pool.mjs",
     "update-pool:dry-run": "node scripts/update-content-pool.mjs --dry-run",
     "generate-profile": "node tools/generate-user-profile.mjs",
+    "show-profile": "node tools/manage-user-profile.mjs show",
+    "profile": "node tools/manage-user-profile.mjs",
+    "refresh-profile": "node scripts/weekly-profile-refresh.mjs",
+    "schedule-profile-refresh": "zsh scripts/schedule-weekly-profile-refresh.sh",
     "evaluate-tags": "node tools/evaluate-video-tags.mjs",
     "test": "node --test tests/*.test.mjs",
     "test:coverage": "node --test --experimental-test-coverage tests/*.test.mjs"

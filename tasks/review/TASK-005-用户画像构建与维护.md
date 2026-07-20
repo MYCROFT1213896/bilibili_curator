@@ -2,8 +2,8 @@
 
 **任务编号**：TASK-005
 **任务标题**：用户画像构建与维护
-**状态**：IN_PROGRESS
-**当前负责人**：开发工程师（ChatGPT）
+**状态**：READY_FOR_REVIEW
+**当前负责人**：QA Agent（Kimi-K3，待独立验证）
 **创建日期**：2026-07-20
 **技术方案完成日期**：2026-07-20
 
@@ -193,11 +193,52 @@ data/user-data/*.json → parser/builder → Profile v3 → recommender
 
 ## 开发变更清单（由开发工程师填写）
 
-（待开发工程师填写）
+### 新增文件
+
+- `src/user-memory/profile-schema.mjs`：Profile v3 迁移、校验、四层权重合成、手动覆盖和断崖变化检测。
+- `src/user-memory/watch-history-parser.mjs`：兼容真实第三方导出格式，只输出隐私白名单字段。
+- `src/user-memory/profile-builder.mjs`：15条/批 LLM 分类、7天缓存、2美元预检硬上限、本地降级、时间衰减和长短期分离。
+- `src/user-memory/feedback-applier.mjs`：like/dislike 当前状态对账、幂等增量和场景惩罚摘要。
+- `src/user-memory/profile-store.mjs`：权限0600原子写入、周快照、变化报告、断崖拒绝和个人记录删除。
+- `src/user-memory/profile-visualizer.mjs`、`tools/manage-user-profile.mjs`：画像查看、手动设权、添加回避项和确认删除 CLI。
+- `scripts/weekly-profile-refresh.mjs`：手动/每周全量重算入口，失败保留旧画像。
+- `scripts/schedule-weekly-profile-refresh.sh`、`scripts/weekly-profile-refresh.plist.template`：每周日00:00的本机 launchd 安装器。
+- `tests/*profile*.test.mjs`、`tests/watch-history-parser.test.mjs`、`tests/feedback-applier.test.mjs`：新增用户记忆层单元与集成测试。
+
+### 修改文件
+
+- `demo/cli.mjs`：like/dislike/not_fit_scene 保存后立即对账 Profile v3；写入失败不阻塞推荐，下次启动重试；reset 撤销画像反馈增量。
+- `tools/generate-user-profile.mjs`：旧关注/收藏入口写入时自动迁移为 Profile v3。
+- `package.json`：新增 `show-profile`、`profile`、`refresh-profile`、`schedule-profile-refresh` 命令。
+- `.gitignore`：排除原始输入、画像历史、标签缓存和刷新日志。
+- `README.md`、`data/user-data/README.md`、`docs/ARCHITECTURE.md`、`docs/PRIVACY.md`、`docs/specs/user-profile.md`：补齐中文使用、架构和隐私说明。
+
+### 核心变更说明
+
+- 实际实现采用“长期基础 + 短期基础 + 反馈增量 + 手动覆盖”四层结构。相比技术方案示例多出的 `feedback_adjustments` 是必要修正：否则每周重算会覆盖已累积反馈，与技术方案声明的优先级冲突。
+- 最终优先级为 `手动覆盖 > 反馈增量 > 0.7×长期 + 0.3×短期`；v2只存在长期层时有效权重不变，推荐核心无需修改。
+- 时间衰减为0–90天1.0、91–180天0.5、180天以上0.2；已有真实历史画像每周长期单项最多变化0.09，短期层仍可快速响应。
+- 反馈不按调用次数累加，而是从当前反馈状态重新对账；同一dislike应用10次只生效一次，like改dislike会先撤销旧奖励。大量负反馈饱和后撤销也能正确重算。
+- 真实样本中的1278条记录全部解析成功；样本没有点赞字段，程序明确记为未知，不推断。`author_mid`、封面、URI等非白名单字段均丢弃。
+
+### 测试覆盖
+
+- 完整回归：`npm test`，122/122通过。
+- 覆盖率：`npm run test:coverage`，整体行覆盖率93.05%；用户记忆核心各文件行覆盖率87.5%–98.4%。
+- 真实格式只读验证：1278/1278解析，0条跳过，Profile v3生成成功，外部模型调用0次，未写入用户真实画像。
+- CLI集成：反馈即时写Profile v3；本地每周刷新会生成快照、活动画像、缓存和变化报告。
+- 调度文件：`zsh -n` 与 `plutil -lint` 均通过。
+
+### 已知问题与待QA/产品验证
+
+- “Top 1 like率≥60%”和“dislike后同类推荐占比下降≥50%”属于真实使用效果指标，开发测试只能证明权重、排序信号和闭环生效，仍需产品负责人用真实推荐独立观察，不能由开发者宣布达标。
+- 开发阶段没有把真实观看标题发送给外部模型，也没有产生真实LLM成本；LLM路径使用严格Mock验证。若QA要在线复现，须再次确认服务商隐私政策和费用。
+- launchd安装器已提供但未在临时工作树中安装，避免调度路径指向开发工作树；合并到正式目录后由用户运行 `npm run schedule-profile-refresh`。
+- 自动抓取B站最新观看历史仍属后续任务；本期按批准范围读取用户主动导出的本地JSON。
 
 ---
 
-## QA 报告（由技术负责人填写）
+## QA 报告（由 QA Agent 填写）
 
 （待技术负责人填写）
 
