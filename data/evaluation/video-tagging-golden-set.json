@@ -24,182 +24,1235 @@
     {
       "video_id": "BV1KKKn6HE67",
       "title": "这波躺赢了",
-      "expected": { "topics": ["娱乐", "搞笑"], "content_types": ["幽默吐槽"], "creator_styles": ["幽默吐槽", "节奏明快"], "information_density": "very_low", "listenability": "low", "visual_dependency": "high", "emotional_intensity": "high", "pace": "fast", "suitable_scenes": [] },
-      "notes": "关键反例：野生技能分区不得覆盖标题的娱乐语义，不得进入专注场景。"
+      "expected": {
+        "topics": [
+          "娱乐",
+          "搞笑"
+        ],
+        "content_types": [
+          "幽默吐槽"
+        ],
+        "creator_styles": [
+          "幽默吐槽",
+          "节奏明快"
+        ],
+        "information_density": "very_low",
+        "listenability": "low",
+        "visual_dependency": "high",
+        "emotional_intensity": "high",
+        "pace": "fast",
+        "suitable_scenes": []
+      },
+      "notes": "关键反例：野生技能分区不得覆盖标题的娱乐语义，不得进入专注场景。",
+      "input": {
+        "description": null,
+        "duration_seconds": 33,
+        "up_name": "吱吱吖-",
+        "platform_tid": 122,
+        "platform_category": "野生技能协会",
+        "basic_stats": {
+          "views": 1795264,
+          "likes": 135023,
+          "favorites": 8266,
+          "coins": 750,
+          "replies": 1967,
+          "shares": 4998
+        }
+      }
     },
     {
       "video_id": "BV1y1Kz6iEUz",
       "title": "【秋叶最新ComfyUI】八月ComfyUI中文整合包来袭！最强AI软件，Win+Mac 双系统一键安装解压即用，全套中文工作流打包带走",
-      "expected": { "topics": ["AI", "工作流", "科技"], "content_types": ["教程"], "creator_styles": ["严谨理性"], "information_density": "high", "listenability": "medium", "visual_dependency": "high", "emotional_intensity": "medium", "pace": "steady", "suitable_scenes": ["scene_commute"] },
-      "notes": "关键反例：手机游戏分区不得覆盖明确的 AI 工作流教程语义。"
+      "expected": {
+        "topics": [
+          "AI",
+          "工作流",
+          "科技"
+        ],
+        "content_types": [
+          "教程"
+        ],
+        "creator_styles": [
+          "严谨理性"
+        ],
+        "information_density": "high",
+        "listenability": "medium",
+        "visual_dependency": "high",
+        "emotional_intensity": "medium",
+        "pace": "steady",
+        "suitable_scenes": [
+          "scene_commute"
+        ]
+      },
+      "notes": "关键反例：手机游戏分区不得覆盖明确的 AI 工作流教程语义。",
+      "input": {
+        "description": null,
+        "duration_seconds": 2308,
+        "up_name": "ComfyUI漫剧工作流",
+        "platform_tid": 172,
+        "platform_category": "手机游戏",
+        "basic_stats": {
+          "views": 0,
+          "likes": 0,
+          "favorites": 0,
+          "coins": 0,
+          "replies": 0,
+          "shares": 0
+        }
+      }
     },
     {
       "video_id": "BV1C1Kz6iECm",
       "title": "太极养生音乐优选《女儿情》经典纯音乐加长版筝韵绵柔怀旧拳伴随",
-      "expected": { "topics": ["音乐", "氛围音乐", "治愈"], "content_types": ["环境音"], "creator_styles": ["温和陪伴"], "information_density": "very_low", "listenability": "very_high", "visual_dependency": "very_low", "emotional_intensity": "low", "pace": "relaxed", "suitable_scenes": ["scene_focus", "scene_sleep"] },
-      "notes": "现有内容池中最明确的专注背景音正例。"
+      "expected": {
+        "topics": [
+          "音乐",
+          "氛围音乐",
+          "治愈"
+        ],
+        "content_types": [
+          "环境音"
+        ],
+        "creator_styles": [
+          "温和陪伴"
+        ],
+        "information_density": "very_low",
+        "listenability": "very_high",
+        "visual_dependency": "very_low",
+        "emotional_intensity": "low",
+        "pace": "relaxed",
+        "suitable_scenes": [
+          "scene_focus",
+          "scene_sleep"
+        ]
+      },
+      "notes": "现有内容池中最明确的专注背景音正例。",
+      "input": {
+        "description": null,
+        "duration_seconds": 3613,
+        "up_name": "大道至简山人",
+        "platform_tid": 130,
+        "platform_category": "音乐综合",
+        "basic_stats": {
+          "views": 1,
+          "likes": 12,
+          "favorites": 1,
+          "coins": 0,
+          "replies": 0,
+          "shares": 0
+        }
+      }
     },
     {
       "video_id": "BV1X1KP6SEpX",
       "title": "最适合掌机的芯片？深度体验 搭载G3E的三合一PC掌机！",
-      "expected": { "topics": ["科技", "数码", "游戏"], "content_types": ["深度分析"], "creator_styles": ["严谨理性"], "information_density": "high", "listenability": "medium", "visual_dependency": "high", "emotional_intensity": "medium", "pace": "steady", "suitable_scenes": ["scene_commute"] },
-      "notes": "科技产品深度体验，不适合背景音专注场景。"
+      "expected": {
+        "topics": [
+          "科技",
+          "数码",
+          "游戏"
+        ],
+        "content_types": [
+          "深度分析"
+        ],
+        "creator_styles": [
+          "严谨理性"
+        ],
+        "information_density": "high",
+        "listenability": "medium",
+        "visual_dependency": "high",
+        "emotional_intensity": "medium",
+        "pace": "steady",
+        "suitable_scenes": [
+          "scene_commute"
+        ]
+      },
+      "notes": "科技产品深度体验，不适合背景音专注场景。",
+      "input": {
+        "description": null,
+        "duration_seconds": 727,
+        "up_name": "科技技术领航人",
+        "platform_tid": 95,
+        "platform_category": "数码",
+        "basic_stats": {
+          "views": 1,
+          "likes": 17,
+          "favorites": 0,
+          "coins": 0,
+          "replies": 1,
+          "shares": 0
+        }
+      }
     },
     {
       "video_id": "BV1WPNh6zEcx",
       "title": "跟着中国第一个旅游博主徐霞客的足迹去旅行，看看400年后变成了什么样！",
-      "expected": { "topics": ["旅行", "历史", "人文"], "content_types": ["旅行记录", "故事叙述"], "creator_styles": ["叙事沉浸"], "information_density": "medium", "listenability": "high", "visual_dependency": "high", "emotional_intensity": "medium", "pace": "steady", "suitable_scenes": ["scene_commute"] },
-      "notes": "长篇旅行人文内容。"
+      "expected": {
+        "topics": [
+          "旅行",
+          "历史",
+          "人文"
+        ],
+        "content_types": [
+          "旅行记录",
+          "故事叙述"
+        ],
+        "creator_styles": [
+          "叙事沉浸"
+        ],
+        "information_density": "medium",
+        "listenability": "high",
+        "visual_dependency": "high",
+        "emotional_intensity": "medium",
+        "pace": "steady",
+        "suitable_scenes": [
+          "scene_commute"
+        ]
+      },
+      "notes": "长篇旅行人文内容。",
+      "input": {
+        "description": null,
+        "duration_seconds": 3439,
+        "up_name": "Linksphotograph",
+        "platform_tid": 250,
+        "platform_category": "出行",
+        "basic_stats": {
+          "views": 1036817,
+          "likes": 82765,
+          "favorites": 19853,
+          "coins": 31042,
+          "replies": 2152,
+          "shares": 8680
+        }
+      }
     },
     {
       "video_id": "BV13RNe6wEg1",
       "title": "【纪录片】闪闪的儿科医生4 第8集 爱的回归线",
-      "expected": { "topics": ["纪录片", "人文", "故事"], "content_types": ["纪录片解说", "故事叙述"], "creator_styles": ["叙事沉浸", "温和陪伴"], "information_density": "medium", "listenability": "high", "visual_dependency": "medium", "emotional_intensity": "medium", "pace": "steady", "suitable_scenes": ["scene_commute", "scene_radio_talk"] },
-      "notes": "人文医疗纪录片。"
+      "expected": {
+        "topics": [
+          "纪录片",
+          "人文",
+          "故事"
+        ],
+        "content_types": [
+          "纪录片解说",
+          "故事叙述"
+        ],
+        "creator_styles": [
+          "叙事沉浸",
+          "温和陪伴"
+        ],
+        "information_density": "medium",
+        "listenability": "high",
+        "visual_dependency": "medium",
+        "emotional_intensity": "medium",
+        "pace": "steady",
+        "suitable_scenes": [
+          "scene_commute",
+          "scene_radio_talk"
+        ]
+      },
+      "notes": "人文医疗纪录片。",
+      "input": {
+        "description": null,
+        "duration_seconds": 3009,
+        "up_name": "哔哩哔哩纪录片",
+        "platform_tid": 180,
+        "platform_category": "社会·美食·旅行",
+        "basic_stats": {
+          "views": 1643135,
+          "likes": 4551,
+          "favorites": 1085,
+          "coins": 1051,
+          "replies": 614,
+          "shares": 390
+        }
+      }
     },
     {
       "video_id": "BV1ssKB6wEw7",
       "title": "[中配]大西洋最深处及其隐藏的威胁 - Casual Earth",
-      "expected": { "topics": ["科学", "知识科普"], "content_types": ["知识讲解", "纪录片解说"], "creator_styles": ["严谨理性", "叙事沉浸"], "information_density": "high", "listenability": "high", "visual_dependency": "medium", "emotional_intensity": "low", "pace": "steady", "suitable_scenes": ["scene_commute"] },
-      "notes": "科学探索中配内容。"
+      "expected": {
+        "topics": [
+          "科学",
+          "知识科普"
+        ],
+        "content_types": [
+          "知识讲解",
+          "纪录片解说"
+        ],
+        "creator_styles": [
+          "严谨理性",
+          "叙事沉浸"
+        ],
+        "information_density": "high",
+        "listenability": "high",
+        "visual_dependency": "medium",
+        "emotional_intensity": "low",
+        "pace": "steady",
+        "suitable_scenes": [
+          "scene_commute"
+        ]
+      },
+      "notes": "科学探索中配内容。",
+      "input": {
+        "description": null,
+        "duration_seconds": 308,
+        "up_name": "声译看世界",
+        "platform_tid": 178,
+        "platform_category": "科学·探索·自然",
+        "basic_stats": {
+          "views": 48,
+          "likes": 17,
+          "favorites": 1,
+          "coins": 0,
+          "replies": 0,
+          "shares": 0
+        }
+      }
     },
     {
       "video_id": "BV11kKz6BEMT",
       "title": "西安老三样烤肉完整版攻略！性价比拉满的存在！八宝稀饭，豆皮牛肚溜缝儿舒坦！",
-      "expected": { "topics": ["美食", "生活"], "content_types": ["生活记录", "旅行记录"], "creator_styles": ["平实叙述"], "information_density": "low", "listenability": "medium", "visual_dependency": "high", "emotional_intensity": "medium", "pace": "steady", "suitable_scenes": [] },
-      "notes": "探店攻略，强画面依赖。"
+      "expected": {
+        "topics": [
+          "美食",
+          "生活"
+        ],
+        "content_types": [
+          "生活记录",
+          "旅行记录"
+        ],
+        "creator_styles": [
+          "平实叙述"
+        ],
+        "information_density": "low",
+        "listenability": "medium",
+        "visual_dependency": "high",
+        "emotional_intensity": "medium",
+        "pace": "steady",
+        "suitable_scenes": []
+      },
+      "notes": "探店攻略，强画面依赖。",
+      "input": {
+        "description": null,
+        "duration_seconds": 528,
+        "up_name": "刘长工美食记",
+        "platform_tid": 212,
+        "platform_category": "美食侦探",
+        "basic_stats": {
+          "views": 649,
+          "likes": 44,
+          "favorites": 0,
+          "coins": 0,
+          "replies": 0,
+          "shares": 0
+        }
+      }
     },
     {
       "video_id": "BV1qyNo6TEX3",
       "title": "躲在超市后门拆炸弹的三人",
-      "expected": { "topics": ["游戏", "娱乐"], "content_types": ["游戏实况"], "creator_styles": ["幽默吐槽"], "information_density": "low", "listenability": "low", "visual_dependency": "very_high", "emotional_intensity": "high", "pace": "fast", "suitable_scenes": [] },
-      "notes": "游戏实况娱乐内容。"
+      "expected": {
+        "topics": [
+          "游戏",
+          "娱乐"
+        ],
+        "content_types": [
+          "游戏实况"
+        ],
+        "creator_styles": [
+          "幽默吐槽"
+        ],
+        "information_density": "low",
+        "listenability": "low",
+        "visual_dependency": "very_high",
+        "emotional_intensity": "high",
+        "pace": "fast",
+        "suitable_scenes": []
+      },
+      "notes": "游戏实况娱乐内容。",
+      "input": {
+        "description": null,
+        "duration_seconds": 1116,
+        "up_name": "老番茄",
+        "platform_tid": 17,
+        "platform_category": "单机游戏",
+        "basic_stats": {
+          "views": 1704353,
+          "likes": 170823,
+          "favorites": 40539,
+          "coins": 57901,
+          "replies": 3150,
+          "shares": 11089
+        }
+      }
     },
     {
       "video_id": "BV1oQNB6SEHv",
       "title": "我把你们奇怪的想法都做到了我的世界里#14",
-      "expected": { "topics": ["游戏", "创作"], "content_types": ["游戏实况", "创意"], "creator_styles": ["幽默吐槽", "视觉表达"], "information_density": "low", "listenability": "low", "visual_dependency": "very_high", "emotional_intensity": "high", "pace": "fast", "suitable_scenes": [] },
-      "notes": "Minecraft 创意游戏内容。"
+      "expected": {
+        "topics": [
+          "游戏",
+          "创作"
+        ],
+        "content_types": [
+          "游戏实况",
+          "创意"
+        ],
+        "creator_styles": [
+          "幽默吐槽",
+          "视觉表达"
+        ],
+        "information_density": "low",
+        "listenability": "low",
+        "visual_dependency": "very_high",
+        "emotional_intensity": "high",
+        "pace": "fast",
+        "suitable_scenes": []
+      },
+      "notes": "Minecraft 创意游戏内容。",
+      "input": {
+        "description": null,
+        "duration_seconds": 534,
+        "up_name": "老丹Daniel",
+        "platform_tid": 17,
+        "platform_category": "单机游戏",
+        "basic_stats": {
+          "views": 5750783,
+          "likes": 374740,
+          "favorites": 128228,
+          "coins": 42251,
+          "replies": 4541,
+          "shares": 19243
+        }
+      }
     },
     {
       "video_id": "BV1qXKc67EJC",
       "title": "国有化，分封制，北境之王，英国新首相要跑步进入社会主义？",
-      "expected": { "topics": ["社会观察", "人文", "历史"], "content_types": ["资讯解读", "深度分析"], "creator_styles": ["幽默吐槽", "严谨理性"], "information_density": "high", "listenability": "high", "visual_dependency": "low", "emotional_intensity": "medium", "pace": "steady", "suitable_scenes": ["scene_commute", "scene_radio_talk"] },
-      "notes": "国际政治评论，标题带幽默表达。"
+      "expected": {
+        "topics": [
+          "社会观察",
+          "人文",
+          "历史"
+        ],
+        "content_types": [
+          "资讯解读",
+          "深度分析"
+        ],
+        "creator_styles": [
+          "幽默吐槽",
+          "严谨理性"
+        ],
+        "information_density": "high",
+        "listenability": "high",
+        "visual_dependency": "low",
+        "emotional_intensity": "medium",
+        "pace": "steady",
+        "suitable_scenes": [
+          "scene_commute",
+          "scene_radio_talk"
+        ]
+      },
+      "notes": "国际政治评论，标题带幽默表达。",
+      "input": {
+        "description": null,
+        "duration_seconds": 1142,
+        "up_name": "星辰趣味屋",
+        "platform_tid": 228,
+        "platform_category": "人文历史",
+        "basic_stats": {
+          "views": 539523,
+          "likes": 40853,
+          "favorites": 8091,
+          "coins": 18165,
+          "replies": 2434,
+          "shares": 845
+        }
+      }
     },
     {
       "video_id": "BV1z2Kv6JECB",
       "title": "新纪元：“重塑现代海战规则的万吨蛟龙，人民海军的终极守卫者！”",
-      "expected": { "topics": ["科技", "历史", "人文"], "content_types": ["知识讲解", "深度分析"], "creator_styles": ["叙事沉浸", "严谨理性"], "information_density": "high", "listenability": "high", "visual_dependency": "medium", "emotional_intensity": "high", "pace": "steady", "suitable_scenes": ["scene_commute"] },
-      "notes": "军事科技讲解。"
+      "expected": {
+        "topics": [
+          "科技",
+          "历史",
+          "人文"
+        ],
+        "content_types": [
+          "知识讲解",
+          "深度分析"
+        ],
+        "creator_styles": [
+          "叙事沉浸",
+          "严谨理性"
+        ],
+        "information_density": "high",
+        "listenability": "high",
+        "visual_dependency": "medium",
+        "emotional_intensity": "high",
+        "pace": "steady",
+        "suitable_scenes": [
+          "scene_commute"
+        ]
+      },
+      "notes": "军事科技讲解。",
+      "input": {
+        "description": null,
+        "duration_seconds": 822,
+        "up_name": "Empire胡汉斯",
+        "platform_tid": 228,
+        "platform_category": "人文历史",
+        "basic_stats": {
+          "views": 113160,
+          "likes": 17987,
+          "favorites": 4824,
+          "coins": 6111,
+          "replies": 982,
+          "shares": 510
+        }
+      }
     },
     {
       "video_id": "BV1y1Kz6qE3w",
       "title": "i-dle最新回归曲Gimme Dat Love 260719打歌舞台",
-      "expected": { "topics": ["音乐", "娱乐"], "content_types": ["音乐表演"], "creator_styles": ["节奏明快", "视觉表达"], "information_density": "very_low", "listenability": "high", "visual_dependency": "high", "emotional_intensity": "high", "pace": "fast", "suitable_scenes": [] },
-      "notes": "音乐舞台表演。"
+      "expected": {
+        "topics": [
+          "音乐",
+          "娱乐"
+        ],
+        "content_types": [
+          "音乐表演"
+        ],
+        "creator_styles": [
+          "节奏明快",
+          "视觉表达"
+        ],
+        "information_density": "very_low",
+        "listenability": "high",
+        "visual_dependency": "high",
+        "emotional_intensity": "high",
+        "pace": "fast",
+        "suitable_scenes": []
+      },
+      "notes": "音乐舞台表演。",
+      "input": {
+        "description": null,
+        "duration_seconds": 151,
+        "up_name": "pcyxjy",
+        "platform_tid": 29,
+        "platform_category": "音乐现场",
+        "basic_stats": {
+          "views": 1,
+          "likes": 19,
+          "favorites": 0,
+          "coins": 2,
+          "replies": 1,
+          "shares": 0
+        }
+      }
     },
     {
       "video_id": "BV1puNd6GEvC",
       "title": "《Billie Jean》迈克尔杰克逊死亡迪斯科乐器演奏音游音乐游戏",
-      "expected": { "topics": ["音乐", "游戏"], "content_types": ["音乐表演", "游戏实况"], "creator_styles": ["节奏明快", "视觉表达"], "information_density": "very_low", "listenability": "high", "visual_dependency": "high", "emotional_intensity": "high", "pace": "fast", "suitable_scenes": [] },
-      "notes": "音乐演奏与音游混合内容。"
+      "expected": {
+        "topics": [
+          "音乐",
+          "游戏"
+        ],
+        "content_types": [
+          "音乐表演",
+          "游戏实况"
+        ],
+        "creator_styles": [
+          "节奏明快",
+          "视觉表达"
+        ],
+        "information_density": "very_low",
+        "listenability": "high",
+        "visual_dependency": "high",
+        "emotional_intensity": "high",
+        "pace": "fast",
+        "suitable_scenes": []
+      },
+      "notes": "音乐演奏与音游混合内容。",
+      "input": {
+        "description": null,
+        "duration_seconds": 53,
+        "up_name": "风间_苍月",
+        "platform_tid": 136,
+        "platform_category": "音游",
+        "basic_stats": {
+          "views": 1463484,
+          "likes": 130961,
+          "favorites": 27461,
+          "coins": 2460,
+          "replies": 2094,
+          "shares": 9235
+        }
+      }
     },
     {
       "video_id": "BV1PmKz6KEDe",
       "title": "农家一碗香保姆级教学",
-      "expected": { "topics": ["美食"], "content_types": ["教程"], "creator_styles": ["平实叙述"], "information_density": "medium", "listenability": "low", "visual_dependency": "very_high", "emotional_intensity": "low", "pace": "steady", "suitable_scenes": [] },
-      "notes": "烹饪教程，必须看画面。"
+      "expected": {
+        "topics": [
+          "美食"
+        ],
+        "content_types": [
+          "教程"
+        ],
+        "creator_styles": [
+          "平实叙述"
+        ],
+        "information_density": "medium",
+        "listenability": "low",
+        "visual_dependency": "very_high",
+        "emotional_intensity": "low",
+        "pace": "steady",
+        "suitable_scenes": []
+      },
+      "notes": "烹饪教程，必须看画面。",
+      "input": {
+        "description": null,
+        "duration_seconds": 85,
+        "up_name": "侯大厨不炒菜",
+        "platform_tid": 76,
+        "platform_category": "美食制作",
+        "basic_stats": {
+          "views": 3,
+          "likes": 31,
+          "favorites": 0,
+          "coins": 0,
+          "replies": 0,
+          "shares": 0
+        }
+      }
     },
     {
       "video_id": "BV1kmKz6NEzF",
       "title": "关于相机，我们必须要知道这些",
-      "expected": { "topics": ["科技", "数码", "知识科普"], "content_types": ["知识讲解"], "creator_styles": ["严谨理性"], "information_density": "high", "listenability": "medium", "visual_dependency": "high", "emotional_intensity": "low", "pace": "steady", "suitable_scenes": ["scene_commute"] },
-      "notes": "相机基础知识。"
+      "expected": {
+        "topics": [
+          "科技",
+          "数码",
+          "知识科普"
+        ],
+        "content_types": [
+          "知识讲解"
+        ],
+        "creator_styles": [
+          "严谨理性"
+        ],
+        "information_density": "high",
+        "listenability": "medium",
+        "visual_dependency": "high",
+        "emotional_intensity": "low",
+        "pace": "steady",
+        "suitable_scenes": [
+          "scene_commute"
+        ]
+      },
+      "notes": "相机基础知识。",
+      "input": {
+        "description": null,
+        "duration_seconds": 358,
+        "up_name": "小宇的video",
+        "platform_tid": 95,
+        "platform_category": "数码",
+        "basic_stats": {
+          "views": 0,
+          "likes": 3,
+          "favorites": 0,
+          "coins": 0,
+          "replies": 0,
+          "shares": 0
+        }
+      }
     },
     {
       "video_id": "BV1y1Kz6iEdw",
       "title": "【.NET全版本安装修复工具】很多程序运行失败，其实都是缺少 .NET 组件导致的，全版本离线安装，不管是安装失败、版本冲突，还是报错打不开，都能解决。",
-      "expected": { "topics": ["科技", "工作流"], "content_types": ["教程", "方法论"], "creator_styles": ["严谨理性"], "information_density": "high", "listenability": "low", "visual_dependency": "high", "emotional_intensity": "low", "pace": "steady", "suitable_scenes": [] },
-      "notes": "软件修复教程。"
+      "expected": {
+        "topics": [
+          "科技",
+          "工作流"
+        ],
+        "content_types": [
+          "教程",
+          "方法论"
+        ],
+        "creator_styles": [
+          "严谨理性"
+        ],
+        "information_density": "high",
+        "listenability": "low",
+        "visual_dependency": "high",
+        "emotional_intensity": "low",
+        "pace": "steady",
+        "suitable_scenes": []
+      },
+      "notes": "软件修复教程。",
+      "input": {
+        "description": null,
+        "duration_seconds": 35,
+        "up_name": "光隐资源库",
+        "platform_tid": 95,
+        "platform_category": "数码",
+        "basic_stats": {
+          "views": 1,
+          "likes": 15,
+          "favorites": 0,
+          "coins": 0,
+          "replies": 2,
+          "shares": 0
+        }
+      }
     },
     {
       "video_id": "BV17QKG6mEaX",
       "title": "EMA20均线战法 一根线 定多空 股市里顶级的高手从来没有那么多花里胡哨的指标，核心就一根线",
-      "expected": { "topics": ["财经"], "content_types": ["教程", "方法论"], "creator_styles": ["数据驱动", "严谨理性"], "information_density": "high", "listenability": "medium", "visual_dependency": "high", "emotional_intensity": "medium", "pace": "steady", "suitable_scenes": ["scene_commute"] },
-      "notes": "股票技术分析教程。"
+      "expected": {
+        "topics": [
+          "财经"
+        ],
+        "content_types": [
+          "教程",
+          "方法论"
+        ],
+        "creator_styles": [
+          "数据驱动",
+          "严谨理性"
+        ],
+        "information_density": "high",
+        "listenability": "medium",
+        "visual_dependency": "high",
+        "emotional_intensity": "medium",
+        "pace": "steady",
+        "suitable_scenes": [
+          "scene_commute"
+        ]
+      },
+      "notes": "股票技术分析教程。",
+      "input": {
+        "description": null,
+        "duration_seconds": 176,
+        "up_name": "清仓观风月",
+        "platform_tid": 207,
+        "platform_category": "财经商业",
+        "basic_stats": {
+          "views": 0,
+          "likes": 2,
+          "favorites": 0,
+          "coins": 0,
+          "replies": 0,
+          "shares": 0
+        }
+      }
     },
     {
       "video_id": "BV1uUKV6zE9R",
       "title": "特朗普出手机了！美国总统卖的手机有多离谱？Trump Phone 开箱",
-      "expected": { "topics": ["科技", "数码", "社会观察"], "content_types": ["深度分析", "幽默吐槽"], "creator_styles": ["幽默吐槽", "视觉表达"], "information_density": "medium", "listenability": "medium", "visual_dependency": "high", "emotional_intensity": "high", "pace": "fast", "suitable_scenes": ["scene_commute"] },
-      "notes": "数码开箱兼社会话题吐槽。"
+      "expected": {
+        "topics": [
+          "科技",
+          "数码",
+          "社会观察"
+        ],
+        "content_types": [
+          "深度分析",
+          "幽默吐槽"
+        ],
+        "creator_styles": [
+          "幽默吐槽",
+          "视觉表达"
+        ],
+        "information_density": "medium",
+        "listenability": "medium",
+        "visual_dependency": "high",
+        "emotional_intensity": "high",
+        "pace": "fast",
+        "suitable_scenes": [
+          "scene_commute"
+        ]
+      },
+      "notes": "数码开箱兼社会话题吐槽。",
+      "input": {
+        "description": null,
+        "duration_seconds": 833,
+        "up_name": "贪玩歌姬小宁子",
+        "platform_tid": 95,
+        "platform_category": "数码",
+        "basic_stats": {
+          "views": 3413772,
+          "likes": 125524,
+          "favorites": 24803,
+          "coins": 22869,
+          "replies": 6861,
+          "shares": 20905
+        }
+      }
     },
     {
       "video_id": "BV111Kz6iEup",
       "title": "【RIYU｜AI COVER】Blooming CROWN(原唱:IDID)",
-      "expected": { "topics": ["音乐", "AI"], "content_types": ["音乐表演", "创作"], "creator_styles": ["视觉表达"], "information_density": "very_low", "listenability": "high", "visual_dependency": "medium", "emotional_intensity": "medium", "pace": "steady", "suitable_scenes": [] },
-      "notes": "AI 翻唱，不是 AI 教程。"
+      "expected": {
+        "topics": [
+          "音乐",
+          "AI"
+        ],
+        "content_types": [
+          "音乐表演",
+          "创作"
+        ],
+        "creator_styles": [
+          "视觉表达"
+        ],
+        "information_density": "very_low",
+        "listenability": "high",
+        "visual_dependency": "medium",
+        "emotional_intensity": "medium",
+        "pace": "steady",
+        "suitable_scenes": []
+      },
+      "notes": "AI 翻唱，不是 AI 教程。",
+      "input": {
+        "description": null,
+        "duration_seconds": 36,
+        "up_name": "北海塗片標本",
+        "platform_tid": 130,
+        "platform_category": "音乐综合",
+        "basic_stats": {
+          "views": 1,
+          "likes": 15,
+          "favorites": 0,
+          "coins": 0,
+          "replies": 0,
+          "shares": 0
+        }
+      }
     },
     {
       "video_id": "BV1mBKN65Ew4",
       "title": "四个一起冒烟！狂！大司马杯最搞笑一幕：导播可以开摄像头了。",
-      "expected": { "topics": ["游戏", "电竞", "搞笑"], "content_types": ["游戏实况", "幽默吐槽"], "creator_styles": ["幽默吐槽", "节奏明快"], "information_density": "low", "listenability": "low", "visual_dependency": "very_high", "emotional_intensity": "very_high", "pace": "fast", "suitable_scenes": [] },
-      "notes": "电竞搞笑片段。"
+      "expected": {
+        "topics": [
+          "游戏",
+          "电竞",
+          "搞笑"
+        ],
+        "content_types": [
+          "游戏实况",
+          "幽默吐槽"
+        ],
+        "creator_styles": [
+          "幽默吐槽",
+          "节奏明快"
+        ],
+        "information_density": "low",
+        "listenability": "low",
+        "visual_dependency": "very_high",
+        "emotional_intensity": "very_high",
+        "pace": "fast",
+        "suitable_scenes": []
+      },
+      "notes": "电竞搞笑片段。",
+      "input": {
+        "description": null,
+        "duration_seconds": 119,
+        "up_name": "吟游大司人",
+        "platform_tid": 171,
+        "platform_category": "电子竞技",
+        "basic_stats": {
+          "views": 1084056,
+          "likes": 23681,
+          "favorites": 3483,
+          "coins": 2529,
+          "replies": 2921,
+          "shares": 10471
+        }
+      }
     },
     {
       "video_id": "BV1PmKz6KEK3",
       "title": "爸爸为了不让儿子玩游戏，把密码改了，不料自己也忘了",
-      "expected": { "topics": ["影视", "娱乐", "搞笑"], "content_types": ["影视解说", "幽默吐槽"], "creator_styles": ["幽默吐槽", "叙事沉浸"], "information_density": "low", "listenability": "medium", "visual_dependency": "high", "emotional_intensity": "medium", "pace": "fast", "suitable_scenes": [] },
-      "notes": "影视喜剧剪辑，不是游戏实况。"
+      "expected": {
+        "topics": [
+          "影视",
+          "娱乐",
+          "搞笑"
+        ],
+        "content_types": [
+          "影视解说",
+          "幽默吐槽"
+        ],
+        "creator_styles": [
+          "幽默吐槽",
+          "叙事沉浸"
+        ],
+        "information_density": "low",
+        "listenability": "medium",
+        "visual_dependency": "high",
+        "emotional_intensity": "medium",
+        "pace": "fast",
+        "suitable_scenes": []
+      },
+      "notes": "影视喜剧剪辑，不是游戏实况。",
+      "input": {
+        "description": null,
+        "duration_seconds": 709,
+        "up_name": "小李子快剪吧",
+        "platform_tid": 183,
+        "platform_category": "影视剪辑",
+        "basic_stats": {
+          "views": 0,
+          "likes": 11,
+          "favorites": 0,
+          "coins": 0,
+          "replies": 0,
+          "shares": 0
+        }
+      }
     },
     {
       "video_id": "BV1W9KF6ZEUR",
       "title": "【微电影】星河外卖员：晨昏线",
-      "expected": { "topics": ["影视", "故事"], "content_types": ["故事叙述"], "creator_styles": ["叙事沉浸", "视觉表达"], "information_density": "medium", "listenability": "medium", "visual_dependency": "very_high", "emotional_intensity": "medium", "pace": "steady", "suitable_scenes": [] },
-      "notes": "微电影，鬼畜分区不得覆盖内容形态。"
+      "expected": {
+        "topics": [
+          "影视",
+          "故事"
+        ],
+        "content_types": [
+          "故事叙述"
+        ],
+        "creator_styles": [
+          "叙事沉浸",
+          "视觉表达"
+        ],
+        "information_density": "medium",
+        "listenability": "medium",
+        "visual_dependency": "very_high",
+        "emotional_intensity": "medium",
+        "pace": "steady",
+        "suitable_scenes": []
+      },
+      "notes": "微电影，鬼畜分区不得覆盖内容形态。",
+      "input": {
+        "description": null,
+        "duration_seconds": 589,
+        "up_name": "最后讲述者",
+        "platform_tid": 216,
+        "platform_category": "鬼畜剧场",
+        "basic_stats": {
+          "views": 1638249,
+          "likes": 108493,
+          "favorites": 21039,
+          "coins": 33444,
+          "replies": 2212,
+          "shares": 4109
+        }
+      }
     },
     {
       "video_id": "BV1C1Kz6iECc",
       "title": "【mjyuasmr】肯德基全鸡",
-      "expected": { "topics": ["美食", "治愈"], "content_types": ["生活记录"], "creator_styles": ["温和陪伴"], "information_density": "very_low", "listenability": "high", "visual_dependency": "medium", "emotional_intensity": "low", "pace": "relaxed", "suitable_scenes": ["scene_sleep"] },
-      "notes": "美食 ASMR，低信息低刺激。"
+      "expected": {
+        "topics": [
+          "美食",
+          "治愈"
+        ],
+        "content_types": [
+          "生活记录"
+        ],
+        "creator_styles": [
+          "温和陪伴"
+        ],
+        "information_density": "very_low",
+        "listenability": "high",
+        "visual_dependency": "medium",
+        "emotional_intensity": "low",
+        "pace": "relaxed",
+        "suitable_scenes": [
+          "scene_sleep"
+        ]
+      },
+      "notes": "美食 ASMR，低信息低刺激。",
+      "input": {
+        "description": null,
+        "duration_seconds": 729,
+        "up_name": "小狗泡麦片片",
+        "platform_tid": 215,
+        "platform_category": "美食记录",
+        "basic_stats": {
+          "views": 0,
+          "likes": 7,
+          "favorites": 0,
+          "coins": 0,
+          "replies": 0,
+          "shares": 0
+        }
+      }
     },
     {
       "video_id": "BV1C1Kz6iE1p",
       "title": "01年蛋糕店主vlog108|今日份治愈时刻",
-      "expected": { "topics": ["美食", "生活", "治愈"], "content_types": ["生活记录"], "creator_styles": ["温和陪伴"], "information_density": "low", "listenability": "medium", "visual_dependency": "high", "emotional_intensity": "low", "pace": "relaxed", "suitable_scenes": ["scene_sleep"] },
-      "notes": "治愈向生活 Vlog。"
+      "expected": {
+        "topics": [
+          "美食",
+          "生活",
+          "治愈"
+        ],
+        "content_types": [
+          "生活记录"
+        ],
+        "creator_styles": [
+          "温和陪伴"
+        ],
+        "information_density": "low",
+        "listenability": "medium",
+        "visual_dependency": "high",
+        "emotional_intensity": "low",
+        "pace": "relaxed",
+        "suitable_scenes": [
+          "scene_sleep"
+        ]
+      },
+      "notes": "治愈向生活 Vlog。",
+      "input": {
+        "description": null,
+        "duration_seconds": 320,
+        "up_name": "丁丁的蛋糕商店",
+        "platform_tid": 76,
+        "platform_category": "美食制作",
+        "basic_stats": {
+          "views": 3,
+          "likes": 31,
+          "favorites": 0,
+          "coins": 0,
+          "replies": 0,
+          "shares": 0
+        }
+      }
     },
     {
       "video_id": "BV1C1Kz6iE2b",
       "title": "500档入门进阶耳塞难以逾越的标杆——达音科KIMA2使用体验分享",
-      "expected": { "topics": ["科技", "数码", "音乐"], "content_types": ["深度分析"], "creator_styles": ["严谨理性"], "information_density": "high", "listenability": "medium", "visual_dependency": "high", "emotional_intensity": "low", "pace": "steady", "suitable_scenes": ["scene_commute"] },
-      "notes": "耳塞产品体验。"
+      "expected": {
+        "topics": [
+          "科技",
+          "数码",
+          "音乐"
+        ],
+        "content_types": [
+          "深度分析"
+        ],
+        "creator_styles": [
+          "严谨理性"
+        ],
+        "information_density": "high",
+        "listenability": "medium",
+        "visual_dependency": "high",
+        "emotional_intensity": "low",
+        "pace": "steady",
+        "suitable_scenes": [
+          "scene_commute"
+        ]
+      },
+      "notes": "耳塞产品体验。",
+      "input": {
+        "description": null,
+        "duration_seconds": 540,
+        "up_name": "科技主观说",
+        "platform_tid": 95,
+        "platform_category": "数码",
+        "basic_stats": {
+          "views": 0,
+          "likes": 1,
+          "favorites": 0,
+          "coins": 0,
+          "replies": 0,
+          "shares": 0
+        }
+      }
     },
     {
       "video_id": "BV1ooKq6nEyR",
       "title": "控糖饮食｜低卡又营养🉐西红柿鸡蛋饼🍅",
-      "expected": { "topics": ["美食", "生活"], "content_types": ["教程"], "creator_styles": ["平实叙述"], "information_density": "medium", "listenability": "low", "visual_dependency": "very_high", "emotional_intensity": "low", "pace": "steady", "suitable_scenes": [] },
-      "notes": "健康烹饪教程。"
+      "expected": {
+        "topics": [
+          "美食",
+          "生活"
+        ],
+        "content_types": [
+          "教程"
+        ],
+        "creator_styles": [
+          "平实叙述"
+        ],
+        "information_density": "medium",
+        "listenability": "low",
+        "visual_dependency": "very_high",
+        "emotional_intensity": "low",
+        "pace": "steady",
+        "suitable_scenes": []
+      },
+      "notes": "健康烹饪教程。",
+      "input": {
+        "description": null,
+        "duration_seconds": 41,
+        "up_name": "糖友日记",
+        "platform_tid": 76,
+        "platform_category": "美食制作",
+        "basic_stats": {
+          "views": 35,
+          "likes": 22,
+          "favorites": 0,
+          "coins": 0,
+          "replies": 0,
+          "shares": 0
+        }
+      }
     },
     {
       "video_id": "BV12PNZ6WE8A",
       "title": "孩子爱玩什么游戏，暴露了什么性格？快来对号入座！",
-      "expected": { "topics": ["人文", "生活", "游戏"], "content_types": ["知识讲解"], "creator_styles": ["平实叙述"], "information_density": "medium", "listenability": "high", "visual_dependency": "low", "emotional_intensity": "medium", "pace": "steady", "suitable_scenes": ["scene_commute", "scene_radio_talk"] },
-      "notes": "心理科普，不是动画/手书。"
+      "expected": {
+        "topics": [
+          "人文",
+          "生活",
+          "游戏"
+        ],
+        "content_types": [
+          "知识讲解"
+        ],
+        "creator_styles": [
+          "平实叙述"
+        ],
+        "information_density": "medium",
+        "listenability": "high",
+        "visual_dependency": "low",
+        "emotional_intensity": "medium",
+        "pace": "steady",
+        "suitable_scenes": [
+          "scene_commute",
+          "scene_radio_talk"
+        ]
+      },
+      "notes": "心理科普，不是动画/手书。",
+      "input": {
+        "description": null,
+        "duration_seconds": 172,
+        "up_name": "心理急救箱",
+        "platform_tid": 47,
+        "platform_category": "同人·手书",
+        "basic_stats": {
+          "views": 1159823,
+          "likes": 41710,
+          "favorites": 34700,
+          "coins": 1247,
+          "replies": 5581,
+          "shares": 900
+        }
+      }
     },
     {
       "video_id": "BV1SbKq6zE5f",
       "title": "【熟肉】在喷火式战斗机里-Blue Paw Print",
-      "expected": { "topics": ["历史", "科技"], "content_types": ["纪录片解说", "知识讲解"], "creator_styles": ["叙事沉浸"], "information_density": "medium", "listenability": "high", "visual_dependency": "medium", "emotional_intensity": "medium", "pace": "steady", "suitable_scenes": ["scene_commute"] },
-      "notes": "航空历史译制内容。"
+      "expected": {
+        "topics": [
+          "历史",
+          "科技"
+        ],
+        "content_types": [
+          "纪录片解说",
+          "知识讲解"
+        ],
+        "creator_styles": [
+          "叙事沉浸"
+        ],
+        "information_density": "medium",
+        "listenability": "high",
+        "visual_dependency": "medium",
+        "emotional_intensity": "medium",
+        "pace": "steady",
+        "suitable_scenes": [
+          "scene_commute"
+        ]
+      },
+      "notes": "航空历史译制内容。",
+      "input": {
+        "description": null,
+        "duration_seconds": 1634,
+        "up_name": "LVideoRoll",
+        "platform_tid": 37,
+        "platform_category": "人文·历史",
+        "basic_stats": {
+          "views": 5,
+          "likes": 19,
+          "favorites": 0,
+          "coins": 0,
+          "replies": 0,
+          "shares": 0
+        }
+      }
     },
     {
       "video_id": "BV1AmKz6KEas",
       "title": "“天日昭昭，天日昭昭。”——岳飞",
-      "expected": { "topics": ["历史", "人物", "人文"], "content_types": ["故事叙述"], "creator_styles": ["叙事沉浸"], "information_density": "medium", "listenability": "high", "visual_dependency": "medium", "emotional_intensity": "high", "pace": "steady", "suitable_scenes": ["scene_commute", "scene_radio_talk"] },
-      "notes": "历史人物短内容。"
+      "expected": {
+        "topics": [
+          "历史",
+          "人物",
+          "人文"
+        ],
+        "content_types": [
+          "故事叙述"
+        ],
+        "creator_styles": [
+          "叙事沉浸"
+        ],
+        "information_density": "medium",
+        "listenability": "high",
+        "visual_dependency": "medium",
+        "emotional_intensity": "high",
+        "pace": "steady",
+        "suitable_scenes": [
+          "scene_commute",
+          "scene_radio_talk"
+        ]
+      },
+      "notes": "历史人物短内容。",
+      "input": {
+        "description": null,
+        "duration_seconds": 153,
+        "up_name": "旧歌里的历史",
+        "platform_tid": 228,
+        "platform_category": "人文历史",
+        "basic_stats": {
+          "views": 0,
+          "likes": 6,
+          "favorites": 0,
+          "coins": 0,
+          "replies": 0,
+          "shares": 0
+        }
+      }
     }
-  ]
+  ],
+  "input_snapshot": {
+    "source_pool_id": "bilibili_daily_2026-07-19",
+    "item_count": 30,
+    "fields": [
+      "title",
+      "description",
+      "duration_seconds",
+      "up_name",
+      "platform_tid",
+      "platform_category",
+      "basic_stats"
+    ]
+  }
 }

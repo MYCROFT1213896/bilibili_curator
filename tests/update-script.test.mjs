@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { parseUpdateArgs, runUpdate } from "../scripts/update-content-pool.mjs";
+import { parseUpdateArgs, regressionTestEnvironment, runUpdate } from "../scripts/update-content-pool.mjs";
 import { FakeBilibiliClient } from "./helpers/fake-bilibili.mjs";
 
 const tempDirectories = [];
@@ -24,6 +24,16 @@ test("命令行参数支持 dry-run、no-backup 和 profile", () => {
   });
   assert.throws(() => parseUpdateArgs(["--profile="]), /缺少画像 ID/);
   assert.throws(() => parseUpdateArgs(["--unknown"]), /不支持的参数/);
+});
+
+test("更新后的回归测试不会继承真实模型配置", () => {
+  const env = regressionTestEnvironment({
+    PATH: "/example/bin",
+    OPENAI_API_KEY: "must-not-leak",
+    OPENAI_MODEL: "real-model",
+    OPENAI_BASE_URL: "https://provider.example/v1"
+  });
+  assert.deepEqual(env, { PATH: "/example/bin" });
 });
 
 test("dry-run 完成采集校验但不修改任何文件", async () => {

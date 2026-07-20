@@ -52,9 +52,33 @@ test("频控错误指数退避后重试，缺少密钥则不发请求", async ()
   await assert.rejects(() => missing.generateStructured(request), (error) => error instanceof LlmClientError && error.details.code === "missing_api_key");
 });
 
+test("DeepSeek 自动使用 Chat Completions 和 JSON 输出", async () => {
+  let capturedUrl;
+  let capturedBody;
+  const client = new OpenAIResponsesClient({
+    apiKey: "deepseek-key-not-real",
+    baseUrl: "https://api.deepseek.com",
+    model: "deepseek-chat",
+    fetchFn: async (url, options) => {
+      capturedUrl = url;
+      capturedBody = JSON.parse(options.body);
+      return jsonResponse({ choices: [{ message: { content: '{"value":"ok"}' } }], usage: { prompt_tokens: 12, completion_tokens: 8 } });
+    }
+  });
+  const result = await client.generateStructured({ instructions: "测试", input: { hello: "world" }, name: "test", schema: { type: "object" } });
+  assert.equal(capturedUrl, "https://api.deepseek.com/chat/completions");
+  assert.equal(capturedBody.response_format.type, "json_object");
+  assert.deepEqual(capturedBody.thinking, { type: "disabled" });
+  assert.equal(capturedBody.temperature, 0);
+  assert.deepEqual(result.data, { value: "ok" });
+  assert.equal(result.usage.input_tokens, 12);
+  assert.equal(result.usage.output_tokens, 8);
+});
+
 test("成本估算区分普通输入、缓存输入和输出", () => {
   const cost = estimateOpenAICost({ input_tokens: 1000, cached_input_tokens: 400, output_tokens: 200 }, "gpt-5.6-terra");
   assert.equal(cost, 0.0046);
+  assert.equal(estimateOpenAICost({ input_tokens: 1000, cached_input_tokens: 400, output_tokens: 200 }, "deepseek-v4-flash"), 0.000141);
 });
 
 function jsonResponse(value, status = 200) {

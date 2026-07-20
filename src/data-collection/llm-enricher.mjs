@@ -9,6 +9,14 @@ const CONFIDENCE_FIELDS = [
   "topics", "content_types", "creator_styles", "information_density", "listenability",
   "visual_dependency", "emotional_intensity", "pace", "suitable_scenes"
 ];
+const TAXONOMY_ALIASES = Object.freeze({
+  topics: Object.freeze({
+    "军事": ["历史", "科技"],
+    "心理": ["人文", "生活"]
+  }),
+  content_types: Object.freeze({}),
+  creator_styles: Object.freeze({})
+});
 
 export const DEFAULT_ENRICHMENT_OPTIONS = Object.freeze({
   batchSize: 15,
@@ -102,39 +110,40 @@ export async function enrichVideos(videos, options = {}) {
 }
 
 export function applyLlmResult(video, result, now = new Date(), allowedScenes = new Set(DEFAULT_SCENE_VALUES)) {
-  const taxonomyErrors = validateTaxonomyTags(result);
+  const normalizedResult = normalizeTaxonomyAliases(result);
+  const taxonomyErrors = validateTaxonomyTags(normalizedResult);
   if (taxonomyErrors.length > 0) throw validationError("out_of_taxonomy", taxonomyErrors[0]);
   for (const field of ["information_density", "listenability", "visual_dependency", "emotional_intensity"]) {
-    if (!ORDINAL_LEVELS.includes(result[field])) throw validationError("invalid_level", { field, value: result[field] });
+    if (!ORDINAL_LEVELS.includes(normalizedResult[field])) throw validationError("invalid_level", { field, value: normalizedResult[field] });
   }
-  if (!PACES.has(result.pace)) throw validationError("invalid_pace");
+  if (!PACES.has(normalizedResult.pace)) throw validationError("invalid_pace");
   const scenes = allowedScenes instanceof Set ? allowedScenes : new Set(allowedScenes);
-  if (!Array.isArray(result.suitable_scenes) || result.suitable_scenes.some((scene) => !scenes.has(scene))) {
+  if (!Array.isArray(normalizedResult.suitable_scenes) || normalizedResult.suitable_scenes.some((scene) => !scenes.has(scene))) {
     throw validationError("invalid_scenes");
   }
   for (const field of CONFIDENCE_FIELDS) {
-    if (!TAG_CONFIDENCE_STATUSES.includes(result.field_confidence?.[field])) throw validationError("invalid_confidence", { field });
+    if (!TAG_CONFIDENCE_STATUSES.includes(normalizedResult.field_confidence?.[field])) throw validationError("invalid_confidence", { field });
   }
 
   const fieldConfidence = {
-    ...result.field_confidence,
+    ...normalizedResult.field_confidence,
     duration_bucket: video.ai_tags.tagging_metadata?.field_confidence?.duration_bucket ?? "known"
   };
   const confidence = averageConfidence(fieldConfidence);
   const enriched = structuredClone(video);
   enriched.ai_tags = {
     taxonomy_version: TAXONOMY_VERSION,
-    topics: unique(result.topics).slice(0, 6),
-    content_types: unique(result.content_types).slice(0, 4),
-    creator_styles: unique(result.creator_styles).slice(0, 3),
+    topics: unique(normalizedResult.topics).slice(0, 6),
+    content_types: unique(normalizedResult.content_types).slice(0, 4),
+    creator_styles: unique(normalizedResult.creator_styles).slice(0, 3),
     duration_bucket: video.ai_tags.duration_bucket,
-    information_density: result.information_density,
-    listenability: result.listenability,
-    listenability_score: ordinalScore(result.listenability),
-    visual_dependency: result.visual_dependency,
-    emotional_intensity: result.emotional_intensity,
-    pace: result.pace,
-    suitable_scenes: unique(result.suitable_scenes),
+    information_density: normalizedResult.information_density,
+    listenability: normalizedResult.listenability,
+    listenability_score: ordinalScore(normalizedResult.listenability),
+    visual_dependency: normalizedResult.visual_dependency,
+    emotional_intensity: normalizedResult.emotional_intensity,
+    pace: normalizedResult.pace,
+    suitable_scenes: unique(normalizedResult.suitable_scenes),
     tag_confidence: confidence,
     tagging_metadata: {
       source: "llm-v1",
@@ -142,7 +151,7 @@ export function applyLlmResult(video, result, now = new Date(), allowedScenes = 
       confidence,
       needs_llm_enrichment: false,
       enriched_at: toDate(now).toISOString(),
-      reasoning: String(result.reasoning ?? "").slice(0, 240),
+      reasoning: String(normalizedResult.reasoning ?? "").slice(0, 240),
       field_confidence: fieldConfidence
     }
   };
@@ -150,6 +159,15 @@ export function applyLlmResult(video, result, now = new Date(), allowedScenes = 
   const errors = validateVideoItem(enriched);
   if (errors.length > 0) throw validationError("schema_invalid", errors[0]);
   return enriched;
+}
+
+export function normalizeTaxonomyAliases(result) {
+  const normalized = structuredClone(result);
+  for (const field of Object.keys(TAXONOMY_ALIASES)) {
+    if (!Array.isArray(normalized?.[field])) continue;
+    normalized[field] = unique(normalized[field].flatMap((value) => TAXONOMY_ALIASES[field][value] ?? [value]));
+  }
+  return normalized;
 }
 
 function buildCache(oldPool, now, ttlDays) {

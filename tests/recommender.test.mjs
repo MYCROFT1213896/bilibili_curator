@@ -62,12 +62,13 @@ test("未知等级不会静默降级", () => {
   assert.throws(() => normalizeContentPool(brokenPool), /未知等级/);
 });
 
-test("真实视频具备 BVID、公开采集来源和标签置信度", () => {
+test("真实视频具备 BVID、公开采集来源和一致的标签状态", () => {
   for (const video of items) {
     assert.match(video.video_id, /^BV[0-9A-Za-z]{10}$/);
     assert.ok(video.collection_sources.length >= 1);
-    assert.equal(video.ai_tags.tagging_metadata.source, "rule-v1");
-    assert.equal(video.ai_tags.tagging_metadata.needs_llm_enrichment, true);
+    const source = video.ai_tags.tagging_metadata.source;
+    assert.ok(["rule-v1", "llm-v1"].includes(source));
+    assert.equal(video.ai_tags.tagging_metadata.needs_llm_enrichment, source === "rule-v1");
   }
 });
 

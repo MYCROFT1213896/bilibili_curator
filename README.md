@@ -6,7 +6,7 @@
 
 ## 当前可运行版本
 
-TASK-003 已实现 LLM 内容标签、真实画像生成工具和“专注工作”场景重设计，等待独立 QA。仓库内现有 `data/content-pool.json` 仍是 TASK-002 的 rule-v1 真实池；设置 API Key 并重新更新后才会产生 llm-v1 标签。系统不登录 B站，也不读取 Cookie、Token 或浏览器数据。
+TASK-003 已完成 QA 修复并重新等待独立审查：当前真实池 350 条，其中 345 条为真实模型增强的 `llm-v1` 标签；动态 Planner 会同时根据全部用户画像和 Scene Card 调整供给。系统不登录 B站，也不读取 Cookie、Token 或浏览器数据。
 
 环境要求：Node.js 20 或更高版本。
 
@@ -32,7 +32,7 @@ npm run update-pool:dry-run
 # 正式更新；替换前备份，替换后自动运行回归测试
 npm run update-pool
 
-# 对当前池运行 30 条黄金集评价（rule-v1 基线预期不通过 80% 门槛）
+# 配置模型后实时标注固定 30 条黄金集；未配置时评价当前内容池
 npm run evaluate-tags
 ```
 
@@ -57,7 +57,17 @@ export OPENAI_MODEL="gpt-5.6-terra"
 npm run update-pool:dry-run
 ```
 
-方式二：在项目根目录创建 `.env`，写入相同的 `OPENAI_API_KEY`、可选的 `OPENAI_MODEL` 和 `OPENAI_BASE_URL`。更新与画像命令会读取这三个白名单字段，不执行变量展开，也不会覆盖终端中已存在的配置；`.env` 不会提交到 Git。
+方式二：在项目根目录创建权限为 `0600` 的 `.env`，写入相同的 `OPENAI_API_KEY`、可选的 `OPENAI_MODEL` 和 `OPENAI_BASE_URL`。更新、评价与画像命令会读取这三个白名单字段，不执行变量展开，也不会覆盖终端中已存在的配置；`.env` 不会提交到 Git。
+
+使用 DeepSeek 时，例如：
+
+```env
+OPENAI_BASE_URL=https://api.deepseek.com
+OPENAI_API_KEY=你的 DeepSeek API Key
+OPENAI_MODEL=deepseek-v4-flash
+```
+
+之后只修改 `OPENAI_MODEL` 即可切换 DeepSeek 模型。
 
 更新默认按 15 条/批、4 并发处理，复用 7 天内同 ID 且标题未变化的 llm-v1 标签。单次运行有 30 次调用、40 万 Token 和 2 美元硬上限；失败或超预算的视频自动保留 rule-v1。
 

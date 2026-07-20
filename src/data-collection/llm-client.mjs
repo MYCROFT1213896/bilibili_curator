@@ -13,8 +13,9 @@ export class LlmClientError extends Error {
 export class OpenAIResponsesClient {
   constructor(options = {}) {
     this.apiKey = options.apiKey ?? process.env.OPENAI_API_KEY ?? "";
-    this.model = options.model ?? process.env.OPENAI_MODEL ?? DEFAULT_MODEL;
     this.baseUrl = String(options.baseUrl ?? process.env.OPENAI_BASE_URL ?? DEFAULT_BASE_URL).replace(/\/$/, "");
+    this.protocol = options.protocol ?? process.env.OPENAI_API_PROTOCOL ?? detectProtocol(this.baseUrl);
+    this.model = options.model ?? process.env.OPENAI_MODEL ?? (this.protocol === "chat-completions" ? "deepseek-chat" : DEFAULT_MODEL);
     this.fetchFn = options.fetchFn ?? globalThis.fetch;
     this.timeoutMs = options.timeoutMs ?? 30_000;
     this.maxRetries = options.maxRetries ?? 2;
@@ -64,13 +65,16 @@ export class OpenAIResponsesClient {
     const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
     let response;
     try {
-      response = await this.fetchFn(`${this.baseUrl}/responses`, {
+      const request = this.protocol === "chat-completions"
+        ? buildChatCompletionsRequest(this.baseUrl, body)
+        : { url: `${this.baseUrl}/responses`, body };
+      response = await this.fetchFn(request.url, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${this.apiKey}`,
           "Content-Type": "application/json"
         },
-        body: JSON.stringify(body),
+        body: JSON.stringify(request.body),
         signal: controller.signal
       });
     } catch (error) {
@@ -90,7 +94,7 @@ export class OpenAIResponsesClient {
     }
     if (payload?.error) throw new LlmClientError("LLM API 返回错误", { code: "api_error", type: payload.error.type ?? null });
 
-    const outputText = extractOutputText(payload);
+    const outputText = this.protocol === "chat-completions" ? extractChatCompletionText(payload) : extractOutputText(payload);
     if (!outputText) throw new LlmClientError("LLM 响应缺少结构化文本", { code: "missing_output" });
     let data;
     try {
@@ -105,6 +109,32 @@ export class OpenAIResponsesClient {
       usage: normalizeUsage(payload.usage)
     };
   }
+}
+
+function detectProtocol(baseUrl) {
+  return /(^|\.)deepseek\.com$/i.test(new URL(baseUrl).hostname) ? "chat-completions" : "responses";
+}
+
+function buildChatCompletionsRequest(baseUrl, body) {
+  return {
+    url: `${baseUrl}/chat/completions`,
+    body: {
+      model: body.model,
+      messages: [
+        { role: "system", content: `${body.instructions}\n\n必须严格按照以下 JSON Schema 输出，不要输出 Markdown 或额外文字：\n${JSON.stringify(body.text.format.schema)}` },
+        { role: "user", content: body.input }
+      ],
+      max_tokens: body.max_output_tokens,
+      thinking: { type: "disabled" },
+      temperature: 0,
+      response_format: { type: "json_object" }
+    }
+  };
+}
+
+function extractChatCompletionText(payload) {
+  const content = payload?.choices?.[0]?.message?.content;
+  return typeof content === "string" ? content : null;
 }
 
 export function estimateOpenAICost(usage = {}, model = DEFAULT_MODEL, pricing = {}) {
@@ -127,14 +157,21 @@ function resolvePricing(model, overrides) {
   if (/gpt-5\.6-luna/i.test(model)) return { input: 1, cachedInput: 0.1, output: 6 };
   if (/gpt-5\.6-(?:terra)/i.test(model)) return { input: 2.5, cachedInput: 0.25, output: 15 };
   if (/gpt-5\.6(?:-sol)?$/i.test(model)) return { input: 5, cachedInput: 0.5, output: 30 };
+  if (/deepseek-v4-flash/i.test(model)) return { input: 0.14, cachedInput: 0.0028, output: 0.28 };
+  if (/deepseek-v4-pro/i.test(model)) return { input: 0.435, cachedInput: 0.003625, output: 0.87 };
   return { input: 5, cachedInput: 0.5, output: 30 };
 }
 
 function normalizeUsage(usage = {}) {
   return {
-    input_tokens: nonNegative(usage?.input_tokens),
-    cached_input_tokens: nonNegative(usage?.input_tokens_details?.cached_tokens ?? usage?.cached_input_tokens),
-    output_tokens: nonNegative(usage?.output_tokens),
+    input_tokens: nonNegative(usage?.input_tokens ?? usage?.prompt_tokens),
+    cached_input_tokens: nonNegative(
+      usage?.input_tokens_details?.cached_tokens
+      ?? usage?.prompt_tokens_details?.cached_tokens
+      ?? usage?.prompt_cache_hit_tokens
+      ?? usage?.cached_input_tokens
+    ),
+    output_tokens: nonNegative(usage?.output_tokens ?? usage?.completion_tokens),
     total_tokens: nonNegative(usage?.total_tokens)
   };
 }

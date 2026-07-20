@@ -2,6 +2,9 @@
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadOpenAIEnv } from "../src/config/openai-env.mjs";
+import { enrichVideos } from "../src/data-collection/llm-enricher.mjs";
+import { tagVideo } from "../src/data-collection/rule-based-tagger.mjs";
 import { ORDINAL_LEVELS } from "../src/recommendation-core/schema.mjs";
 
 const scriptPath = fileURLToPath(import.meta.url);
@@ -51,6 +54,48 @@ export async function runEvaluation(options = {}) {
   return evaluateTaggingPredictions(golden, pool.items ?? []);
 }
 
+export async function runLiveEvaluation(options = {}) {
+  const rootDir = resolve(options.rootDir ?? defaultRootDir);
+  const golden = JSON.parse(await readFile(resolve(rootDir, options.golden ?? "data/evaluation/video-tagging-golden-set.json"), "utf8"));
+  const sceneCards = JSON.parse(await readFile(resolve(rootDir, "data/scene-cards.json"), "utf8"));
+  const videos = createGoldenVideos(golden, options.now ?? new Date());
+  const enrichment = await enrichVideos(videos, {
+    client: options.llmClient,
+    sceneCards,
+    now: options.now ?? new Date(),
+    batchSize: 15,
+    concurrency: 2,
+    maxCalls: 4,
+    maxTokens: 100_000,
+    maxCostUsd: 2
+  });
+  const report = evaluateTaggingPredictions(golden, enrichment.videos);
+  return { ...report, mode: "live_llm", tagging_quality: enrichment.qualityReport };
+}
+
+export function createGoldenVideos(goldenSet, now = new Date()) {
+  if (!Array.isArray(goldenSet?.items) || goldenSet.items.length === 0) throw new TypeError("黄金集为空");
+  return goldenSet.items.map((item) => {
+    const input = item.input;
+    if (!input || !Number.isFinite(input.duration_seconds) || !input.up_name) {
+      throw new Error(`黄金集缺少固定输入快照：${item.video_id}`);
+    }
+    return tagVideo({
+      bvid: item.video_id,
+      title: item.title,
+      description: input.description ?? "",
+      owner: { name: input.up_name },
+      duration: input.duration_seconds,
+      tid: input.platform_tid,
+      tname: input.platform_category,
+      collection_tid: input.platform_tid,
+      pubdate: null,
+      stat: input.basic_stats ?? {},
+      source: "detail"
+    }, { now });
+  });
+}
+
 function arrayF1(expected = [], actual = []) {
   const expectedSet = new Set(expected ?? []);
   const actualSet = new Set(actual ?? []);
@@ -75,9 +120,13 @@ function round(value) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(scriptPath)) {
-  runEvaluation().then((report) => {
-    console.log(`标签评价：${(report.score * 100).toFixed(1)}%，门槛 > ${(report.passing_score * 100).toFixed(0)}%，缺失 ${report.missing_count}/${report.item_count}。`);
+  loadOpenAIEnv(defaultRootDir).then(() => process.env.OPENAI_API_KEY ? runLiveEvaluation() : runEvaluation()).then((report) => {
+    const mode = report.mode === "live_llm" ? "真实模型" : "当前内容池";
+    console.log(`标签评价（${mode}）：${(report.score * 100).toFixed(1)}%，门槛 > ${(report.passing_score * 100).toFixed(0)}%，缺失 ${report.missing_count}/${report.item_count}。`);
     console.log(`分字段：${Object.entries(report.field_scores).map(([field, score]) => `${field} ${(score * 100).toFixed(1)}%`).join("；")}`);
+    if (report.tagging_quality) {
+      console.log(`模型标注：成功 ${report.tagging_quality.llm_success_count}/${report.item_count}，降级 ${report.tagging_quality.fallback_rule_v1_count}，估算成本 $${report.tagging_quality.estimated_cost_usd}。`);
+    }
     if (!report.passed) process.exitCode = 1;
   }).catch((error) => {
     console.error(`评价失败：${String(error?.message ?? error).slice(0, 240)}`);

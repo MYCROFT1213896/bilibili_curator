@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyLlmResult, enrichVideos } from "../src/data-collection/llm-enricher.mjs";
+import { applyLlmResult, enrichVideos, normalizeTaxonomyAliases } from "../src/data-collection/llm-enricher.mjs";
 import { tagVideo } from "../src/data-collection/rule-based-tagger.mjs";
 import { validateVideoItem } from "../src/recommendation-core/schema.mjs";
 import { makeRawVideo } from "./helpers/fake-bilibili.mjs";
@@ -76,6 +76,15 @@ test("新增 Scene Card 的动态场景 ID 可通过 LLM 结果校验", () => {
   result.suitable_scenes = ["scene_dynamic_audio"];
   const enriched = applyLlmResult(video, result, now, new Set(["scene_dynamic_audio"]));
   assert.deepEqual(enriched.ai_tags.suitable_scenes, ["scene_dynamic_audio"]);
+});
+
+test("常见词表外同义概念会归一化，未知概念仍触发降级", () => {
+  const normalized = normalizeTaxonomyAliases({ topics: ["军事", "心理"], content_types: [], creator_styles: [] });
+  assert.deepEqual(normalized.topics, ["历史", "科技", "人文", "生活"]);
+  const [video] = makeVideos(1);
+  const result = validResult(video.video_id);
+  result.topics = ["军事"];
+  assert.deepEqual(applyLlmResult(video, result, now).ai_tags.topics, ["历史", "科技"]);
 });
 
 function fakeClient(transform = (item) => validResult(item.video_id)) {

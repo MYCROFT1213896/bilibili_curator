@@ -109,10 +109,17 @@ async function runRegressionTests(rootDir, testRunner) {
   if (typeof testRunner === "function") return testRunner(rootDir);
   await execFileAsync(process.platform === "win32" ? "npm.cmd" : "npm", ["test"], {
     cwd: rootDir,
+    env: regressionTestEnvironment(process.env),
     encoding: "utf8",
     timeout: 120_000,
     maxBuffer: 10 * 1024 * 1024
   });
+}
+
+export function regressionTestEnvironment(sourceEnv) {
+  const env = { ...sourceEnv };
+  for (const key of ["OPENAI_API_KEY", "OPENAI_MODEL", "OPENAI_BASE_URL"]) delete env[key];
+  return env;
 }
 
 function selectProfiles(profiles, profileId) {
