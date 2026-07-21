@@ -11,3 +11,5 @@ logs/pool-updates/*.log*
 node_modules/
 data/user-data/*.json
 !data/user-data/*.example.json
+# Hermes 本地附件/私人数据（B站观看历史、成本 CSV 等），不入库
+.hermes/
