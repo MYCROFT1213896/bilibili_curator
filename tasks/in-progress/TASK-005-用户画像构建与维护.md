@@ -2,10 +2,10 @@
 
 **任务编号**：TASK-005
 **任务标题**：用户画像构建与维护
-**状态**：CHANGES_REQUESTED
-**当前负责人**：技术负责人（Claude Code，等待技术方案修改）
+**状态**：IN_PROGRESS
+**当前负责人**：开发工程师（ChatGPT，执行修改技术方案 v2）
 **创建日期**：2026-07-20
-**技术方案完成日期**：2026-07-20
+**技术方案完成日期**：2026-07-21（v2）
 
 ---
 
@@ -280,6 +280,258 @@ data/user-data/*.json → parser/builder → Profile v3 → recommender
 
 ---
 
+## 修改技术方案 v2（2026-07-21，技术负责人）
+
+### 问题分类
+
+系统架构缺陷：画像构建通道强制词表枚举，导致 LLM 无法表达真实内容、大量降级为错误兜底。
+
+### 根本原因（代码层面）
+
+`profile-builder.mjs` 中两处硬约束共同导致失真：
+
+1. `historyTaggingRequest()`：prompt 里列出完整词表，并要求「不要输出词表外内容」
+2. `historyTaggingSchema()`：JSON schema 用 `enum: TOPICS` 强制 LLM 输出枚举值
+3. `validateTaggingResults()`：收到任何词表外标签直接抛错，整批降级
+
+降级后走 `localTags()`，当没有规则命中时兜底写死返回 `["内容分享"]` / `["平实叙述"]`，这就是权重异常 1.00 的直接来源。
+
+### 推荐方案：语义映射层（Semantic Bridge）
+
+**核心原则：不改推荐引擎的匹配逻辑，在画像构建阶段插入语义翻译。**
+
+```
+[LLM 自由表达]
+  → "Vlog"、"日常生活"、"编程学习"
+       ↓
+[TaxonomyMapper]（新增模块）
+  ① 预计算74个标准标签的嵌入向量（离线，写死入代码）
+  ② 批量嵌入 LLM 自由标签（一次 API 调用）
+  ③ 余弦相似度 → 最近邻映射
+     "Vlog"      → "生活"    (sim=0.82)
+     "日常生活"   → "生活"    (sim=0.94)
+     "编程学习"   → "科技"    (sim=0.79)
+  ④ 相似度 < 0.40 的标签不强制写入（宁缺毋滥）
+       ↓
+[aggregateWeights] → Profile v3（仍存储标准词表键）
+       ↓
+[Recommender / FeedbackApplier / ProfileSchema]（均不变）
+```
+
+画像存储的键仍为标准词表值，推荐引擎、反馈回路、Schema 校验**全部无需修改**。
+
+### 回答产品负责人的 4 个问题
+
+**Q1：嵌入模型 vs LLM 做语义匹配？**
+
+用嵌入模型（`text-embedding-3-small`，256 维）。
+
+| | 嵌入模型 | LLM |
+|---|---|---|
+| 成本 | ≈$0.000002/次构建 | 贵 150 倍 |
+| 延迟 | 画像构建时一次批量调用，推荐时 0 延迟 | 每次推荐都调用 |
+| 确定性 | 同文本 → 同向量 → 稳定 | 自然语言输出，每次可能不同 |
+| 用途匹配 | 专为相似度设计 | 过度 |
+
+**Q2：反馈闭环如何保持准确性？**
+
+词表不取消，只改变「LLM → 词表」的通道：从「强制枚举」改为「语义映射」。视频的 `ai_tags` 仍由 `llm-enricher` 生成标准词表标签。用户 dislike 时走的是视频的标准标签 → `feedback_adjustments` 仍然精确，反馈回路完全不受影响。
+
+**Q3：外部依赖和降级路径？**
+
+- 新增依赖：OpenAI Embeddings API（`/embeddings`，已有 `openai-env.mjs`）
+- 74 个标准标签的嵌入向量**预计算后写死进代码**（约 60KB），完全离线可用，无运行时依赖
+- 降级优先级：嵌入映射 → 字符串包含匹配（B站分区名直查词表）→ 改进后的 `localTags`
+- 嵌入 API 失败不阻塞画像生成，仅降低映射精度
+
+**Q4：LLM 自由标签一致性？**
+
+语义映射天然吸收表达差异："Vlog" 和 "日常 Vlog" 都映射到 "生活"，结果一致。加上已有的 7 天标签缓存，同一视频重复分析时复用缓存，无需重新映射。
+
+### 模块边界
+
+```
+新增文件：
+  src/user-memory/taxonomy-mapper.mjs       语义映射核心：嵌入调用、余弦相似度、批量归一化
+  scripts/generate-taxonomy-embeddings.mjs  一次性脚本：预计算词表嵌入，输出至下方文件
+  src/user-memory/taxonomy-embeddings.mjs   预计算结果：74个标准标签的嵌入向量（提交入库）
+
+修改文件：
+  src/user-memory/profile-builder.mjs       3处外科手术式修改（见开发任务）
+  tests/                                    新增语义映射测试
+
+不修改：
+  feedback-applier.mjs、profile-schema.mjs、recommender.mjs、taxonomy.mjs
+```
+
+### 开发任务拆分（交开发工程师执行）
+
+---
+
+#### 任务 1：预计算词表嵌入向量
+
+新建 `scripts/generate-taxonomy-embeddings.mjs`，内容如下：
+
+```javascript
+// 一次性脚本：生成词表嵌入，输出到 src/user-memory/taxonomy-embeddings.mjs
+// 用法：node scripts/generate-taxonomy-embeddings.mjs
+// 需要 OPENAI_API_KEY 环境变量
+import { TOPICS, CONTENT_TYPES, CREATOR_STYLES } from "../src/recommendation-core/taxonomy.mjs";
+// 调用 OpenAI /embeddings（model: text-embedding-3-small, dimensions: 256）
+// 三组标签合并为一次 batch 请求（共 74 条）
+// 输出文件格式：
+// export const TAXONOMY_EMBEDDINGS = {
+//   topics: { "AI": [0.12, -0.03, ...], "生活": [...], ... },
+//   content_types: { ... },
+//   creator_styles: { ... }
+// };
+```
+
+生成后将 `src/user-memory/taxonomy-embeddings.mjs` 提交入库（不依赖运行时 API 调用）。
+
+---
+
+#### 任务 2：新建 `src/user-memory/taxonomy-mapper.mjs`
+
+导出以下两个函数：
+
+```javascript
+// normalizeTags(freeTags, options)
+// 输入：{ topics: string[], content_types: string[], creator_styles: string[] }（LLM 自由标签）
+// 输出：同结构，但值均为词表内标准标签
+// options: { client, threshold = 0.40, logger }
+// 若嵌入 API 不可用，降级至 fallbackNormalize(freeTags)
+
+// normalizeFreeTagsBatch(taggedBatch, options)
+// 输入：{ event, tags }[] （tags 为 LLM 自由标签）
+// 一次嵌入 API 调用处理整批，返回 { event, tags }[]（tags 已替换为标准标签）
+```
+
+实现要求：
+- 余弦相似度计算纯 JS，无外部依赖
+- 每组标签去重，上限 topics≤4、content_types≤3、creator_styles≤2
+- 相似度低于 threshold（0.40）的标签不写入结果（宁可少于强写错）
+- 若映射后某组为空，调用 `fallbackNormalize` 补充（基于 B站分区字符串查词表，优先于旧的"内容分享"默认值）
+- 降级函数 `fallbackNormalize(freeTags)` 直接用 `freeTags` 内的字符串做 `TOPICS/CONTENT_TYPES/CREATOR_STYLES` 包含匹配，匹配失败才返回 `"兴趣探索"` / `"人声杂谈"` / `"平实叙述"`（不再全部默认"内容分享"）
+
+---
+
+#### 任务 3：修改 `src/user-memory/profile-builder.mjs`（3 处）
+
+**修改 3a：`historyTaggingRequest()`**
+
+删除 prompt 中的词表枚举和限制语句，替换为自然语言描述：
+
+```javascript
+// 旧（删除这4行）：
+`topics 词表：${TOPICS.join("、")}`,
+`content_types 词表：${CONTENT_TYPES.join("、")}`,
+`creator_styles 词表：${CREATOR_STYLES.join("、")}`,
+"每条记录选择最少且充分的标签，不要输出词表外内容。"
+
+// 新（替换为）：
+"topics：描述视频的内容主题，1-4 个短语，每个不超过 10 字，如：历史人文、日常 Vlog、编程技术。",
+"content_types：描述视频的呈现形式，1-3 个短语，如：教程、播客、Vlog、解说、实况、杂谈。",
+"creator_styles：描述创作者的表达风格，1-2 个短语，如：幽默吐槽、严谨理性、平实日常。",
+"优先用简洁的中文短语，证据不足时使用宽泛标签。"
+```
+
+**修改 3b：`historyTaggingSchema()`**
+
+将三个标签字段的 JSON schema 从枚举数组改为自由字符串数组：
+
+```javascript
+// 旧：
+topics: stringArray(TOPICS, 1, 4),
+content_types: stringArray(CONTENT_TYPES, 1, 3),
+creator_styles: stringArray(CREATOR_STYLES, 1, 2)
+
+// 新（直接内联，不再调用 stringArray）：
+topics:        { type: "array", minItems: 1, maxItems: 4, uniqueItems: true,
+                 items: { type: "string", minLength: 1, maxLength: 20 } },
+content_types: { type: "array", minItems: 1, maxItems: 3, uniqueItems: true,
+                 items: { type: "string", minLength: 1, maxLength: 20 } },
+creator_styles:{ type: "array", minItems: 1, maxItems: 2, uniqueItems: true,
+                 items: { type: "string", minLength: 1, maxLength: 20 } }
+```
+
+**修改 3c：`validateTaggingResults()`**
+
+删除词表校验，改为基本合法性检查：
+
+```javascript
+// 旧（删除）：
+if (!Array.isArray(item[group]) || item[group].some((key) => !isTaxonomyValue(group, key))) {
+  throw new TypeError(`LLM 返回词表外 ${group}`);
+}
+
+// 新（替换）：
+if (!Array.isArray(item[group]) || item[group].length === 0) {
+  throw new TypeError(`LLM 返回的 ${group} 无效`);
+}
+// 过滤掉空字符串，截断过长内容
+tags[group] = [...new Set(item[group]
+  .filter(s => typeof s === "string" && s.trim().length > 0)
+  .map(s => s.trim().slice(0, 20)))];
+```
+
+**修改 3d：`tagEvidence()` 中插入语义映射**
+
+在拿到 LLM 返回结果（`validateTaggingResults` 之后）、写入缓存之前，调用 `normalizeFreeTagsBatch`。 修改位置在 `for (const event of pending)` 循环之前：
+
+```javascript
+// 新增：批量将自由标签映射为标准词表标签
+const normalizedByEventId = await normalizeFreeTagsBatch(byId, {
+  client: options.embeddingClient,
+  threshold: options.normalizationThreshold ?? 0.40,
+  logger: options.logger
+});
+// 之后 for 循环中用 normalizedByEventId.get(event.event_id) 替代 byId.get(event.event_id)
+// 缓存存储映射后的标准标签（taxonomy values），isFreshCacheEntry 校验不变
+```
+
+`normalizeFreeTagsBatch` 接收 `Map<eventId, freeTags>` 或 `Map<eventId, tags>`，返回 `Map<eventId, normalizedTags>`。
+
+---
+
+#### 任务 4：更新测试
+
+在 `tests/` 下新增 `taxonomy-mapper.test.mjs`，覆盖：
+
+- `"Vlog"` → 映射结果在 `TOPICS` 中，且为语义相近的主题（如 "生活"）
+- `"编程教程"` → 映射结果在 `TOPICS` 中（如 "科技"）
+- `"深度解析"` → 映射结果在 `CONTENT_TYPES` 中（如 "深度分析"）
+- 嵌入 API 失败（mock 抛错）→ 降级到字符串匹配，不抛错
+- 相似度均低于阈值 → 返回非空组（fallback 补充）
+- 批量输入 0 条 → 返回空 Map
+
+在 `tests/profile-builder.test.mjs` 中补充：
+
+- LLM 返回词表外标签（如 `"日常Vlog"`）→ 不再抛错，触发映射
+- 映射后 `isFreshCacheEntry` 校验通过（缓存存储的是标准标签）
+- 现有 122 个测试必须全部保持通过
+
+---
+
+### 风险与隐私影响
+
+- 嵌入 API：发送的是视频的公开标签字符串（如 "Vlog"），不含用户 UID、观看记录或任何 PII，无隐私风险
+- 词表嵌入预计算后写死入代码（约 60KB），不依赖运行时 API，离线可用
+- 映射阈值 0.40 为保守值；若映射率偏低可适当下调至 0.35，但须先跑真实样本验证
+
+### 失败降级
+
+- 嵌入 API 不可用 → 使用 `fallbackNormalize`（字符串包含匹配），画像精度降低但不阻塞
+- 相似度均低于阈值 → 强制取同组相似度最高项（兜底保留至少 1 个标签）
+- 全批次降级 → `generation_source` 记为 `"local-fallback-v1"`（已有逻辑，不变）
+
+### 技术方案批准（v2）
+
+- [x] 修改技术方案已完成（2026-07-21，技术负责人）
+- [ ] 待产品负责人确认后，授权开发工程师执行
+
+---
+
 ## 决策历史
 
 | 日期 | 决策者 | 决策内容 | 原因 |
@@ -293,6 +545,8 @@ data/user-data/*.json → parser/builder → Profile v3 → recommender
 | 2026-07-20 | 产品负责人 | 短期窗口为30天；like +0.05、dislike -0.15 | 稳定短期画像且让负反馈更快生效 |
 | 2026-07-20 | 产品负责人 | 提供真实观看历史样本（1278条） | 确认第三方导出字段格式 |
 | 2026-07-21 | 产品负责人 | 授权开发工程师在独立工作区启动 TASK-005 | 解决任务卡状态交接阻塞 |
+| 2026-07-21 | 产品负责人 | 标签系统从词表枚举改为语义映射 | 词表覆盖不足导致画像失真，需支持任意用户口味 |
+| 2026-07-21 | 技术负责人 | 采用嵌入模型语义映射层方案，不改动推荐引擎 | 成本最低、改动范围最小、反馈回路不受影响 |
 
 ---
 
