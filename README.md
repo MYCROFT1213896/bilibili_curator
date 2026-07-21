@@ -6,7 +6,7 @@
 
 ## 当前可运行版本
 
-TASK-003 已完成 QA 修复并重新等待独立审查：当前真实池 350 条，其中 345 条为真实模型增强的 `llm-v1` 标签；动态 Planner 会同时根据全部用户画像和 Scene Card 调整供给。系统不登录 B站，也不读取 Cookie、Token 或浏览器数据。
+TASK-005 用户画像构建与维护已完成开发并等待独立 QA：系统可从用户主动导出的观看历史构建 Profile v3，区分长期/短期兴趣，并让反馈和手动修正即时生效。系统不登录 B站，也不读取 Cookie、Token 或浏览器登录数据。
 
 环境要求：Node.js 20 或更高版本。
 
@@ -73,7 +73,7 @@ OPENAI_MODEL=deepseek-v4-flash
 
 分区配额同时来自全部用户画像和运行时读取的全部 Scene Card。Planner 通过规范词表与分区映射反查需求；新增、删除或修改场景的 topics/content_types 后，下次更新自动改变采集计划，无需为某个场景修改代码。
 
-### 生成真实用户画像
+### 生成和维护真实用户画像
 
 先按 [`data/user-data/README.md`](data/user-data/README.md) 手动准备 `follows.json` 和 `favorites.json`。确认其中不含 UID、Cookie、Token、密码和观看历史后运行：
 
@@ -82,6 +82,31 @@ npm run generate-profile -- --confirm-send
 ```
 
 这会把关注名称、收藏标题、UP 主和分区发送给配置的大模型 API，并在 `data/user-profiles.json` 中新增或更新 `profile_real_user`。不加 `--confirm-send` 不会发送；avoidance 默认空，只能通过单独的 `--avoidance=路径` 明确提供。
+
+TASK-005 新增观看历史驱动的 Profile v3。把主动导出的观看历史放到 `data/user-data/watch-history.json` 后，可以先用完全本地模式验证：
+
+```bash
+# 本地规则生成，不调用外部模型
+npm run refresh-profile -- --confirm-send --local-only
+
+# 使用已配置的大模型；15 条/批，7 天缓存，成本上限 2 美元
+npm run refresh-profile -- --confirm-send
+
+# 查看长期、短期、反馈、手动和最终生效权重
+npm run show-profile -- --profile profile_real_user
+
+# 手动修正后立即生效
+npm run profile -- set --profile profile_real_user --group topics --key 科技 --weight 0.8
+npm run profile -- avoid --profile profile_real_user --group topics --key 搞笑
+```
+
+画像每次写入都使用原子替换。刷新前会在 `data/user-profiles-history/` 留下周快照；长期层每周单项最多变化 0.09，最终权重变化超过 0.5 时拒绝覆盖旧画像。`like` 会增加 0.05，`dislike` 会降低 0.15，同一反馈重复执行不会重复累加。
+
+运行 `npm run schedule-profile-refresh` 可安装本机 launchd 任务，每周日 00:00 执行；Mac 当时休眠时会在唤醒后补跑。安装脚本只写本机 `~/Library/LaunchAgents`，不会把密钥写入配置。删除个人画像、反馈和快照中的对应记录需要显式确认：
+
+```bash
+npm run profile -- delete --profile profile_real_user --confirm-delete
+```
 
 北京时间每天 15:00 的 cron 示例见 `scripts/schedule-daily-update.sh`。安装前请把注释里的项目路径替换为本机绝对路径，再通过 `crontab -e` 添加；若 cron 找不到 Node.js，请设置 `NODE_BIN=/Node绝对路径`。脚本本身不会擅自修改系统的 crontab。
 
