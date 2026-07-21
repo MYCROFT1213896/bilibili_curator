@@ -2,8 +2,8 @@
 
 **任务编号**：TASK-005
 **任务标题**：用户画像构建与维护
-**状态**：IN_PROGRESS
-**当前负责人**：开发工程师（ChatGPT，执行修改技术方案 v2）
+**状态**：READY_FOR_REVIEW
+**当前负责人**：技术负责人兼 QA（Claude Code）
 **创建日期**：2026-07-20
 **技术方案完成日期**：2026-07-21（v2）
 
@@ -192,6 +192,47 @@ data/user-data/*.json → parser/builder → Profile v3 → recommender
 ---
 
 ## 开发变更清单（由开发工程师填写）
+
+### 修改技术方案 v2（2026-07-21）
+
+#### 新增文件
+
+- `scripts/generate-taxonomy-embeddings.mjs`：一次性批量生成 74 个标准标签的本地嵌入向量，并校验数量、维度和数值。
+- `src/user-memory/local-embedding-client.mjs`：基于 `multilingual-e5-small` 的 Node.js 本地嵌入客户端；模型懒加载、批量推理，失败时由上层降级。
+- `src/user-memory/taxonomy-embeddings.mjs`：提交入库的 74 个标准标签预计算结果，共 39 个主题、26 个内容类型、9 个创作者风格，384 维。
+- `src/user-memory/taxonomy-mapper.mjs`：自由标签批量去重、余弦相似度最近邻、阈值过滤、组内数量限制及字符串包含降级。
+- `tests/taxonomy-mapper.test.mjs`：覆盖 Vlog、编程教程、深度解析、批量单次调用、低相似度和模型失败降级。
+- `tests/local-embedding-client.test.mjs`：覆盖本地模型批量调用、空输入和异常输出。
+- `package-lock.json`：锁定本地嵌入运行时依赖。
+
+#### 修改文件
+
+- `src/user-memory/profile-builder.mjs`：移除 LLM prompt、JSON Schema 和结果校验中的词表枚举约束；自由标签在写缓存前批量语义归一化，缓存仍只保存标准词表值。
+- `tests/profile-builder-v3.test.mjs`：验证词表外自由标签不再抛错、映射后缓存可复用，且第二次构建不重复调用 LLM/嵌入模型。
+- `package.json`：新增并固定 `@huggingface/transformers@3.8.1`；该版本通过依赖漏洞审计。
+
+#### 核心变更说明
+
+- 产品负责人在实施中明确允许替换 `text-embedding-3-small`。开发实测及 DeepSeek 官方模型列表均确认当前 DeepSeek API 没有 Embeddings 接口，因此改用本地多语言嵌入模型 `Xenova/multilingual-e5-small`，保持“预计算标准词表 + 运行时批量嵌入自由标签 + 余弦最近邻”的方案不变。
+- 74 个标准标签向量已真实生成并提交，不依赖运行时外部 API。自由标签只在本机模型内计算，不向 DeepSeek、Hugging Face 或其他第三方发送；首次缺少模型缓存时只下载公开模型文件。
+- 每个 LLM 批次的非标准标签去重后只做一次本地批量推理；标准词表值直接透传。映射结果按 `topics≤4`、`content_types≤3`、`creator_styles≤2` 去重截断。
+- 本地模型不可用、下载失败、响应数量/维度异常时，自动降级为词表字符串包含匹配，最终使用“兴趣探索 / 人声杂谈 / 平实叙述”补足空组，不阻塞画像生成。
+- 推荐引擎、反馈回路、Profile Schema 和 `taxonomy.mjs` 均未修改；画像仍存储标准词表键，反馈精度和旧缓存兼容性保持不变。
+
+#### 测试覆盖
+
+- 完整离线回归：`npm test`，130/130 通过。
+- 覆盖率：`npm run test:coverage`，整体行覆盖率 93.14%；`taxonomy-mapper.mjs` 90.31%，`local-embedding-client.mjs` 85.00%，`profile-builder.mjs` 94.32%。
+- 真实本地模型烟雾验证：`Vlog → 生活 / 生活记录`、`编程教程 → 科技 / 教程`、`深度解析 → 深度分析`。
+- 依赖安全：`npm audit --omit=dev`，0 个已知漏洞。
+
+#### 已知问题与待 QA 验证
+
+- 本地模型首次在新机器运行时需要下载模型文件；下载失败会安全降级，但语义精度会降低。QA 应同时验证有缓存主路径和无模型降级路径。
+- 0.40 阈值沿用批准方案，但不同嵌入模型的相似度分布不同；需用产品负责人的真实自由标签结果检查误映射率，再由产品负责人决定是否另开任务调整阈值，开发者不在本次擅自改范围。
+- 本次没有再次调用 LLM 处理 1278 条真实观看标题，也没有改写用户真实画像；真实画像效果仍须 QA 在明确授权和成本边界内独立验证。
+
+---
 
 ### 新增文件
 
@@ -528,7 +569,7 @@ const normalizedByEventId = await normalizeFreeTagsBatch(byId, {
 ### 技术方案批准（v2）
 
 - [x] 修改技术方案已完成（2026-07-21，技术负责人）
-- [ ] 待产品负责人确认后，授权开发工程师执行
+- [x] 产品负责人已授权开发工程师执行，并允许替换嵌入模型（2026-07-21）
 
 ---
 
@@ -547,6 +588,7 @@ const normalizedByEventId = await normalizeFreeTagsBatch(byId, {
 | 2026-07-21 | 产品负责人 | 授权开发工程师在独立工作区启动 TASK-005 | 解决任务卡状态交接阻塞 |
 | 2026-07-21 | 产品负责人 | 标签系统从词表枚举改为语义映射 | 词表覆盖不足导致画像失真，需支持任意用户口味 |
 | 2026-07-21 | 技术负责人 | 采用嵌入模型语义映射层方案，不改动推荐引擎 | 成本最低、改动范围最小、反馈回路不受影响 |
+| 2026-07-21 | 产品负责人 | 允许用可用的本地嵌入模型替换 `text-embedding-3-small` | DeepSeek 当前没有 Embeddings API，需在现有环境完成语义映射 |
 
 ---
 

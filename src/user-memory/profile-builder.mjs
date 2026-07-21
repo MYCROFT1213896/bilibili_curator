@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { estimateOpenAICost, OpenAIResponsesClient } from "../data-collection/llm-client.mjs";
 import { CONTENT_TYPES, CREATOR_STYLES, isTaxonomyValue, TOPICS } from "../recommendation-core/taxonomy.mjs";
 import { emptyWeightGroups, migrateProfileToV3, PROFILE_SCHEMA_VERSION } from "./profile-schema.mjs";
+import { normalizeFreeTagsBatch } from "./taxonomy-mapper.mjs";
 import { historyDecayFactor, isShortTermEvent, parseWatchHistory } from "./watch-history-parser.mjs";
 
 export const DEFAULT_HISTORY_BATCH_SIZE = 15;
@@ -131,13 +132,22 @@ export async function tagEvidence(events, options = {}) {
       }
       const response = await client.generateStructured(request);
       const byId = validateTaggingResults(response.data?.results, pending);
+      let normalizationFellBack = false;
+      const normalizedByEventId = await normalizeFreeTagsBatch(byId, {
+        client: options.embeddingClient,
+        taxonomyEmbeddings: options.taxonomyEmbeddings,
+        threshold: options.normalizationThreshold ?? 0.4,
+        logger: options.logger,
+        onFallback: () => { normalizationFellBack = true; }
+      });
       for (const event of pending) {
-        const llmTags = byId.get(event.event_id);
+        const llmTags = normalizedByEventId.get(event.event_id);
         const tags = llmTags ?? localTags(event);
         tagged.push({ event, tags });
         if (llmTags) cache[cacheKey(event)] = { cached_at: now.toISOString(), tags };
       }
       llmCalls += 1;
+      if (normalizationFellBack) fallbackBatches += 1;
       model = response.model ?? model;
       costUsd = round(costUsd + estimateOpenAICost(response.usage, model, options.pricing));
     } catch (error) {
@@ -173,10 +183,10 @@ function historyTaggingRequest(events) {
     instructions: [
       "你是个人内容策展系统的观看历史分类器。只能根据给定的公开视频标题、UP主、分区和观看完成度分类。",
       "不要推断身份、政治倾向、健康、财务等敏感属性。证据不足时使用宽泛但合法的标签。",
-      `topics 词表：${TOPICS.join("、")}`,
-      `content_types 词表：${CONTENT_TYPES.join("、")}`,
-      `creator_styles 词表：${CREATOR_STYLES.join("、")}`,
-      "每条记录选择最少且充分的标签，不要输出词表外内容。"
+      "topics：描述视频的内容主题，1-4 个短语，每个不超过 10 字，如：历史人文、日常 Vlog、编程技术。",
+      "content_types：描述视频的呈现形式，1-3 个短语，如：教程、播客、Vlog、解说、实况、杂谈。",
+      "creator_styles：描述创作者的表达风格，1-2 个短语，如：幽默吐槽、严谨理性、平实日常。",
+      "优先用简洁的中文短语，证据不足时使用宽泛标签。"
     ].join("\n"),
     input: JSON.stringify(events.map(publicEvidence)),
     schema: historyTaggingSchema(events.length),
@@ -194,9 +204,18 @@ function historyTaggingSchema(maxItems) {
           type: "object", additionalProperties: false,
           properties: {
             event_id: { type: "string" },
-            topics: stringArray(TOPICS, 1, 4),
-            content_types: stringArray(CONTENT_TYPES, 1, 3),
-            creator_styles: stringArray(CREATOR_STYLES, 1, 2)
+            topics: {
+              type: "array", minItems: 1, maxItems: 4, uniqueItems: true,
+              items: { type: "string", minLength: 1, maxLength: 20 }
+            },
+            content_types: {
+              type: "array", minItems: 1, maxItems: 3, uniqueItems: true,
+              items: { type: "string", minLength: 1, maxLength: 20 }
+            },
+            creator_styles: {
+              type: "array", minItems: 1, maxItems: 2, uniqueItems: true,
+              items: { type: "string", minLength: 1, maxLength: 20 }
+            }
           },
           required: ["event_id", "topics", "content_types", "creator_styles"]
         }
@@ -214,10 +233,11 @@ function validateTaggingResults(results, batch) {
     if (!allowedIds.has(item?.event_id) || output.has(item.event_id)) continue;
     const tags = {};
     for (const group of ["topics", "content_types", "creator_styles"]) {
-      if (!Array.isArray(item[group]) || item[group].some((key) => !isTaxonomyValue(group, key))) {
-        throw new TypeError(`LLM 返回词表外 ${group}`);
-      }
-      tags[group] = [...new Set(item[group])];
+      if (!Array.isArray(item[group]) || item[group].length === 0) throw new TypeError(`LLM 返回的 ${group} 无效`);
+      tags[group] = [...new Set(item[group]
+        .filter((value) => typeof value === "string" && value.trim().length > 0)
+        .map((value) => value.trim().slice(0, 20)))];
+      if (tags[group].length === 0) throw new TypeError(`LLM 返回的 ${group} 无效`);
     }
     output.set(item.event_id, tags);
   }
@@ -348,10 +368,6 @@ function createProfileBase(profileId, now) {
     consumption_preferences: { duration_minutes: { min: 8, max: 90 }, information_density: "medium", minimum_listenability: "low", maximum_visual_dependency: "very_high", maximum_emotional_intensity: "high", pace: ["relaxed", "steady", "fast"] },
     creator_affinity: {}, avoidance: { topics: [], content_types: [], creator_styles: [], blocked_creators: [] }, exploration: { novelty_strength: 0.3, unfamiliar_creator_bonus: 0.05 }
   }, { now });
-}
-
-function stringArray(values, minItems, maxItems) {
-  return { type: "array", minItems, maxItems, uniqueItems: true, items: { type: "string", enum: values } };
 }
 
 function percentile(values, fraction) {
