@@ -11,6 +11,8 @@ import {
   recordRecommendation,
   recommendForScene
 } from "../src/recommendation-core/recommender.mjs";
+import { applyFeedbackToProfile } from "../src/user-memory/feedback-applier.mjs";
+import { updateProfile } from "../src/user-memory/profile-store.mjs";
 
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const stateDir = resolve(process.env.BILIBILI_CURATOR_STATE_DIR ?? resolve(rootDir, "data"));
@@ -41,24 +43,41 @@ async function main() {
     return;
   }
 
+  const profilePath = resolve(process.env.BILIBILI_CURATOR_PROFILE_PATH ?? resolve(rootDir, "data/user-profiles.json"));
   const [sceneCards, contentPool, userProfiles] = await Promise.all([
     readJson(resolve(rootDir, "data/scene-cards.json"), "Scene Card"),
     readJson(resolve(rootDir, "data/content-pool.json"), "内容池"),
-    readJson(resolve(rootDir, "data/user-profiles.json"), "用户画像")
+    readJson(profilePath, "用户画像")
   ]);
   const sceneId = resolveId(args.scene ?? "commute", sceneAliases);
   const profileId = resolveId(args.profile ?? "tech", profileAliases);
   const scene = sceneCards.find((item) => item.scene_id === sceneId);
-  const userProfile = userProfiles.find((item) => item.profile_id === profileId);
+  let userProfile = userProfiles.find((item) => item.profile_id === profileId);
   if (!scene) throw new Error(`找不到场景：${args.scene ?? sceneId}。可用值见 --help。`);
   if (!userProfile) throw new Error(`找不到用户画像：${args.profile ?? profileId}。可用值见 --help。`);
 
   const statePath = resolve(stateDir, `.feedback-state.${profileId}.json`);
   let feedbackState = await loadState(profileId, statePath);
+  if (shouldPersistProfileFeedback() && hasProfileMemory(feedbackState, userProfile)) {
+    try {
+      const reconciled = await updateProfile(profilePath, profileId, (current) => applyFeedbackToProfile(current, feedbackState).profile);
+      userProfile = reconciled.profile;
+    } catch (error) {
+      console.warn(`警告：已有反馈尚未同步到画像，本次仍使用旧画像（${error.message}）。`);
+    }
+  }
   if (args.reset) {
     feedbackState = createEmptyFeedbackState(profileId);
     const saved = await saveState(statePath, feedbackState);
     if (!saved) throw new Error("反馈状态重置后无法保存，请检查状态目录权限。");
+    if (shouldPersistProfileFeedback() && userProfile.schema_version === "3.0") {
+      try {
+        const updated = await updateProfile(profilePath, profileId, (current) => applyFeedbackToProfile(current, feedbackState).profile);
+        userProfile = updated.profile;
+      } catch (error) {
+        console.warn(`警告：反馈状态已重置，但画像增量尚未撤销（${error.message}）。`);
+      }
+    }
     console.log(`已重置用户「${userProfile.name}」的反馈状态。`);
     return;
   }
@@ -73,6 +92,14 @@ async function main() {
       action: args.feedback
     });
     const saved = await saveState(statePath, feedbackState);
+    if (saved && shouldPersistProfileFeedback()) {
+      try {
+        const updated = await updateProfile(profilePath, profileId, (current) => applyFeedbackToProfile(current, feedbackState).profile);
+        userProfile = updated.profile;
+      } catch (error) {
+        console.warn(`警告：反馈已记录，但画像微调写入失败，将在下次重试（${error.message}）。`);
+      }
+    }
     console.log(`${saved ? "已记录" : "仅本次生效，未能保存"}反馈：${args.feedback} → ${feedbackVideo.title}`);
   }
 
@@ -86,6 +113,16 @@ async function main() {
   });
   await saveState(statePath, feedbackState);
   printRecommendation(result, userProfile, profileId, sceneId);
+}
+
+function shouldPersistProfileFeedback() {
+  return !process.env.BILIBILI_CURATOR_STATE_DIR || Boolean(process.env.BILIBILI_CURATOR_PROFILE_PATH);
+}
+
+function hasProfileMemory(feedbackState, userProfile) {
+  return Object.values(feedbackState?.videos ?? {}).some((record) =>
+    Boolean(record?.content_feedback) || Object.keys(record?.scene_feedback ?? {}).length > 0
+  ) || Object.keys(userProfile?.profile_metadata?.feedback_effects ?? {}).length > 0;
 }
 
 function parseArgs(items) {

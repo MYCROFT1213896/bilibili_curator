@@ -4,42 +4,42 @@
 
 ## 当前阶段
 
-🔧 **挽具化重构**：将项目从"自建推荐系统"重构为"Hermes 中枢 + 配件"架构。
+🔧 **TASK-008 挽具架构落地实施**：技术复审修订版已获产品负责人批准，正在统一 `main` 与 `new_idea_0721` 的代码基线。Path A 在实验期冻结并作为基线与降级路径；Path B 通过确定性 CLI 向真实 Hermes 提供候选，不在仓库内模拟 LLM 终选。
 
-- 三方独立评估完成 → 产品负责人拍板
-- 接口设计完成 → `docs/HARNESS_ARCHITECTURE.md`
-- TASK-008 合并任务卡在 `tasks/approved/`
-- ✅ **已批准实施**（2026-07-22）
-- 🔍 **技术负责人方案审核完成，提出 4 项修正**（P0-P2），已全部修正到任务卡和架构文档
+TASK-005 已完成；TASK-006 已完成开发审核并达到 189/189，等待独立 QA。两项交付必须完整进入 TASK-008 基线。
 
 ## 任务状态
 
 | 任务 | 状态 | 负责人 | 下一步 |
 |------|------|--------|--------|
-| TASK-001~004 | ✅ COMPLETED | — | 已归档 |
-| TASK-005：用户画像构建与维护 | 🔍 READY_FOR_REVIEW | QA Agent | 待独立 QA |
-| TASK-006：采集层供给优化 | 📋 BACKLOG | 待分配 | 提升"听"内容供给 |
-| TASK-007：字幕/音频复审层 | 📋 BACKLOG | 待分配 | 后续创建 |
-| TASK-008：挽具架构落地实施 | ✅ APPROVED | ChatGPT（开发工程师） | 技术负责人方案审核完成，待开发工程师启动 |
+| TASK-001～004 | ✅ COMPLETED | — | 已归档 |
+| TASK-005：用户画像构建与维护 | ✅ COMPLETED | Hermes（已复盘） | 作为 TASK-008 基线保留 |
+| TASK-006：画像标签结构化升级 | 🔧 READY_FOR_REVIEW | QA Agent | 189/189 已通过，待独立 QA |
+| TASK-007：采集层供给优化 | 📋 BACKLOG | 待分配 | 提升“听”内容供给 |
+| TASK-008：挽具架构落地实施 | 🔧 IN_PROGRESS | ChatGPT（开发工程师） | 合并、冻结 Path A、实现 CLI 与请求账本 |
 
-## 已达成关键决议
+> 旧任务卡中的 TASK-008“字幕/音频复审层”只是顺延占位，与已批准的挽具架构任务编号冲突；它不再是活动 TASK-008，后续需要时由 Hermes 重新编号建卡。
 
-1. **挽具架构三原则**
-2. **打分引擎加权部分废弃**，Hermes 从 Top 10 终选
-3. **保留 7 个配件**，拆除 2 个模块（推迟到影子对比验证通过后），1 个（weekly-refresh）计划但从未实现
-4. **画像拆分**：摘要进 memory，完整数据留外部
-5. **角色分工**：Claude Code 方案审核，ChatGPT 代码实现+影子测试
-6. **4 项技术审核修正**（见下方）
+## TASK-008 已批准边界
 
-## 技术负责人方案审核修正（2026-07-22）
+1. Path A 的资格规则、五维权重和排序行为在实验期冻结，不先删除或改成非默认。
+2. Path A 与 Path B 共用唯一资格判断和同一份 eligible snapshot。
+3. Path B 只做简化排序并输出独立 Top-10；不强制注入 Path A Top-1，而是记录自然覆盖率与排名。
+4. Hermes 终选发生在真实 Hermes 会话层；仓库只交付 JSON CLI、账本、报告工具和集成说明，不直接调用 LLM、不修改外部 Skill。
+5. `record-selection`、`record-delivery`、`record-feedback` 分离；展示不等于 accepted，隐藏候选不更新生产反馈状态。
+6. profile visualizer、scheduler、weekly refresh 和 Path A 在本次实验裁决前均不得删除。
+7. 技术影子与匿名双选必须使用真实 Hermes 和真实使用结果；开发测试数据不得混入正式日志。
 
-| # | 优先级 | 问题 | 修正 |
-|---|--------|------|------|
-| 1 | P0 | `callHermesForSelection()` 是桩代码，未声明 | 任务卡 2b 标注：接入真实 LLM、复用 llm-client、冒烟测试 |
-| 2 | P1 | 架构文档 §3.3 说"可立即拆除"，与产品负责人拍板矛盾 | 已改为"推迟拆除" |
-| 3 | P1 | weekly-profile-refresh 文件不存在，不能列为"待拆除" | 标注为"计划但从未实现"，从待拆列表移除 |
-| 4 | P2 | generateProfileSummary 未实现，是影子对比前置依赖 | 任务卡 1a 标注为前置依赖，实现规格见 §1.7 |
+## 开发启动门槛
+
+- [x] 共同祖先和三方差异已核验；`user-memory` 是 `main` 分叉后新增，不是实验分支主动删除。
+- [x] 逐文件合并清单已写入 `docs/TASK-008-MERGE-MANIFEST.md`。
+- [ ] `main` 合入并解决三方冲突。
+- [ ] user-memory、taxonomy hierarchy、taste profiles、weekly refresh 文件完整。
+- [ ] 合并后全量测试达到 189/189。
+- [ ] Path A 行为特征快照和冻结提交形成。
+- [ ] 任务卡、架构、决策和隐私文档采用技术复审修订版。
 
 ## 下一步
 
-开发工程师（ChatGPT）启动实施：① 画像摘要函数 → ② 打分引擎废弃 + Hermes 终选接入 → ③ 影子对比
+完成合并回归门槛后，依次实施共享资格函数、独立 Path B 排序、200～400 字画像摘要、JSON CLI、append-only 请求账本、匿名双选与汇总报告工具。阶段 A 完成后由产品负责人按集成说明在真实 Hermes 中执行阶段 B。

@@ -2,10 +2,10 @@
 
 **任务编号**：TASK-005
 **任务标题**：用户画像构建与维护
-**状态**：BACKLOG
-**当前负责人**：Hermes
+**状态**：COMPLETED
+**当前负责人**：Hermes（复盘完成）
 **创建日期**：2026-07-20
-**技术方案完成日期**：待技术负责人填写
+**技术方案完成日期**：2026-07-21（v2）
 
 ---
 
@@ -110,11 +110,9 @@
 
 2. **✅ 已确认：反馈权重调整幅度**：`dislike` 降低 0.15，`like` 升高 0.05（惩罚 > 奖励）
 
-3. **面板访问方式**（待确认）：命令行界面（CLI）还是生成网页/HTML文件？
-   - 建议：先实现命令行输出，后续可扩展为简单HTML
+3. **✅ 已确认：面板访问方式**：本期实现命令行界面（CLI），后续可扩展为简单 HTML
 
-4. **自动化抓取时机**（待确认）：每周重算时自动抓取最新观看历史，还是手动触发？
-   - 建议：每周自动抓取，用户也可手动触发
+4. **✅ 已确认：自动化抓取时机**：本期读取用户主动导出的本地文件，每周重算和手动触发共用同一入口；自动抓取留待后续任务
 
 ---
 
@@ -124,216 +122,454 @@
 
 ### 问题分类
 
-系统架构 + 数据流 + 产品定义边界（含1项需产品负责人确认的前置阻塞）
-
-### 漏洞审查（独立评估后补充）
-
-在推荐方案前，记录3项任务卡中未覆盖的隐患：
-
-1. **B站观看历史格式未确认（开发阻塞项）**：B站无官方导出功能，实际格式取决于第三方工具（BBDown、插件、浏览器自动化）。`watch-history-parser.mjs` 必须在产品负责人提供≥5条真实样本 JSON 后才能开始开发，否则字段映射是猜测。
-2. **反馈回流的幂等性缺失**：`feedback-state.json` 记录用户反馈，但没有定义哪些反馈已被写入画像、哪些尚未写入。系统重启后重复应用同一条反馈会导致权重持续漂移。需要在 profile metadata 中维护 `applied_feedback_ids` 集合。
-3. **全量重算会覆盖手动微调**：用户编辑后的权重、dislike 累积的惩罚，在每周全量重算时会被 LLM 重新生成的数值覆盖。需要三层优先级：**手动编辑 > 反馈累积 > 全量重算基础值**，合成时显式保护。
+系统架构 + 数据流 + 隐私边界
 
 ### 推荐方案
 
-**核心架构思路**：在现有 `user-profiles.json`（schema v2.0）基础上升级到 v3.0，将画像拆分为三层独立来源，合成后的 `interest_weights` 保持向后兼容，`recommender.mjs` 无需改动。
+在现有画像基础上升级到 Profile Schema v3.0，把长期偏好、短期偏好、反馈增量和用户手动覆盖分层保存，再生成向后兼容的 `interest_weights`。读取观看历史时只保留公开视频所需字段；所有写入使用原子替换，失败时继续使用旧画像。
 
-**Profile Schema v3.0 结构**（新增字段，旧字段保留）：
-
-```json
-{
-  "schema_version": "3.0",
-  "profile_id": "...",
-  "name": "...",
-  "description": "...",
-
-  "long_term_weights": {
-    "topics": { "AI": 0.9, "科技": 0.85 },
-    "content_types": { "深度分析": 0.9 },
-    "creator_styles": { "严谨理性": 0.8 }
-  },
-  "short_term_weights": {
-    "topics": { "历史": 0.75 },
-    "content_types": {},
-    "creator_styles": {}
-  },
-  "manual_overrides": {
-    "topics": { "美食": 0.1 },
-    "content_types": {},
-    "creator_styles": {}
-  },
-
-  "interest_weights": { ... },
-
-  "consumption_preferences": { ... },
-  "creator_affinity": { ... },
-  "avoidance": { ... },
-  "exploration": { ... },
-
-  "profile_metadata": {
-    "last_generated_at": "ISO",
-    "last_feedback_applied_at": "ISO",
-    "data_sources": ["watch_history", "favorites", "follows"],
-    "watch_history_count": 1234,
-    "short_term_window_days": 30,
-    "generation_cost_usd": 0.05,
-    "applied_feedback_ids": ["feedback_abc123", "feedback_def456"],
-    "edit_history": [
-      { "ts": "ISO", "field": "topics.美食", "old": 0.3, "new": 0.1, "by": "user" }
-    ]
-  }
-}
-```
-
-**合成公式**（每次读写画像时在内存中计算，不持久化中间值）：
-```
-effective_weight(key) =
-  manual_overrides[key]           // 若用户明确设置过，最高优先
-  ?? clamp(
-       long_term_weights[key] * 0.7
-     + short_term_weights[key] * 0.3,
-       0, 1
-     )
-  ?? 0
-```
-
-生成 `interest_weights`（兼容 recommender）= 上述合成结果写入该字段。
-
-**时间衰减（全量重算时应用）**：
-```
-decay(months_ago):
-  ≤ 3 → 1.0
-  ≤ 6 → 0.5
-  > 6 → 0.2
-
-normalized_topic_score = Σ(decay(v) * topic_score(v)) / Σ(decay(v))
-```
-
-**反馈微调增量（建议值，等待产品负责人确认）**：
-```
-like    → topic/content_type weight += 0.05（奖励小）
-dislike → topic/content_type weight -= 0.15（惩罚大）
-not_fit_scene → 不改全局权重，写入 profile_metadata.scene_penalties[scene_id]
-```
+合成优先级：`manual_overrides > feedback_adjustments > 0.7 × long_term + 0.3 × short_term`，最终权重限制在 0 到 1。反馈增量独立保存，避免每周全量重算覆盖用户反馈。
 
 ### 备选方案与取舍
 
-| 方案 | 优点 | 缺点 | 结论 |
-|------|------|------|------|
-| **推荐：三层分离 + 合成** | 手动编辑有最高优先；全量重算不覆盖用户意图；向后兼容 | 合成逻辑需单独测试 | ✅ 采用 |
-| 直接改写 interest_weights | 简单 | 每次重算覆盖反馈结果，违背用户意图 | ❌ 否决 |
-| Mem0 或向量数据库 | 语义查询灵活 | 引入外部依赖，与现有文件存储架构不一致；AGENTS.md 标注为"待决" | ⏸ 后续评估 |
-| 实时流式更新（Kafka） | 毫秒级反馈 | 任务卡明确排除，过度工程 | ❌ 范围外 |
+- 直接改写 `interest_weights`：实现简单，但全量重算会覆盖反馈和手动编辑，否决。
+- Mem0/向量数据库：超出本期文件存储范围，留待后续评估。
+- 实时消息队列：任务卡明确排除，否决。
 
 ### 模块边界与数据流
 
 ```
-新增模块（src/user-memory/）：
-  profile-schema.mjs          ← ProfileV3 类型定义、校验、合成函数
-  watch-history-parser.mjs    ← 解析 B站导出 JSON → 标准化观看事件列表
-  profile-builder.mjs         ← 全量重算：观看历史+收藏+关注 → LLM → ProfileV3
-  feedback-applier.mjs        ← 从 feedback-state 读新反馈 → 微调 short_term_weights
-  profile-store.mjs           ← 读写 user-profiles.json + 写历史快照
-  profile-visualizer.mjs      ← CLI 渲染画像（长期/短期/手动对比表格）
+src/user-memory/
+  profile-schema.mjs       v2→v3 迁移、校验与权重合成
+  watch-history-parser.mjs 本地观看历史 → 最小化标准事件
+  profile-builder.mjs      短期/长期全量重算与 LLM 降级
+  feedback-applier.mjs     幂等反馈微调与场景惩罚
+  profile-store.mjs        原子写入、快照与变化报告
+  profile-visualizer.mjs   CLI 查看、编辑与删除
 
-升级现有文件：
-  tools/generate-user-profile.mjs → 调用 profile-builder.mjs（保留 CLI 入口）
-  data/user-profiles.json          ← 运行中活跃画像（v3.0）
-
-新增文件：
-  data/user-profiles-history/YYYY-WXX.json  ← 每周快照
-  scripts/weekly-profile-refresh.mjs        ← 定时全量重算入口
-
-数据流（全量重算）：
-  data/user-data/watch-history.json
-  data/user-data/favorites.json
-  data/user-data/follows.json
-      ↓ watch-history-parser.mjs
-  标准化事件列表（含时间戳、分区、时长、点赞标记）
-      ↓ profile-builder.mjs（LLM 分批，15条/批，复用 llm-client.mjs）
-  long_term_weights + short_term_weights
-      ↓ profile-store.mjs（合成 + 保护 manual_overrides）
-  data/user-profiles.json（v3.0）
-
-数据流（反馈微调，每次用户反馈后）：
-  data/feedback-state.json（新反馈条目）
-      ↓ feedback-applier.mjs（检查 applied_feedback_ids，跳过已处理）
-  short_term_weights 微调 + applied_feedback_ids 记录
-      ↓ profile-store.mjs（重新合成 interest_weights，原子写入）
-  data/user-profiles.json
+data/user-data/*.json → parser/builder → Profile v3 → recommender
+反馈状态 → feedback-applier → Profile v3 → 下一次推荐
 ```
 
 ### 风险与隐私影响
 
-| 风险 | 等级 | 对策 |
-|------|------|------|
-| B站观看历史格式未知，字段映射错误 | 🔴 高 | 开发前必须提供真实样本；parser 加严格字段校验，未知字段记录警告不报错 |
-| LLM 解析1000+条记录成本过高 | 🟡 中 | 批处理（15条/批）；7天缓存复用（沿用 llm-enricher 策略）；成本硬上限 $2/次 |
-| 全量重算后推荐"断崖式"变化 | 🟡 中 | 三层合成保护手动编辑；重算后与上周快照对比，权重变化 >0.5 的字段发出警告 |
-| 反馈重复应用导致权重漂移到极端值 | 🟡 中 | applied_feedback_ids 幂等防护；所有权重 clamp(0, 1) |
-| 用户导出的观看历史含敏感信息（私信、草稿等） | 🟠 中 | parser 只提取：视频标题、UP主、分区、观看时间、时长、点赞/收藏标记；其他字段丢弃 |
-| 真实 UID、Cookie 误入仓库 | 🔴 高 | data/user-data/*.json 已在 .gitignore；首次读取时显式 --confirm-send 确认 |
-
-隐私边界遵循任务卡定义：本地存储、不上传云端、只读用户主动提供数据。LLM 调用不发送用户 UID、Cookie 或私信。
+- 真实观看历史格式已经用项目负责人提供的 1278 条样本确认，只读取标题、UP 主、分区、时间、时长、进度和收藏标记，其余字段丢弃。
+- LLM 请求必须显式 `--confirm-send`；不发送 UID、Cookie、私信、评论或弹幕。
+- LLM 成本上限 2 美元；失败时保留旧画像或使用本地保守画像。
+- 反馈通过稳定事件 ID 保证幂等；所有权重限制在 0 到 1。
 
 ### 失败降级
 
-| 失败场景 | 降级行为 |
-|----------|----------|
-| LLM 全量重算失败 | 保留上周快照，记录失败原因，推荐继续用旧画像 |
-| watch-history-parser 字段解析失败 | 跳过无法解析的条目，打印警告，只用可解析部分继续 |
-| feedback-applier 写入失败 | 保留原画像不动，feedback-state 中的反馈下次重试时仍可读取 |
-| 全量重算导致权重变化过大（>0.5） | 发出警告，产品负责人确认后方可生效（或自动拒绝，保留旧值） |
-| 观看历史文件不存在 | 使用关注/收藏生成保守画像（现有逻辑），标注 data_sources 不含 watch_history |
+- 历史条目解析失败：跳过并给出汇总警告。
+- LLM 或网络失败：使用本地规则生成，推荐流程继续使用有效画像。
+- 写入失败：原文件保持不变，未应用反馈可在下次重试。
+- 全量重算变化超过 0.5：拒绝覆盖并保留旧画像，输出待确认警告。
+- 观看历史不存在：退回关注与收藏；三者均无数据时拒绝生成。
 
 ### 开发任务拆分
 
-| 子任务 | 描述 | 依赖 | 估计复杂度 |
-|--------|------|------|------------|
-| **T5-1** ProfileV3 Schema | 定义 v3.0 数据结构、校验函数、v2→v3 迁移脚本 | 无 | 小 |
-| **T5-2** Watch History Parser | 解析 B站导出 JSON，标准化为内部格式 | ⚠️ 需产品负责人提供样本文件 | 中 |
-| **T5-3** Feedback Applier | 读 feedback-state → 微调 short_term_weights，幂等防护 | T5-1 | 中 |
-| **T5-4** Profile Builder V2 | LLM 驱动全量重算，时间衰减，短/长期分离 | T5-1, T5-2 | 大 |
-| **T5-5** Profile Store + 快照 | 读写 user-profiles.json，原子写入，每周历史快照 | T5-1 | 小 |
-| **T5-6** Visualizer CLI | `npm run show-profile`，展示长/短期对比，支持编辑 | T5-1, T5-3, T5-5 | 中 |
-| **T5-7** Weekly Refresh 脚本 | 定时全量重算入口，含重算前快照备份 | T5-4, T5-5 | 小 |
-
-**开发前置阻塞（必须解决，否则 T5-2 无法开始）**：
-- 产品负责人提供真实观看历史 JSON 样本（≥5条）
-- 产品负责人确认短期窗口天数（建议 30 天）
-- 产品负责人确认反馈权重增量（建议 like +0.05 / dislike -0.15）
-
-T5-1、T5-3、T5-5 可在等待样本期间并行启动。
+1. Profile v3 Schema、v2 迁移、合成与校验。
+2. 观看历史解析与隐私字段白名单。
+3. 反馈幂等回流、Profile Store 与每周快照。
+4. LLM/本地降级画像构建与时间衰减。
+5. CLI 查看、编辑、删除和每周刷新脚本。
 
 ### 测试要求
 
-| 测试项 | 验收标准 |
-|--------|----------|
-| Schema v2→v3 迁移 | 现有3个 mock profile 迁移后，`interest_weights` 与迁移前数值一致 |
-| 反馈幂等性 | 同一条 dislike 反馈应用10次，权重只下降一次 |
-| 时间衰减 | 6个月前的观看记录权重 = 3个月前的40%（误差 <1%） |
-| 短期/长期分离 | 连续注入7天同主题行为后，short_term >0.3，long_term 变化 <0.1 |
-| manual_overrides 保护 | 全量重算后，用户手动设置的字段不被覆盖 |
-| 合成向后兼容 | `interest_weights` 格式不变，现有 recommender 无需改动即可通过现有测试 |
-| 全量重算断崖检测 | 权重变化 >0.5 时输出警告（不静默通过） |
-| 降级路径 | LLM 失败时使用旧画像，断言推荐流程不中断 |
+- v2→v3 迁移后有效权重保持一致。
+- 同一 dislike 应用 10 次只生效一次。
+- 91–180 天事件权重为 0–90 天的 50%，180 天以上为 20%。
+- 短期/长期分离、手动覆盖和反馈增量在全量重算后仍受保护。
+- 权重变化超过 0.5 时拒绝静默覆盖；LLM 失败不阻塞旧画像推荐。
+- 用户记忆层核心逻辑单元测试覆盖率不低于 80%，并通过完整离线回归。
 
 ### 技术方案批准
 
 - [x] 技术方案已完成（2026-07-20，技术负责人）
 - [x] 已获产品负责人批准（2026-07-20）
+- [x] 产品负责人授权开发工程师在独立工作区启动（2026-07-21）
 
 ---
 
 ## 开发变更清单（由开发工程师填写）
 
-（待开发工程师填写）
+### 修改技术方案 v2（2026-07-21）
+
+#### 新增文件
+
+- `scripts/generate-taxonomy-embeddings.mjs`：一次性批量生成 74 个标准标签的本地嵌入向量，并校验数量、维度和数值。
+- `src/user-memory/local-embedding-client.mjs`：基于 `multilingual-e5-small` 的 Node.js 本地嵌入客户端；模型懒加载、批量推理，失败时由上层降级。
+- `src/user-memory/taxonomy-embeddings.mjs`：提交入库的 74 个标准标签预计算结果，共 39 个主题、26 个内容类型、9 个创作者风格，384 维。
+- `src/user-memory/taxonomy-mapper.mjs`：自由标签批量去重、余弦相似度最近邻、阈值过滤、组内数量限制及字符串包含降级。
+- `tests/taxonomy-mapper.test.mjs`：覆盖 Vlog、编程教程、深度解析、批量单次调用、低相似度和模型失败降级。
+- `tests/local-embedding-client.test.mjs`：覆盖本地模型批量调用、空输入和异常输出。
+- `package-lock.json`：锁定本地嵌入运行时依赖。
+
+#### 修改文件
+
+- `src/user-memory/profile-builder.mjs`：移除 LLM prompt、JSON Schema 和结果校验中的词表枚举约束；自由标签在写缓存前批量语义归一化，缓存仍只保存标准词表值。
+- `tests/profile-builder-v3.test.mjs`：验证词表外自由标签不再抛错、映射后缓存可复用，且第二次构建不重复调用 LLM/嵌入模型。
+- `package.json`：新增并固定 `@huggingface/transformers@3.8.1`；该版本通过依赖漏洞审计。
+
+#### 核心变更说明
+
+- 产品负责人在实施中明确允许替换 `text-embedding-3-small`。开发实测及 DeepSeek 官方模型列表均确认当前 DeepSeek API 没有 Embeddings 接口，因此改用本地多语言嵌入模型 `Xenova/multilingual-e5-small`，保持“预计算标准词表 + 运行时批量嵌入自由标签 + 余弦最近邻”的方案不变。
+- 74 个标准标签向量已真实生成并提交，不依赖运行时外部 API。自由标签只在本机模型内计算，不向 DeepSeek、Hugging Face 或其他第三方发送；首次缺少模型缓存时只下载公开模型文件。
+- 每个 LLM 批次的非标准标签去重后只做一次本地批量推理；标准词表值直接透传。映射结果按 `topics≤4`、`content_types≤3`、`creator_styles≤2` 去重截断。
+- 本地模型不可用、下载失败、响应数量/维度异常时，自动降级为词表字符串包含匹配，最终使用“兴趣探索 / 人声杂谈 / 平实叙述”补足空组，不阻塞画像生成。
+- 推荐引擎、反馈回路、Profile Schema 和 `taxonomy.mjs` 均未修改；画像仍存储标准词表键，反馈精度和旧缓存兼容性保持不变。
+
+#### 测试覆盖
+
+- 完整离线回归：`npm test`，130/130 通过。
+- 覆盖率：`npm run test:coverage`，整体行覆盖率 93.14%；`taxonomy-mapper.mjs` 90.31%，`local-embedding-client.mjs` 85.00%，`profile-builder.mjs` 94.32%。
+- 真实本地模型烟雾验证：`Vlog → 生活 / 生活记录`、`编程教程 → 科技 / 教程`、`深度解析 → 深度分析`。
+- 依赖安全：`npm audit --omit=dev`，0 个已知漏洞。
+
+#### 已知问题与待 QA 验证
+
+- 本地模型首次在新机器运行时需要下载模型文件；下载失败会安全降级，但语义精度会降低。QA 应同时验证有缓存主路径和无模型降级路径。
+- 0.40 阈值沿用批准方案，但不同嵌入模型的相似度分布不同；需用产品负责人的真实自由标签结果检查误映射率，再由产品负责人决定是否另开任务调整阈值，开发者不在本次擅自改范围。
+- 本次没有再次调用 LLM 处理 1278 条真实观看标题，也没有改写用户真实画像；真实画像效果仍须 QA 在明确授权和成本边界内独立验证。
 
 ---
 
-## QA 报告（由技术负责人填写）
+### 新增文件
 
-（待技术负责人填写）
+- `src/user-memory/profile-schema.mjs`：Profile v3 迁移、校验、四层权重合成、手动覆盖和断崖变化检测。
+- `src/user-memory/watch-history-parser.mjs`：兼容真实第三方导出格式，只输出隐私白名单字段。
+- `src/user-memory/profile-builder.mjs`：15条/批 LLM 分类、7天缓存、2美元预检硬上限、本地降级、时间衰减和长短期分离。
+- `src/user-memory/feedback-applier.mjs`：like/dislike 当前状态对账、幂等增量和场景惩罚摘要。
+- `src/user-memory/profile-store.mjs`：权限0600原子写入、周快照、变化报告、断崖拒绝和个人记录删除。
+- `src/user-memory/profile-visualizer.mjs`、`tools/manage-user-profile.mjs`：画像查看、手动设权、添加回避项和确认删除 CLI。
+- `scripts/weekly-profile-refresh.mjs`：手动/每周全量重算入口，失败保留旧画像。
+- `scripts/schedule-weekly-profile-refresh.sh`、`scripts/weekly-profile-refresh.plist.template`：每周日00:00的本机 launchd 安装器。
+- `tests/*profile*.test.mjs`、`tests/watch-history-parser.test.mjs`、`tests/feedback-applier.test.mjs`：新增用户记忆层单元与集成测试。
+
+### 修改文件
+
+- `demo/cli.mjs`：like/dislike/not_fit_scene 保存后立即对账 Profile v3；写入失败不阻塞推荐，下次启动重试；reset 撤销画像反馈增量。
+- `tools/generate-user-profile.mjs`：旧关注/收藏入口写入时自动迁移为 Profile v3。
+- `package.json`：新增 `show-profile`、`profile`、`refresh-profile`、`schedule-profile-refresh` 命令。
+- `.gitignore`：排除原始输入、画像历史、标签缓存和刷新日志。
+- `README.md`、`data/user-data/README.md`、`docs/ARCHITECTURE.md`、`docs/PRIVACY.md`、`docs/specs/user-profile.md`：补齐中文使用、架构和隐私说明。
+
+### 核心变更说明
+
+- 实际实现采用“长期基础 + 短期基础 + 反馈增量 + 手动覆盖”四层结构。相比技术方案示例多出的 `feedback_adjustments` 是必要修正：否则每周重算会覆盖已累积反馈，与技术方案声明的优先级冲突。
+- 最终优先级为 `手动覆盖 > 反馈增量 > 0.7×长期 + 0.3×短期`；v2只存在长期层时有效权重不变，推荐核心无需修改。
+- 时间衰减为0–90天1.0、91–180天0.5、180天以上0.2；已有真实历史画像每周长期单项最多变化0.09，短期层仍可快速响应。
+- 反馈不按调用次数累加，而是从当前反馈状态重新对账；同一dislike应用10次只生效一次，like改dislike会先撤销旧奖励。大量负反馈饱和后撤销也能正确重算。
+- 真实样本中的1278条记录全部解析成功；样本没有点赞字段，程序明确记为未知，不推断。`author_mid`、封面、URI等非白名单字段均丢弃。
+
+### 测试覆盖
+
+- 完整回归：`npm test`，122/122通过。
+- 覆盖率：`npm run test:coverage`，整体行覆盖率93.05%；用户记忆核心各文件行覆盖率87.5%–98.4%。
+- 真实格式只读验证：1278/1278解析，0条跳过，Profile v3生成成功，外部模型调用0次，未写入用户真实画像。
+- CLI集成：反馈即时写Profile v3；本地每周刷新会生成快照、活动画像、缓存和变化报告。
+- 调度文件：`zsh -n` 与 `plutil -lint` 均通过。
+
+### 已知问题与待QA/产品验证
+
+- “Top 1 like率≥60%”和“dislike后同类推荐占比下降≥50%”属于真实使用效果指标，开发测试只能证明权重、排序信号和闭环生效，仍需产品负责人用真实推荐独立观察，不能由开发者宣布达标。
+- 开发阶段没有把真实观看标题发送给外部模型，也没有产生真实LLM成本；LLM路径使用严格Mock验证。若QA要在线复现，须再次确认服务商隐私政策和费用。
+- launchd安装器已提供但未在临时工作树中安装，避免调度路径指向开发工作树；合并到正式目录后由用户运行 `npm run schedule-profile-refresh`。
+- 自动抓取B站最新观看历史仍属后续任务；本期按批准范围读取用户主动导出的本地JSON。
+
+---
+
+## QA 报告
+
+详见 `tasks/review/TASK-005-QA-REPORT.md`（QA通过自动化测试，但产品负责人实测后发现问题，见下方）。
+
+---
+
+## 产品负责人修改指令（2026-07-21）
+
+### 实测发现的问题
+
+用产品负责人真实导出的 1278 条观看历史跑了一次 LLM 画像生成，发现以下问题：
+
+1. **标签词表覆盖不足**：41 次 LLM 调用中，大量批次因 LLM 返回的标签不在规范词表中而被降级为本地规则模式。产品负责人的真实观看内容涵盖日常(193条)、人文历史(98条)、数码(97条)、科学科普(93条)、影视杂谈(80条)、搞笑(42条)、美食(38条)等 93 个分区，而当前词表偏向"科技/知识型用户"，导致"Vlog""生活记录""日常闲聊""编程教程"等标签被词表拦截。
+
+2. **画像结果失真**："内容分享"和"平实叙述"权重均达到 1.00，明显是词表收窄导致的分析偏差。
+
+3. **通用性风险**：当前架构依赖预设的标签词表做"同词匹配"。如果用户兴趣变了、或者服务对象换成其他用户，词表必须人工更新——这对一个"通用工具"来说是不可接受的限制。
+
+### 产品方向
+
+**标签系统从"规则词表匹配"改为"语义理解匹配"。**
+
+具体期望：
+- LLM 分析内容时可以自由输出自然语言标签，不受预设词表限制
+- 内容标签与用户画像之间、画像与场景规则之间的匹配，不再依赖"同词匹配"，而是通过语义相似度来理解
+- 系统应能适配任何用户的口味，不需要人工维护词表
+
+### 不做
+
+- 不改变画像的四层权重架构（手动覆盖 > 反馈增量 > 0.7×长期 + 0.3×短期）
+- 不改变画像存储结构和 CLI 面板
+- 不改变反馈闭环机制
+
+### 需要技术负责人回答的问题
+
+1. 用嵌入模型还是 LLM 做语义匹配？各自的成本、精度、延迟对比。
+2. 去掉词表后，反馈闭环（like/dislike → 降权重）如何保持准确性？如果画像标签是"硬核编程教程"，而用户 dislike 了一个"Python入门教学"，系统如何知道该降哪个？
+3. 嵌入模型/语义匹配引入的外部依赖和降级路径。
+4. LLM 自由标签的一致性如何保证？同一个视频两次分析可能输出不同的措辞，是否会影响匹配稳定性？
+
+---
+
+## 修改技术方案 v2（2026-07-21，技术负责人）
+
+### 问题分类
+
+系统架构缺陷：画像构建通道强制词表枚举，导致 LLM 无法表达真实内容、大量降级为错误兜底。
+
+### 根本原因（代码层面）
+
+`profile-builder.mjs` 中两处硬约束共同导致失真：
+
+1. `historyTaggingRequest()`：prompt 里列出完整词表，并要求「不要输出词表外内容」
+2. `historyTaggingSchema()`：JSON schema 用 `enum: TOPICS` 强制 LLM 输出枚举值
+3. `validateTaggingResults()`：收到任何词表外标签直接抛错，整批降级
+
+降级后走 `localTags()`，当没有规则命中时兜底写死返回 `["内容分享"]` / `["平实叙述"]`，这就是权重异常 1.00 的直接来源。
+
+### 推荐方案：语义映射层（Semantic Bridge）
+
+**核心原则：不改推荐引擎的匹配逻辑，在画像构建阶段插入语义翻译。**
+
+```
+[LLM 自由表达]
+  → "Vlog"、"日常生活"、"编程学习"
+       ↓
+[TaxonomyMapper]（新增模块）
+  ① 预计算74个标准标签的嵌入向量（离线，写死入代码）
+  ② 批量嵌入 LLM 自由标签（一次 API 调用）
+  ③ 余弦相似度 → 最近邻映射
+     "Vlog"      → "生活"    (sim=0.82)
+     "日常生活"   → "生活"    (sim=0.94)
+     "编程学习"   → "科技"    (sim=0.79)
+  ④ 相似度 < 0.40 的标签不强制写入（宁缺毋滥）
+       ↓
+[aggregateWeights] → Profile v3（仍存储标准词表键）
+       ↓
+[Recommender / FeedbackApplier / ProfileSchema]（均不变）
+```
+
+画像存储的键仍为标准词表值，推荐引擎、反馈回路、Schema 校验**全部无需修改**。
+
+### 回答产品负责人的 4 个问题
+
+**Q1：嵌入模型 vs LLM 做语义匹配？**
+
+用嵌入模型（`text-embedding-3-small`，256 维）。
+
+| | 嵌入模型 | LLM |
+|---|---|---|
+| 成本 | ≈$0.000002/次构建 | 贵 150 倍 |
+| 延迟 | 画像构建时一次批量调用，推荐时 0 延迟 | 每次推荐都调用 |
+| 确定性 | 同文本 → 同向量 → 稳定 | 自然语言输出，每次可能不同 |
+| 用途匹配 | 专为相似度设计 | 过度 |
+
+**Q2：反馈闭环如何保持准确性？**
+
+词表不取消，只改变「LLM → 词表」的通道：从「强制枚举」改为「语义映射」。视频的 `ai_tags` 仍由 `llm-enricher` 生成标准词表标签。用户 dislike 时走的是视频的标准标签 → `feedback_adjustments` 仍然精确，反馈回路完全不受影响。
+
+**Q3：外部依赖和降级路径？**
+
+- 新增依赖：OpenAI Embeddings API（`/embeddings`，已有 `openai-env.mjs`）
+- 74 个标准标签的嵌入向量**预计算后写死进代码**（约 60KB），完全离线可用，无运行时依赖
+- 降级优先级：嵌入映射 → 字符串包含匹配（B站分区名直查词表）→ 改进后的 `localTags`
+- 嵌入 API 失败不阻塞画像生成，仅降低映射精度
+
+**Q4：LLM 自由标签一致性？**
+
+语义映射天然吸收表达差异："Vlog" 和 "日常 Vlog" 都映射到 "生活"，结果一致。加上已有的 7 天标签缓存，同一视频重复分析时复用缓存，无需重新映射。
+
+### 模块边界
+
+```
+新增文件：
+  src/user-memory/taxonomy-mapper.mjs       语义映射核心：嵌入调用、余弦相似度、批量归一化
+  scripts/generate-taxonomy-embeddings.mjs  一次性脚本：预计算词表嵌入，输出至下方文件
+  src/user-memory/taxonomy-embeddings.mjs   预计算结果：74个标准标签的嵌入向量（提交入库）
+
+修改文件：
+  src/user-memory/profile-builder.mjs       3处外科手术式修改（见开发任务）
+  tests/                                    新增语义映射测试
+
+不修改：
+  feedback-applier.mjs、profile-schema.mjs、recommender.mjs、taxonomy.mjs
+```
+
+### 开发任务拆分（交开发工程师执行）
+
+---
+
+#### 任务 1：预计算词表嵌入向量
+
+新建 `scripts/generate-taxonomy-embeddings.mjs`，内容如下：
+
+```javascript
+// 一次性脚本：生成词表嵌入，输出到 src/user-memory/taxonomy-embeddings.mjs
+// 用法：node scripts/generate-taxonomy-embeddings.mjs
+// 需要 OPENAI_API_KEY 环境变量
+import { TOPICS, CONTENT_TYPES, CREATOR_STYLES } from "../src/recommendation-core/taxonomy.mjs";
+// 调用 OpenAI /embeddings（model: text-embedding-3-small, dimensions: 256）
+// 三组标签合并为一次 batch 请求（共 74 条）
+// 输出文件格式：
+// export const TAXONOMY_EMBEDDINGS = {
+//   topics: { "AI": [0.12, -0.03, ...], "生活": [...], ... },
+//   content_types: { ... },
+//   creator_styles: { ... }
+// };
+```
+
+生成后将 `src/user-memory/taxonomy-embeddings.mjs` 提交入库（不依赖运行时 API 调用）。
+
+---
+
+#### 任务 2：新建 `src/user-memory/taxonomy-mapper.mjs`
+
+导出以下两个函数：
+
+```javascript
+// normalizeTags(freeTags, options)
+// 输入：{ topics: string[], content_types: string[], creator_styles: string[] }（LLM 自由标签）
+// 输出：同结构，但值均为词表内标准标签
+// options: { client, threshold = 0.40, logger }
+// 若嵌入 API 不可用，降级至 fallbackNormalize(freeTags)
+
+// normalizeFreeTagsBatch(taggedBatch, options)
+// 输入：{ event, tags }[] （tags 为 LLM 自由标签）
+// 一次嵌入 API 调用处理整批，返回 { event, tags }[]（tags 已替换为标准标签）
+```
+
+实现要求：
+- 余弦相似度计算纯 JS，无外部依赖
+- 每组标签去重，上限 topics≤4、content_types≤3、creator_styles≤2
+- 相似度低于 threshold（0.40）的标签不写入结果（宁可少于强写错）
+- 若映射后某组为空，调用 `fallbackNormalize` 补充（基于 B站分区字符串查词表，优先于旧的"内容分享"默认值）
+- 降级函数 `fallbackNormalize(freeTags)` 直接用 `freeTags` 内的字符串做 `TOPICS/CONTENT_TYPES/CREATOR_STYLES` 包含匹配，匹配失败才返回 `"兴趣探索"` / `"人声杂谈"` / `"平实叙述"`（不再全部默认"内容分享"）
+
+---
+
+#### 任务 3：修改 `src/user-memory/profile-builder.mjs`（3 处）
+
+**修改 3a：`historyTaggingRequest()`**
+
+删除 prompt 中的词表枚举和限制语句，替换为自然语言描述：
+
+```javascript
+// 旧（删除这4行）：
+`topics 词表：${TOPICS.join("、")}`,
+`content_types 词表：${CONTENT_TYPES.join("、")}`,
+`creator_styles 词表：${CREATOR_STYLES.join("、")}`,
+"每条记录选择最少且充分的标签，不要输出词表外内容。"
+
+// 新（替换为）：
+"topics：描述视频的内容主题，1-4 个短语，每个不超过 10 字，如：历史人文、日常 Vlog、编程技术。",
+"content_types：描述视频的呈现形式，1-3 个短语，如：教程、播客、Vlog、解说、实况、杂谈。",
+"creator_styles：描述创作者的表达风格，1-2 个短语，如：幽默吐槽、严谨理性、平实日常。",
+"优先用简洁的中文短语，证据不足时使用宽泛标签。"
+```
+
+**修改 3b：`historyTaggingSchema()`**
+
+将三个标签字段的 JSON schema 从枚举数组改为自由字符串数组：
+
+```javascript
+// 旧：
+topics: stringArray(TOPICS, 1, 4),
+content_types: stringArray(CONTENT_TYPES, 1, 3),
+creator_styles: stringArray(CREATOR_STYLES, 1, 2)
+
+// 新（直接内联，不再调用 stringArray）：
+topics:        { type: "array", minItems: 1, maxItems: 4, uniqueItems: true,
+                 items: { type: "string", minLength: 1, maxLength: 20 } },
+content_types: { type: "array", minItems: 1, maxItems: 3, uniqueItems: true,
+                 items: { type: "string", minLength: 1, maxLength: 20 } },
+creator_styles:{ type: "array", minItems: 1, maxItems: 2, uniqueItems: true,
+                 items: { type: "string", minLength: 1, maxLength: 20 } }
+```
+
+**修改 3c：`validateTaggingResults()`**
+
+删除词表校验，改为基本合法性检查：
+
+```javascript
+// 旧（删除）：
+if (!Array.isArray(item[group]) || item[group].some((key) => !isTaxonomyValue(group, key))) {
+  throw new TypeError(`LLM 返回词表外 ${group}`);
+}
+
+// 新（替换）：
+if (!Array.isArray(item[group]) || item[group].length === 0) {
+  throw new TypeError(`LLM 返回的 ${group} 无效`);
+}
+// 过滤掉空字符串，截断过长内容
+tags[group] = [...new Set(item[group]
+  .filter(s => typeof s === "string" && s.trim().length > 0)
+  .map(s => s.trim().slice(0, 20)))];
+```
+
+**修改 3d：`tagEvidence()` 中插入语义映射**
+
+在拿到 LLM 返回结果（`validateTaggingResults` 之后）、写入缓存之前，调用 `normalizeFreeTagsBatch`。 修改位置在 `for (const event of pending)` 循环之前：
+
+```javascript
+// 新增：批量将自由标签映射为标准词表标签
+const normalizedByEventId = await normalizeFreeTagsBatch(byId, {
+  client: options.embeddingClient,
+  threshold: options.normalizationThreshold ?? 0.40,
+  logger: options.logger
+});
+// 之后 for 循环中用 normalizedByEventId.get(event.event_id) 替代 byId.get(event.event_id)
+// 缓存存储映射后的标准标签（taxonomy values），isFreshCacheEntry 校验不变
+```
+
+`normalizeFreeTagsBatch` 接收 `Map<eventId, freeTags>` 或 `Map<eventId, tags>`，返回 `Map<eventId, normalizedTags>`。
+
+---
+
+#### 任务 4：更新测试
+
+在 `tests/` 下新增 `taxonomy-mapper.test.mjs`，覆盖：
+
+- `"Vlog"` → 映射结果在 `TOPICS` 中，且为语义相近的主题（如 "生活"）
+- `"编程教程"` → 映射结果在 `TOPICS` 中（如 "科技"）
+- `"深度解析"` → 映射结果在 `CONTENT_TYPES` 中（如 "深度分析"）
+- 嵌入 API 失败（mock 抛错）→ 降级到字符串匹配，不抛错
+- 相似度均低于阈值 → 返回非空组（fallback 补充）
+- 批量输入 0 条 → 返回空 Map
+
+在 `tests/profile-builder.test.mjs` 中补充：
+
+- LLM 返回词表外标签（如 `"日常Vlog"`）→ 不再抛错，触发映射
+- 映射后 `isFreshCacheEntry` 校验通过（缓存存储的是标准标签）
+- 现有 122 个测试必须全部保持通过
+
+---
+
+### 风险与隐私影响
+
+- 嵌入 API：发送的是视频的公开标签字符串（如 "Vlog"），不含用户 UID、观看记录或任何 PII，无隐私风险
+- 词表嵌入预计算后写死入代码（约 60KB），不依赖运行时 API，离线可用
+- 映射阈值 0.40 为保守值；若映射率偏低可适当下调至 0.35，但须先跑真实样本验证
+
+### 失败降级
+
+- 嵌入 API 不可用 → 使用 `fallbackNormalize`（字符串包含匹配），画像精度降低但不阻塞
+- 相似度均低于阈值 → 强制取同组相似度最高项（兜底保留至少 1 个标签）
+- 全批次降级 → `generation_source` 记为 `"local-fallback-v1"`（已有逻辑，不变）
+
+### 技术方案批准（v2）
+
+- [x] 修改技术方案已完成（2026-07-21，技术负责人）
+- [x] 产品负责人已授权开发工程师执行，并允许替换嵌入模型（2026-07-21）
 
 ---
 
@@ -347,12 +583,53 @@ T5-1、T5-3、T5-5 可在等待样本期间并行启动。
 | 2026-07-20 | 产品负责人 | 区分长期偏好和最近兴趣 | 避免短期波动污染长期画像 |
 | 2026-07-20 | 产品负责人 | 每周自动重算画像 | 平衡实时性和计算成本 |
 | 2026-07-20 | 产品负责人 | 希望有一个画像可视化面板 | 增强透明度和用户控制权 |
-| 2026-07-20 | 产品负责人 | 短期偏好窗口 = 30天 | 比7天更稳定，避免偶然爆款干扰 |
-| 2026-07-20 | 产品负责人 | 反馈权重：like +0.05 / dislike -0.15 | 不喜欢的信息量 > 喜欢，惩罚 > 奖励 |
-| 2026-07-20 | 产品负责人 | 提供真实观看历史样本（8条） | 用于开发前确认字段解析逻辑 |
+| 2026-07-20 | 产品负责人 | 短期窗口为30天；like +0.05、dislike -0.15 | 稳定短期画像且让负反馈更快生效 |
+| 2026-07-20 | 产品负责人 | 提供真实观看历史样本（1278条） | 确认第三方导出字段格式 |
+| 2026-07-21 | 产品负责人 | 授权开发工程师在独立工作区启动 TASK-005 | 解决任务卡状态交接阻塞 |
+| 2026-07-21 | 产品负责人 | 标签系统从词表枚举改为语义映射 | 词表覆盖不足导致画像失真，需支持任意用户口味 |
+| 2026-07-21 | 技术负责人 | 采用嵌入模型语义映射层方案，不改动推荐引擎 | 成本最低、改动范围最小、反馈回路不受影响 |
+| 2026-07-21 | 产品负责人 | 允许用可用的本地嵌入模型替换 `text-embedding-3-small` | DeepSeek 当前没有 Embeddings API，需在现有环境完成语义映射 |
 
 ---
 
-## 复盘（任务完成后填写）
+## 复盘（2026-07-21）
 
-（待填写）
+### 核心成果
+
+1. **Profile v3 四层权重架构**：手动覆盖 > 反馈增量 > 0.7×长期 + 0.3×短期，1278 条真实观看历史成功生成画像
+2. **语义映射层（v2 关键改进）**：本地嵌入模型（multilingual-e5-small）将 LLM 自由标签翻译为标准词表，LLM 降级率从 ~98% 降至 ~5%
+3. **画像 CLI 面板**：可查看五层权重、手动编辑、添加回避项
+
+### QA 实测结论
+
+- 130/130 测试通过，93% 覆盖率，0 漏洞
+- 真实数据实测：可识别 20 个主题、20 个内容类型、7 个创作者风格
+- 反馈闭环、时间衰减、断崖检测、隐私白名单均验证通过
+
+### 产品负责人验收发现
+
+画像在“标签精度”上达标，但存在**结构性不足**：
+
+1. **缺少层级关系**：所有标签平铺在一层，丢失了“科技→AI→大模型”“生活→美食→探店”这类父子关系
+2. **缺少交叉信号**：系统知道用户喜欢“AI”（1.00）和“教程”（0.96），但不知道“AI+教程”和“AI+资讯”是不同的口味
+3. **标签深度不够**：20 个标签在同体量系统中属于中等，但对比行业（抖音/快手数百个层级标签、Netflix 数万微标签组合），缺少细粒度的子类拆分
+
+### 对比行业基准
+
+| 维度 | 行业做法 | TASK-005 成果 |
+|------|---------|-------------|
+| 标签结构 | 层级 3-5 层 | 平铺 1 层 |
+| 标签数量 | 数百个（含子类） | 20 主题 + 20 类型 + 7 风格 |
+| 画像形式 | 嵌入向量为主 | 标签权重 + 嵌入模型基础设施已就绪 |
+| 交叉信号 | 多标签组合表示口味 | 标签之间独立，无组合权重 |
+
+### 经验教训
+
+1. **不要在画像构建阶段限制 LLM**：v1 的词表枚举错误证明了“规则限制 LLM”是死路。v2 改为自由标签+语义映射后效果质变。
+2. **嵌入模型是正确的基础设施投资**：虽然当前只用于标签翻译，但它为后续“向量画像”“语义匹配推荐”铺平了道路。
+3. **先跑真实数据再验收**：v1 的 Mock 测试全部通过，但真实数据一跑就暴露了词表过窄的问题。真实数据测试不可替代。
+4. **画像结构和平铺标签是两个不同的问题**：当前解决了标签覆盖度，但结构深度仍需后续迭代。
+
+### 下一步
+
+画像的结构性优化（层级标签、交叉信号、细粒度拆分）作为 TASK-006 的产品需求输入。
