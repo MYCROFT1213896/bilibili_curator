@@ -1,4 +1,5 @@
 import { addAvoidance, migrateProfileToV3, setManualWeight, WEIGHT_GROUPS } from "./profile-schema.mjs";
+import { groupWeightsByHierarchy } from "../recommendation-core/taxonomy-hierarchy.mjs";
 
 export function renderProfile(value) {
   const profile = migrateProfileToV3(value);
@@ -28,6 +29,20 @@ export function renderProfile(value) {
     lines.push(formatTable(rows));
     lines.push("");
   }
+  // 层级树状视图（仅主题维度，其他维度扁平）
+  const topicsEffective = profile.interest_weights?.topics ?? {};
+  if (Object.keys(topicsEffective).length > 0) {
+    lines.push("主题层级视图");
+    lines.push(renderTopicsHierarchy(topicsEffective));
+    lines.push("");
+  }
+  // 交叉口味视图
+  const tasteProfiles = Array.isArray(profile.taste_profiles) ? profile.taste_profiles : [];
+  if (tasteProfiles.length > 0) {
+    lines.push("交叉口味画像");
+    lines.push(renderTasteProfiles(tasteProfiles));
+    lines.push("");
+  }
   lines.push(`时长偏好：${profile.consumption_preferences?.duration_minutes?.min ?? "?"}–${profile.consumption_preferences?.duration_minutes?.max ?? "?"} 分钟`);
   lines.push(`回避项：${formatAvoidance(profile.avoidance)}`);
   lines.push(`手动修改记录：${profile.profile_metadata.edit_history.length} 条`);
@@ -40,6 +55,38 @@ export function editProfileWeight(profile, { group, key, weight, now }) {
 
 export function addProfileAvoidance(profile, { group, key, now }) {
   return addAvoidance(profile, group, key, { now });
+}
+
+function renderTopicsHierarchy(topicsWeights) {
+  const { groups, orphans } = groupWeightsByHierarchy(topicsWeights);
+  const lines = [];
+  for (const { parent, parentWeight, children } of groups) {
+    const parentCell = parentWeight !== null ? weightBar(parentWeight) : "     -";
+    lines.push(`  ${pad(parent, 8)}  ${parentCell}`);
+    for (const { tag, weight } of children) {
+      lines.push(`    └─ ${pad(tag, 8)}  ${weightBar(weight)}`);
+    }
+  }
+  for (const { tag, weight } of orphans) {
+    lines.push(`  ${pad(tag, 8)}  ${weightBar(weight)}`);
+  }
+  return lines.length ? lines.join("\n") : "  暂无数据";
+}
+
+function renderTasteProfiles(tasteProfiles) {
+  const lines = [];
+  const barWidth = 20;
+  for (const taste of tasteProfiles) {
+    const filled = Math.round(taste.weight * barWidth);
+    const bar = "█".repeat(filled) + "░".repeat(barWidth - filled);
+    lines.push(`  ${pad(taste.label, 8)}  [${bar}]  ${(taste.weight * 100).toFixed(0)}%`);
+  }
+  return lines.join("\n");
+}
+
+function weightBar(weight) {
+  if (weight === undefined || weight === null) return "     -";
+  return weight.toFixed(2).padStart(6);
 }
 
 function formatTable(rows) {

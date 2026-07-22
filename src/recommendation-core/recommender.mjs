@@ -1,4 +1,6 @@
 import { ORDINAL_LEVELS, cleanContentPool } from "./schema.mjs";
+import { hierarchyAwareTopicMatch } from "./taxonomy-hierarchy.mjs";
+import { tasteProfileScore } from "../user-memory/taste-profiles.mjs";
 
 const DEFAULT_REFERENCE_TIME = "2026-07-10T10:00:00.000Z";
 const FEEDBACK_SCHEMA_VERSION = "3.0";
@@ -154,11 +156,15 @@ export function scoreVideoForScene(video, scene, userProfile = DEFAULT_USER_PROF
     weighted: mapRounded(weighted),
     matches: {
       userTopics: user.matches.topics,
+      // 层级继承命中（父类命中，非直接子类匹配）
+      userInheritedTopics: user.matches.inheritedTopics ?? [],
       userContentTypes: user.matches.contentTypes,
       userCreatorStyles: user.matches.creatorStyles,
       sceneTopics: sceneFit.matches.topics,
       sceneContentTypes: sceneFit.matches.contentTypes,
-      sceneCreatorStyles: sceneFit.matches.creatorStyles
+      sceneCreatorStyles: sceneFit.matches.creatorStyles,
+      // 命中的交叉口味名称
+      userTastes: user.tasteMatches ?? []
     },
     penalties: [...user.penalties, ...sceneFit.penalties, ...feedback.penalties, ...tagConfidence.penalties, ...qualityGate.penalties],
     confidencePenalty: round(tagConfidence.penalty),
@@ -358,7 +364,8 @@ function checkEligibility(video, tags, scene, profile, state) {
 function userProfileScore(video, tags, profile) {
   const interests = profile.interest_weights;
   const preferences = profile.consumption_preferences;
-  const topic = weightedTagMatch(tags.topics, interests.topics);
+  // 层级感知的主题匹配：子类无直接权重时，父类权重×0.55 提供降级信号
+  const topic = hierarchyAwareTopicMatch(tags.topics, interests.topics);
   const contentType = weightedTagMatch(tags.contentTypes, interests.content_types);
   const creatorStyle = weightedTagMatch(tags.creatorStyles, interests.creator_styles);
   const preferenceFit = average([
@@ -370,6 +377,11 @@ function userProfileScore(video, tags, profile) {
     confidenceAwareFit(preferences.pace.includes(tags.pace) ? 1 : 0.45, fieldConfidence(tags, "pace"))
   ]);
   const creatorAffinity = clamp01(profile.creator_affinity[video.up_name] ?? 0);
+  // 交叉口味匹配：主题×内容类型×风格的组合偏好，上限 0.06，不影响基础权重结构
+  const taste = tasteProfileScore(
+    { topics: tags.topics, content_types: tags.contentTypes, creator_styles: tags.creatorStyles },
+    profile.taste_profiles
+  );
   const penalties = [];
   let avoidancePenalty = 0;
   if (hasOverlap(tags.topics, profile.avoidance.topics)) { avoidancePenalty += confidencePenalty(0.24, fieldConfidence(tags, "topics")); penalties.push("用户回避主题"); }
@@ -379,9 +391,17 @@ function userProfileScore(video, tags, profile) {
     confidenceEvidence(topic.score, fieldConfidence(tags, "topics")) * 0.34
     + confidenceEvidence(contentType.score, fieldConfidence(tags, "content_types")) * 0.22
     + confidenceEvidence(creatorStyle.score, fieldConfidence(tags, "creator_styles")) * 0.16
-    + preferenceFit * 0.22 + creatorAffinity * 0.06 - avoidancePenalty
+    + preferenceFit * 0.22 + creatorAffinity * 0.06
+    + taste.score * 0.06  // 交叉口味加分（仅 taste_profiles 存在时有效）
+    - avoidancePenalty
   );
-  return { score, matches: { topics: topic.matches, contentTypes: contentType.matches, creatorStyles: creatorStyle.matches }, penalties };
+  const allTopicMatches = [...topic.matches, ...topic.inheritedMatches];
+  return {
+    score,
+    matches: { topics: topic.matches, inheritedTopics: topic.inheritedMatches, contentTypes: contentType.matches, creatorStyles: creatorStyle.matches },
+    tasteMatches: taste.matchedTastes,
+    penalties
+  };
 }
 
 function sceneFitScore(video, tags, scene) {

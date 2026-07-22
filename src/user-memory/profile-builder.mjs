@@ -3,6 +3,7 @@ import { estimateOpenAICost, OpenAIResponsesClient } from "../data-collection/ll
 import { CONTENT_TYPES, CREATOR_STYLES, isTaxonomyValue, TOPICS } from "../recommendation-core/taxonomy.mjs";
 import { emptyWeightGroups, migrateProfileToV3, PROFILE_SCHEMA_VERSION } from "./profile-schema.mjs";
 import { normalizeFreeTagsBatch } from "./taxonomy-mapper.mjs";
+import { buildTasteProfiles } from "./taste-profiles.mjs";
 import { historyDecayFactor, isShortTermEvent, parseWatchHistory } from "./watch-history-parser.mjs";
 
 export const DEFAULT_HISTORY_BATCH_SIZE = 15;
@@ -56,8 +57,13 @@ export async function buildProfileFromSources(sources = {}, options = {}) {
       tagged_event_count: tagging.tagged.length
     }
   };
+  const migratedProfile = migrateProfileToV3(profile, { now });
+  // 交叉口味画像：基于全部已打标事件构建，存为可选字段
+  // （不参与 v3 schema 校验，向后兼容）
+  migratedProfile.taste_profiles = buildTasteProfiles(tagging.tagged);
+
   return {
-    profile: migrateProfileToV3(profile, { now }),
+    profile: migratedProfile,
     report: {
       watchHistory: { total: parsed.total, parsed: parsed.parsed, skipped: parsed.skipped },
       evidenceCount: evidence.length,
@@ -65,7 +71,8 @@ export async function buildProfileFromSources(sources = {}, options = {}) {
       fallbackBatches: tagging.fallbackBatches,
       costUsd: tagging.costUsd,
       model: tagging.model,
-      cacheHits: tagging.cacheHits
+      cacheHits: tagging.cacheHits,
+      tasteProfileCount: migratedProfile.taste_profiles.length
     },
     cache: tagging.cache
   };
