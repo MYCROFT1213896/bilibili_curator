@@ -34,9 +34,9 @@ TASK-005 已完成；TASK-006 已完成开发审核并达到 189/189，等待独
 
 - [x] 共同祖先和三方差异已核验；`user-memory` 是 `main` 分叉后新增，不是实验分支主动删除。
 - [x] 逐文件合并清单已写入 `docs/TASK-008-MERGE-MANIFEST.md`。
-- [ ] `main` 合入并解决三方冲突。
-- [ ] user-memory、taxonomy hierarchy、taste profiles、weekly refresh 文件完整。
-- [ ] 合并后全量测试达到 189/189。
+- [x] `main` 已通过 merge 提交 `c7036a5` 合入并解决三方冲突。
+- [x] user-memory、taxonomy hierarchy、taste profiles、weekly refresh 文件完整。
+- [x] 合并后全量测试达到 189/189。
 - [ ] Path A 行为特征快照和冻结提交形成。
 - [ ] 任务卡、架构、决策和隐私文档采用技术复审修订版。
 

@@ -64,3 +64,11 @@
 - 正式实验数据目录不包含原型样例或测试适配器输出。
 
 189 项门槛通过后，才允许进行 Path A 行为特征快照与后续 TASK-008 编码。
+
+## 4. 实际合并结果
+
+- 合并提交：`c7036a5`（`Merge main into new_idea_0721 for TASK-008 baseline`）
+- 三方冲突：`docs/STATUS.md`、`src/recommendation-core/recommender.mjs` 的并行增量，以及 TASK-005 任务卡的 rename/add 差异；均按本清单处理。
+- 完整性检查：user-memory、taxonomy hierarchy、taste profiles、weekly refresh 及测试文件全部存在。
+- 回归门槛：2026-07-22 执行 `npm test`，结果 189/189 通过。
+- 后续冻结：`tests/task-008-path-a-freeze.test.mjs` 固定 12 组 Top-5/分数/eligible 数量，并覆盖七类资格拒绝和正常通过样本。

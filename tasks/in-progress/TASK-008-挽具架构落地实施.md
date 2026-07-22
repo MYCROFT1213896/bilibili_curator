@@ -2,8 +2,8 @@
 
 **任务编号**：TASK-008
 **任务标题**：挽具架构落地实施（合并原 TASK-008/009/010）
-**状态**：APPROVED
-**当前负责人**：技术负责人（方案审核）→ 开发工程师（代码实现 + 影子测试）
+**状态**：IN_PROGRESS
+**当前负责人**：ChatGPT（开发工程师）
 **创建日期**：2026-07-22
 **合并日期**：2026-07-22
 **上游依据**：三方独立评估完成 + 产品负责人拍板决议（马车配件三原则 + 废弃打分引擎加权部分）
@@ -64,10 +64,10 @@
    - 反馈状态机（不可替代，保留结构化存储）
    - 完整画像存储（外部 JSON）
 
-4. **待拆除模块**（2 个，推迟到影子对比后）：
+4. **待裁决模块**（全部推迟到影子对比后）：
    - profile-visualizer（存在，推迟到影子对比后拆）
    - scheduler + schedule-daily-update.sh（存在，推迟到影子对比后拆）
-   - ~~weekly-profile-refresh~~ — 计划但从未实现（代码库中不存在），无需拆除
+   - weekly-profile-refresh（由 `main` 分叉后实现并已纳入基线，本次实验前不得删除）
 
 5. **画像拆分方案**：
    - 完整画像：留外部存储（data/user-profiles.json）
@@ -439,6 +439,24 @@
 ## 复盘
 
 （待实施完成后填写）
+
+---
+
+## 最终执行规格（2026-07-22 技术复审修订版）
+
+本节是编码使用的最终规格；与前文旧表述冲突时，以本节为准。
+
+1. 使用共同祖先 `e7eb165` 做三方差异分析；逐文件策略见 `docs/TASK-008-MERGE-MANIFEST.md`。`user-memory` 等文件是 `main` 分叉后新增，不解释为实验分支删除。
+2. `main` 以 merge 方式合入，不 rebase。合并后 189/189 是编码硬门槛；TASK-005/006、taxonomy hierarchy、taste profiles、weekly refresh 及测试必须完整。
+3. 以 Path A 现有 `checkEligibility` 和 `scoreVideoForScene().eligible` 行为为唯一资格真相源。提取 `evaluateEligibility` 后，A/B 从同一个 eligible snapshot 分叉；Path B 原型的额外主题、类型和时长硬过滤废弃。
+4. Path B 正式分数为 `scene_fit × 0.60 + quality × 0.30 + freshness × 0.10`，三个子分均复用 Path A 已测试实现，同一次 prepare 共用 reference time。
+5. Path B Top-10 独立产生，不注入 Path A Top-1。prepare 单独返回 Path A Top-1/Top-5，并记录 baseline 是否自然进入 B Top-10 及自然排名。
+6. 单一 CLI 命令为 `prepare`、`record-selection`、`record-delivery`、`record-feedback`；内容池刷新继续使用 `update-pool`。stdout 只输出 JSON，诊断写 stderr，记录命令从 JSON stdin 读取。
+7. prepare 必须返回 200～400 字画像摘要、共享 eligible count/hash、版本信息、warnings 和降级状态。
+8. 请求快照用 `requests/<request_id>.json` 以 `wx`、0600 一次创建；事件用 `events/<request_id>.jsonl` 追加。event_id 幂等，冲突终态拒绝；选择有效期 30 分钟，反馈允许 7 天补录。
+9. `record-selection` 不修改生产状态；`record-delivery` 只记录 shown 并调用 `recordRecommendation`；accepted 仅由 opened、played 或明确确认派生。blind_choice 不等于 accepted，隐藏候选不得更新推荐次数或画像。
+10. 阶段 B1 为 5 次真实 Hermes 隐藏技术影子，不进入质量裁决；阶段 B2 至少 20 次真实推荐、每场景至少 5 次、至少 10 次有效分歧。20 轮分歧率低于 30% 时自动暂停并提交中期报告。
+11. 实验裁决、3 个月保留期和可靠性门槛完全按产品负责人批准的《TASK-008 修复与完整验证计划（技术复审修订版）》执行。仓库不直接调用 LLM，也不修改外部 Hermes Skill。
 
 ---
 
