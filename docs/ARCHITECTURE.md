@@ -65,3 +65,19 @@ CLI 可从当前进程或项目根目录 `.env` 读取三个 LLM 白名单配置
 
 - 真实关注/收藏的长期更新频率，以及是否需要本地化模型替代外部 API。
 - 后续是否把当前 JSON 文件存储替换为简单数据库；Profile v3 不依赖 Mem0。
+
+## TASK-008 挽具推荐层
+
+正式链路：
+
+`prepare → 唯一资格判断 → 同一 eligible snapshot → Path A 冻结基线 + Path B 简化 Top-10 → 真实 Hermes 终选 → record-selection → record-delivery(shown) → record-feedback`
+
+- `recommender.mjs`：Path A 继续使用原五维加权行为；`evaluateEligibility` 是 A/B 唯一运行时资格真相源，quality、freshness、scene fit 子分导出供 Path B 复用。
+- `path-b-pipeline.mjs`：只对共享 eligible snapshot 按 `scene_fit×0.60 + quality×0.30 + freshness×0.10` 排序；不包含 LLM 调用，不注入 Path A Top-1。
+- `harness-service.mjs`：生成 200～400 字画像摘要、独立 Path B Top-10、Path A Top-1/Top-5、eligible hash、版本与降级信息。
+- `request-ledger.mjs`：请求以 `wx`/0600 一次创建，后续 selection、delivery、feedback 以 JSONL 追加；按 event_id 幂等，不实现跨进程锁。
+- `event-service.mjs`：负责候选合法性、匿名甲乙映射和状态边界；blind choice 与 shown 都不等于 accepted。
+- `experiment-report.mjs`：生成不含 request_id、标题和画像摘要的汇总报告，执行 20 轮低分歧暂停、40 轮/4 周停止和批准后的 30 天清理门槛。
+- `tools/harness-cli.mjs`：唯一 Hermes 集成入口；stdout 只输出 JSON，诊断写 stderr。现有 `update-pool` 保持独立，不重复实现。
+
+Path A、profile visualizer、scheduler 和 weekly refresh 在真实实验裁决前全部冻结。仓库不在 Node.js 内模拟 Hermes；具体接入见 `docs/HERMES_SKILL_INTEGRATION.md`。

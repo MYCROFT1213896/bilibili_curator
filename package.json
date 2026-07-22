@@ -10,6 +10,7 @@
     "generate-profile": "node tools/generate-user-profile.mjs",
     "show-profile": "node tools/manage-user-profile.mjs show",
     "profile": "node tools/manage-user-profile.mjs",
+    "harness": "node tools/harness-cli.mjs",
     "refresh-profile": "node scripts/weekly-profile-refresh.mjs",
     "schedule-profile-refresh": "zsh scripts/schedule-weekly-profile-refresh.sh",
     "evaluate-tags": "node tools/evaluate-video-tags.mjs",

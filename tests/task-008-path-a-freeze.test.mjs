@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import {
   createEmptyFeedbackState,
@@ -32,9 +33,10 @@ const EXPECTED_PATH_A = {
 test("TASK-008 冻结 Path A 的 12 组 Top-1、Top-5、分数和 eligible 数量", () => {
   for (const userProfile of userProfiles) {
     for (const scene of sceneCards) {
-      const result = recommendForScene(sceneCards, contentPool, scene.scene_id, userProfile, null, { now: REFERENCE_TIME });
+      const result = recommendForScene(sceneCards, contentPool, scene.scene_id, userProfile, null, { now: REFERENCE_TIME, includeEligibleSnapshot: true });
       const key = `${userProfile.profile_id}/${scene.scene_id}`;
       assert.equal(result.diagnostics.eligibleCount, 350, key);
+      assert.equal(createHash("sha256").update(result.eligibleSnapshot.map((item) => item.video.video_id).join("\n")).digest("hex"), "4bea9d4136d03af2456acf4816c6e31ba8921e74b7f62dc7cf6554baedf7c0a5", key);
       assert.deepEqual(result.candidates.slice(0, 5).map((item) => [item.video.video_id, item.score]), EXPECTED_PATH_A[key], key);
     }
   }

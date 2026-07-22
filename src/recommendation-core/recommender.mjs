@@ -75,26 +75,14 @@ export function recommendForScene(sceneCards, contentPool, sceneId, userProfile 
   const candidateLimit = options.candidateLimit ?? 20;
   const candidates = selectRecallCandidates(eligible, candidateLimit).sort(compareCandidates);
 
-  // 影子对比：如果启用，同时运行 Path B
-  let shadowResult = null;
-  if (options.enableShadowComparison) {
-    shadowResult = runShadowComparison({
-      pool: pool.items,
-      scene,
-      profile,
-      state,
-      candidates: candidates.slice(0, 10),
-      options
-    });
-  }
-
   return {
     scene,
     userProfile: profile,
     pool: pool.metadata,
     top: candidates[0] ?? null,
     candidates,
-    shadow: shadowResult,
+    shadow: null,
+    ...(options.includeEligibleSnapshot ? { eligibleSnapshot: eligible } : {}),
     diagnostics: {
       poolSize: pool.diagnostics.rawCount,
       recommendablePoolSize: pool.items.length,
@@ -116,13 +104,51 @@ export function calculateSceneFitScore(video, scene) {
   return sceneFitScore(video, normalizeTags(video?.ai_tags), normalizeSceneForScoring(scene));
 }
 
+/**
+ * Path A 与 Path B 共用的唯一资格判断。运行时硬排除只允许在这里定义。
+ */
+export function evaluateEligibility(video, scene, userProfile = DEFAULT_USER_PROFILE, feedbackState = null, options = {}) {
+  const profile = options.normalized ? userProfile : normalizeUserProfile(userProfile);
+  const state = options.normalized
+    ? feedbackState
+    : (feedbackState ? normalizeFeedbackState(feedbackState, profile.profile_id) : createEmptyFeedbackState(profile.profile_id));
+  assertProfileState(state, profile.profile_id);
+  const tags = options.tags ?? normalizeTags(video?.ai_tags);
+  if (video.availability && video.availability !== "available") return rejected("视频当前不可用");
+  if (video.origin === "bilibili" && (video.content_kind !== "video" || video.is_ad !== false)) return rejected("非普通视频内容");
+  if (profile.avoidance.blocked_creators.includes(video.up_name)) return rejected("UP 主已被用户屏蔽");
+  const record = state.videos[video.video_id];
+  if (record?.content_feedback === "dislike") return rejected("该视频已被不喜欢");
+  if (record?.scene_feedback?.[scene.scene_id] === "not_fit_scene") return rejected("该视频不适合当前场景");
+  if (record?.delivery_status === "saved") return rejected("该视频已稍后看");
+  if (record?.delivery_status === "skipped" && record.skip_remaining > 0) return rejected("该视频仍在换一个抑制期");
+  return { eligible: true, reason: null };
+}
+
+export function calculateQualityScore(video) {
+  const stats = video?.basic_stats ?? {};
+  const views = Math.max(1, stats.views ?? 1);
+  const engagement = clamp01(((stats.likes ?? 0) / views) / 0.08 * 0.7 + ((stats.favorites ?? 0) / views) / 0.03 * 0.3);
+  return clamp01((video?.quality_score ?? 0.5) * 0.82 + engagement * 0.18);
+}
+
+export function calculateFreshnessScore(videoOrIso, referenceTime = DEFAULT_REFERENCE_TIME) {
+  const iso = typeof videoOrIso === "string"
+    ? videoOrIso
+    : videoOrIso?.published_at ?? videoOrIso?.collected_at;
+  const published = new Date(iso).getTime();
+  const reference = new Date(referenceTime).getTime();
+  if (Number.isNaN(published) || Number.isNaN(reference)) return 0.5;
+  return clamp01(1 - Math.max(0, (reference - published) / 86400000) / 30);
+}
+
 export function scoreVideoForScene(video, scene, userProfile = DEFAULT_USER_PROFILE, feedbackState = null, options = {}) {
   const profile = normalizeUserProfile(userProfile);
   const state = feedbackState ? normalizeFeedbackState(feedbackState, profile.profile_id) : createEmptyFeedbackState(profile.profile_id);
   assertProfileState(state, profile.profile_id);
   const tags = normalizeTags(video.ai_tags);
   const feedbackContext = options.feedbackContext ?? buildFeedbackContext(state, scene.scene_id);
-  const eligibility = checkEligibility(video, tags, scene, profile, state);
+  const eligibility = evaluateEligibility(video, scene, profile, state, { normalized: true, tags });
 
   if (!eligibility.eligible) {
     return {
@@ -137,8 +163,8 @@ export function scoreVideoForScene(video, scene, userProfile = DEFAULT_USER_PROF
 
   const user = userProfileScore(video, tags, profile);
   const sceneFit = sceneFitScore(video, tags, scene);
-  const quality = qualityScore(video);
-  const freshness = freshnessScore(video.published_at ?? video.collected_at, options.referenceTime ?? DEFAULT_REFERENCE_TIME);
+  const quality = calculateQualityScore(video);
+  const freshness = calculateFreshnessScore(video, options.referenceTime ?? DEFAULT_REFERENCE_TIME);
   const novelty = noveltyScore(video, profile);
   const feedback = feedbackAdjustment(video, tags, scene.scene_id, state, feedbackContext);
   const tagConfidence = tagConfidenceAdjustment(tags);
@@ -363,18 +389,6 @@ function buildFeedbackContext(state, sceneId) {
   };
 }
 
-function checkEligibility(video, tags, scene, profile, state) {
-  if (video.availability && video.availability !== "available") return rejected("视频当前不可用");
-  if (video.origin === "bilibili" && (video.content_kind !== "video" || video.is_ad !== false)) return rejected("非普通视频内容");
-  if (profile.avoidance.blocked_creators.includes(video.up_name)) return rejected("UP 主已被用户屏蔽");
-  const record = state.videos[video.video_id];
-  if (record?.content_feedback === "dislike") return rejected("该视频已被不喜欢");
-  if (record?.scene_feedback?.[scene.scene_id] === "not_fit_scene") return rejected("该视频不适合当前场景");
-  if (record?.delivery_status === "saved") return rejected("该视频已稍后看");
-  if (record?.delivery_status === "skipped" && record.skip_remaining > 0) return rejected("该视频仍在换一个抑制期");
-  return { eligible: true, reason: null };
-}
-
 function userProfileScore(video, tags, profile) {
   const interests = profile.interest_weights;
   const preferences = profile.consumption_preferences;
@@ -507,13 +521,6 @@ function noveltyScore(video, profile) {
   return familiarValue * (1 - strength) + exploratoryValue * strength;
 }
 
-function qualityScore(video) {
-  const stats = video.basic_stats ?? {};
-  const views = Math.max(1, stats.views ?? 1);
-  const engagement = clamp01(((stats.likes ?? 0) / views) / 0.08 * 0.7 + ((stats.favorites ?? 0) / views) / 0.03 * 0.3);
-  return clamp01((video.quality_score ?? 0.5) * 0.82 + engagement * 0.18);
-}
-
 function buildReason(video, scene, profile, tags, breakdown) {
   const reasons = [];
   const matches = breakdown.matches;
@@ -578,13 +585,6 @@ function maximumLevelFit(actual, maximum) {
 
 function closenessScore(actual, preferred) {
   return clamp01(1 - Math.abs(levelIndex(actual) - levelIndex(preferred)) * 0.24);
-}
-
-function freshnessScore(iso, referenceTime) {
-  const published = new Date(iso).getTime();
-  const reference = new Date(referenceTime).getTime();
-  if (Number.isNaN(published) || Number.isNaN(reference)) return 0.5;
-  return clamp01(1 - Math.max(0, (reference - published) / 86400000) / 30);
 }
 
 function normalizeRankingWeights(value = {}) {
@@ -808,125 +808,3 @@ function clamp01(value) { return clamp(value, 0, 1); }
 function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
 function round(value) { return Math.round(value * 1000) / 1000; }
 function structuredCloneSafe(value) { return JSON.parse(JSON.stringify(value)); }
-
-// ============================================================
-// 影子对比：Path B 管线集成
-// ============================================================
-
-import { applyHardConstraints, simplifiedSort, buildHermesPrompt } from "../shadow-comparison/path-b-pipeline.mjs";
-import { writeShadowLog, buildShadowLogEntry } from "../shadow-comparison/shadow-logger.mjs";
-
-/**
- * 运行影子对比（Path B）
- * 
- * @param {Object} params - 参数
- * @returns {Object} - 影子对比结果
- */
-function runShadowComparison({ pool, scene, profile, state, candidates, options }) {
-  const startTime = Date.now();
-  
-  try {
-    // 1. 硬约束过滤（与 Path A 相同）
-    const eligibleVideos = pool.filter(video => {
-      const tags = video.ai_tags || {};
-      const durationMin = (video.duration_seconds || 0) / 60;
-      const topics = tags.topics || [];
-      const contentTypes = tags.content_types || [];
-      
-      // 排除主题
-      const excludedTopics = scene.hard_constraints?.excluded_topics || [];
-      if (topics.some(t => excludedTopics.includes(t))) {
-        return false;
-      }
-      
-      // 排除内容类型
-      const excludedTypes = scene.hard_constraints?.excluded_content_types || [];
-      if (contentTypes.some(t => excludedTypes.includes(t))) {
-        return false;
-      }
-      
-      // 时长检查
-      const durationRange = scene.preferences?.duration_minutes || { min: 0, max: 300 };
-      if (durationMin < durationRange.min || durationMin > durationRange.max) {
-        return false;
-      }
-      
-      return true;
-    });
-    
-    // 2. 简化排序
-    const sorted = simplifiedSort(eligibleVideos, scene);
-    
-    // 3. 取 Top-10
-    const top10 = sorted.slice(0, 10);
-    
-    // 4. 构造画像摘要（简化版）
-    const profileSummary = `用户：${profile.name || '未知'}\n` +
-      `偏好：${Object.entries(profile.interest_weights?.topics || {}).slice(0, 5).map(([k, v]) => `${k}(${v})`).join(' > ')}`;
-    
-    // 5. 构造 Hermes 提示词
-    const prompt = buildHermesPrompt(top10, scene, profileSummary);
-    
-    // 6. 模拟 Hermes 终选（实际运行时调用 LLM）
-    // 简化：选择排序第1个
-    const hermesPick = top10[0] ? {
-      rank: 1,
-      video_id: top10[0].video.video_id,
-      title: top10[0].video.title,
-      reason: "基于场景匹配度和质量分的综合评估"
-    } : null;
-    
-    // 7. 构建影子日志
-    const logEntry = buildShadowLogEntry({
-      sceneId: scene.scene_id,
-      profileId: profile.profile_id,
-      recommendationRound: state.recommendation_round,
-      poolSize: pool.length,
-      eligibleCount: eligibleVideos.length,
-      profileSummary: profileSummary.substring(0, 200),
-      pathA: {
-        top1_video_id: candidates[0]?.video?.video_id,
-        top1_title: candidates[0]?.video?.title,
-        top1_score: candidates[0]?.score,
-        latency_ms: 0 // Path A 的延迟由调用方记录
-      },
-      pathB: {
-        candidates_count: top10.length,
-        candidates: top10.map((c, i) => ({
-          rank: i + 1,
-          video_id: c.video.video_id,
-          title: c.video.title,
-          simple_score: c.score,
-          topics: c.video.ai_tags?.topics || [],
-          duration_min: Math.round((c.video.duration_seconds || 0) / 60)
-        })),
-        hermes_pick: hermesPick,
-        hermes_valid: true,
-        latency_ms: Date.now() - startTime
-      },
-      comparison: {
-        same_top1: candidates[0]?.video?.video_id === hermesPick?.video_id,
-        path_b_pick_in_path_a_top5: candidates.slice(0, 5).some(c => c.video.video_id === hermesPick?.video_id),
-        path_a_score_of_path_b_pick: candidates.find(c => c.video.video_id === hermesPick?.video_id)?.score || 0
-      }
-    });
-    
-    // 8. 写入影子日志
-    const logPath = writeShadowLog(logEntry, scene.scene_id);
-    
-    return {
-      enabled: true,
-      logPath,
-      pathBTop1: hermesPick,
-      sameTop1: logEntry.comparison.same_top1,
-      latency: Date.now() - startTime
-    };
-  } catch (error) {
-    console.error("[Shadow Comparison] Error:", error);
-    return {
-      enabled: true,
-      error: error.message,
-      latency: Date.now() - startTime
-    };
-  }
-}

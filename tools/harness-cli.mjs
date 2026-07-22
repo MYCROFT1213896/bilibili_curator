@@ -1,0 +1,239 @@
+#!/usr/bin/env node
+import { execFile } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
+import {
+  applyFeedback,
+  DEFAULT_USER_PROFILE,
+  normalizeUserProfile,
+  recordRecommendation
+} from "../src/recommendation-core/recommender.mjs";
+import { prepareRecommendation } from "../src/harness/harness-service.mjs";
+import { RequestLedger } from "../src/harness/request-ledger.mjs";
+import { buildDeliveryEvent, buildFeedbackEvent, recordSelectionEvent } from "../src/harness/event-service.mjs";
+import { cleanupRawDataAfterDecision, generateExperimentReport, writeAggregateReport } from "../src/harness/experiment-report.mjs";
+import { loadFeedbackState, saveFeedbackState, syncFeedbackToProfile } from "../src/harness/state-store.mjs";
+
+const execFileAsync = promisify(execFile);
+const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const stateDir = resolve(process.env.BILIBILI_CURATOR_STATE_DIR ?? resolve(rootDir, "data"));
+const harnessDir = resolve(process.env.BILIBILI_CURATOR_HARNESS_DIR ?? resolve(rootDir, "data/shadow-comparison/formal"));
+const profilePath = resolve(process.env.BILIBILI_CURATOR_PROFILE_PATH ?? resolve(rootDir, "data/user-profiles.json"));
+const scenePath = resolve(process.env.BILIBILI_CURATOR_SCENE_PATH ?? resolve(rootDir, "data/scene-cards.json"));
+const poolPath = resolve(process.env.BILIBILI_CURATOR_POOL_PATH ?? resolve(rootDir, "data/content-pool.json"));
+const ledger = new RequestLedger(harnessDir);
+const sceneAliases = new Map([["commute", "scene_commute"], ["sleep", "scene_sleep"], ["focus", "scene_focus"], ["radio", "scene_radio_talk"]]);
+const profileAliases = new Map([["tech", "profile_tech_analyst"], ["calm", "profile_calm_listener"], ["visual", "profile_visual_entertainment"]]);
+
+try {
+  const output = await main();
+  process.stdout.write(`${JSON.stringify(output)}\n`);
+} catch (error) {
+  process.stderr.write(`错误：${error.message}\n`);
+  process.stdout.write(`${JSON.stringify({ ok: false, error: error.message, code: error.code ?? "HARNESS_ERROR" })}\n`);
+  process.exitCode = error.exitCode ?? 1;
+}
+
+async function main() {
+  const [command = "help", ...rawArgs] = process.argv.slice(2);
+  if (command === "help" || command === "--help" || command === "-h") return helpOutput();
+  if (command === "prepare") return runPrepare(parseArgs(rawArgs));
+  if (command === "record-selection") return runRecordSelection(await readStdinJson());
+  if (command === "record-delivery") return runRecordDelivery(await readStdinJson());
+  if (command === "record-feedback") return runRecordFeedback(await readStdinJson());
+  if (command === "report") return runReport();
+  if (command === "cleanup") return runCleanup(parseArgs(rawArgs));
+  throw new Error(`不支持的命令：${command}`);
+}
+
+async function runPrepare(args) {
+  const sceneId = sceneAliases.get(args.scene ?? "commute") ?? args.scene ?? "scene_commute";
+  const profileId = profileAliases.get(args.profile ?? "tech") ?? args.profile ?? "profile_tech_analyst";
+  const [sceneCards, contentPool, profileLoad] = await Promise.all([
+    readJson(scenePath, "Scene Card"),
+    readJson(poolPath, "内容池"),
+    loadProfile(profileId)
+  ]);
+  if (!sceneCards.some((scene) => scene.scene_id === sceneId)) throw new Error(`找不到场景：${sceneId}`);
+  const statePath = feedbackStatePath(profileLoad.profile.profile_id);
+  const feedbackLoad = await loadFeedbackState(statePath, profileLoad.profile.profile_id);
+  const warnings = [profileLoad.warning, feedbackLoad.warning].filter(Boolean);
+  const result = prepareRecommendation({
+    sceneCards,
+    contentPool,
+    sceneId,
+    userProfile: profileLoad.profile,
+    feedbackState: feedbackLoad.state,
+    experimentMode: args.mode ?? "technical-shadow",
+    referenceTime: args.now,
+    createdAt: args.now,
+    gitCommit: await readGitCommit(),
+    warnings,
+    degraded: { profile: profileLoad.degraded, feedbackState: feedbackLoad.degraded }
+  });
+  await ledger.createRequest(result.ledgerSnapshot);
+  return { ok: true, ...result.response };
+}
+
+async function runRecordSelection(input) {
+  requireFields(input, ["request_id", "event_id"]);
+  const result = await recordSelectionEvent(ledger, input);
+  if (!result.ok) {
+    const error = new Error(`Hermes 终选无效：${result.error}`);
+    error.code = "INVALID_SELECTION";
+    error.exitCode = 2;
+    error.publicResult = result;
+    process.stderr.write(`警告：${error.message}，应回退 Path A baseline。\n`);
+    process.stdout.write(`${JSON.stringify({ ok: false, ...result })}\n`);
+    process.exit(2);
+  }
+  return result;
+}
+
+async function runRecordDelivery(input) {
+  requireFields(input, ["request_id", "event_id"]);
+  const request = await ledger.readRequest(input.request_id);
+  const statePath = feedbackStatePath(request.profile_id);
+  const stateLoad = await loadFeedbackState(statePath, request.profile_id);
+  const result = await buildDeliveryEvent(ledger, input, {
+    beforeAppend: async (video) => {
+      if (!video) return;
+      const next = recordRecommendation(stateLoad.state, { profileId: request.profile_id, sceneId: request.scene.scene_id, video });
+      await saveFeedbackState(statePath, next);
+    }
+  });
+  return {
+    ok: true,
+    status: result.status,
+    delivery_status: result.event.status,
+    video_id: result.event.video_id,
+    blind_choice: result.event.blind_choice,
+    accepted: false
+  };
+}
+
+async function runRecordFeedback(input) {
+  requireFields(input, ["request_id", "event_id", "action"]);
+  const request = await ledger.readRequest(input.request_id);
+  const statePath = feedbackStatePath(request.profile_id);
+  const stateLoad = await loadFeedbackState(statePath, request.profile_id);
+  let nextState = stateLoad.state;
+  const result = await buildFeedbackEvent(ledger, input, {
+    beforeAppend: async (video, event) => {
+      const stateAction = ["opened", "confirmed", "unknown"].includes(event.action) ? null : event.action;
+      if (!stateAction) return;
+      nextState = applyFeedback(nextState, {
+        profileId: request.profile_id,
+        sceneId: request.scene.scene_id,
+        video,
+        action: stateAction
+      });
+      await saveFeedbackState(statePath, nextState);
+      if (["like", "dislike", "not_fit_scene"].includes(stateAction)) {
+        await syncFeedbackToProfile(profilePath, request.profile_id, nextState, { now: event.occurred_at });
+      }
+    }
+  });
+  return {
+    ok: true,
+    status: result.status,
+    video_id: result.event.video_id,
+    action: result.event.action,
+    accepted: result.event.accepted,
+    preference_signal: result.event.preference_signal
+  };
+}
+
+async function runReport() {
+  const report = await generateExperimentReport(ledger);
+  const reportPath = resolve(harnessDir, "reports/experiment-summary.json");
+  await writeAggregateReport(reportPath, report);
+  return { ok: true, report_path: reportPath, report };
+}
+
+async function runCleanup(args) {
+  if (!args["decision-at"]) throw new Error("cleanup 必须提供 --decision-at <ISO时间>");
+  const report = await generateExperimentReport(ledger);
+  const reportPath = resolve(harnessDir, "reports/experiment-summary.json");
+  await writeAggregateReport(reportPath, report);
+  const cleanup = await cleanupRawDataAfterDecision(ledger, { decisionAt: args["decision-at"], now: args.now });
+  return { ok: true, report_path: reportPath, ...cleanup };
+}
+
+async function loadProfile(profileId) {
+  let profiles;
+  try {
+    profiles = await readJson(profilePath, "用户画像");
+  } catch (error) {
+    const profile = normalizeUserProfile({ ...DEFAULT_USER_PROFILE, profile_id: profileId, name: "降级默认画像" });
+    return { profile, degraded: true, warning: `画像文件不可用，已使用默认画像：${error.message}` };
+  }
+  const profile = profiles.find((item) => item.profile_id === profileId);
+  if (!profile) throw new Error(`找不到用户画像：${profileId}`);
+  return { profile, degraded: false, warning: null };
+}
+
+async function readJson(path, label) {
+  try {
+    return JSON.parse(await readFile(path, "utf8"));
+  } catch (error) {
+    throw new Error(`无法读取${label}（${path}）：${error.message}`);
+  }
+}
+
+async function readStdinJson() {
+  let raw = "";
+  process.stdin.setEncoding("utf8");
+  for await (const chunk of process.stdin) raw += chunk;
+  if (!raw.trim()) throw new Error("记录命令必须从 stdin 传入 JSON");
+  try {
+    return JSON.parse(raw);
+  } catch (error) {
+    throw new Error(`stdin 不是合法 JSON：${error.message}`);
+  }
+}
+
+function parseArgs(items) {
+  const output = {};
+  for (let index = 0; index < items.length; index += 2) {
+    const key = items[index];
+    const value = items[index + 1];
+    if (!key?.startsWith("--") || value === undefined || value.startsWith("--")) throw new Error(`参数格式无效：${key ?? "<空>"}`);
+    output[key.slice(2)] = value;
+  }
+  return output;
+}
+
+function requireFields(value, fields) {
+  for (const field of fields) if (!value?.[field]) throw new Error(`缺少字段：${field}`);
+}
+
+function feedbackStatePath(profileId) {
+  if (!/^[0-9A-Za-z_-]+$/.test(profileId)) throw new Error("profile_id 格式无效");
+  return resolve(stateDir, `.feedback-state.${profileId}.json`);
+}
+
+async function readGitCommit() {
+  try {
+    const { stdout } = await execFileAsync("git", ["rev-parse", "HEAD"], { cwd: rootDir });
+    return stdout.trim();
+  } catch {
+    return "unknown";
+  }
+}
+
+function helpOutput() {
+  return {
+    ok: true,
+    commands: {
+      prepare: "harness prepare --profile <id|alias> --scene <id|alias> --mode <technical-shadow|blind-choice|production>",
+      "record-selection": "JSON stdin: request_id,event_id,video_id,reason,latency_ms",
+      "record-delivery": "JSON stdin: request_id,event_id,video_id 或 blind_choice",
+      "record-feedback": "JSON stdin: request_id,event_id,action,video_id(可选)",
+      report: "生成去标识汇总报告",
+      cleanup: "cleanup --decision-at <ISO时间> [--now <ISO时间>]"
+    }
+  };
+}

@@ -53,3 +53,13 @@
 - 本地保留：原始输入、7天标签缓存、画像周快照和变化报告均由 `.gitignore` 排除；活动画像仍保存在 `data/user-profiles.json`。
 - 用户控制：CLI 可以查看四层权重、手动覆盖、添加回避项，并用 `--confirm-delete` 删除活动画像、反馈状态以及历史快照/变化报告中的对应记录。
 - 失败边界：模型不可用或超出2美元成本上限时使用本地规则；任何失败都不删除或覆盖仍有效的旧画像。
+
+## TASK-008 挽具实验数据边界
+
+- 请求快照只保存推荐所需的公开候选信息、200～400 字画像摘要、匿名 profile/scene ID、算法版本和 eligible hash；不保存 UID、Cookie、Token、私信或完整画像。
+- `requests/<request_id>.json` 使用 `wx` 一次创建并设为 0600；`events/<request_id>.jsonl` 只追加 selection、delivery 和 feedback。正式目录被 Git 忽略。
+- Hermes 只接收 prepare 输出，不把完整画像、请求快照、甲乙内部映射或内部评分写入长期 memory。
+- 测试适配器必须通过 `BILIBILI_CURATOR_HARNESS_DIR` 和 `BILIBILI_CURATOR_STATE_DIR` 使用隔离目录，测试日志不得混入真实实验。
+- 汇总报告长期保留时去除 request_id、标题、画像摘要和候选明细；`neither`、A/B 胜负和可靠性只保存聚合数量或比例。
+- 最终裁决后原始请求与事件仍保留 30 天；清理命令不足 30 天会拒绝执行。Path A 代码保留 3 个月是独立的软件回退要求。
+- `record-selection` 不修改生产反馈；隐藏候选不更新推荐次数、播放、skip 或画像。只有实际 delivery 的视频和后续明确行为可以进入状态机。

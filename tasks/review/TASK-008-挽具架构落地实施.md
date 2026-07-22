@@ -1,9 +1,9 @@
-# 任务卡：挽具架构落地实施 — 配件接口 + 影子对比 + 画像拆分 + 模块拆除
+# 任务卡：挽具架构落地实施 — 基线冻结 + CLI + 真实实验挽具
 
 **任务编号**：TASK-008
 **任务标题**：挽具架构落地实施（合并原 TASK-008/009/010）
-**状态**：IN_PROGRESS
-**当前负责人**：ChatGPT（开发工程师）
+**状态**：READY_FOR_REVIEW
+**当前负责人**：技术负责人（代码复审）/ QA Agent（独立验证）
 **创建日期**：2026-07-22
 **合并日期**：2026-07-22
 **上游依据**：三方独立评估完成 + 产品负责人拍板决议（马车配件三原则 + 废弃打分引擎加权部分）
@@ -89,10 +89,10 @@
 ### 使用场景
 
 每次用户请求推荐时：
-1. 工具接口 `prepare_recommendation` 内部完成：读画像 → 硬约束过滤 → 简化排序 → 输出 Top-10 候选 + Path A 基线 Top-1
+1. CLI `prepare` 内部完成：读画像 → 唯一资格判断 → A/B 分叉排序 → 输出独立 Path B Top-10 + Path A Top-1/Top-5
 2. Hermes 在自己的会话中读取候选 + memory 画像摘要 → 终选 1 个 → 附推荐理由
-3. Hermes 将选择结果回写 `record_selection` 接口
-4. 影子对比期：工具自动记录 Path A 基线和 Path B 结果到日志，供后续裁决
+3. Hermes 将选择结果回写 `record-selection`，真正展示后再回写 `record-delivery`
+4. 后续行为回写 `record-feedback`；请求快照和 append-only 事件用于裁决
 
 ### 本次范围
 
@@ -103,10 +103,11 @@
 开发工程师在仓库内完成所有确定性工具，不需要真实 Hermes 可调用：
 
 1. **画像摘要纯函数**：实现 `generateProfileSummary(profile): string`，完整画像 → 200-400 字摘要
-2. **门面接口 `prepare_recommendation`**：封装内部 7 个模块（读画像、读反馈状态、硬约束过滤、简化排序、多样化召回、生成基线 Top-1），对外输出结构化 JSON
-3. **记录接口 `record_selection`**：记录 Hermes 选择（含 request_id、video_id、推荐理由），验证所选视频属于本次候选集
-4. **反馈接口 `record_feedback`**：记录用户行为（接受/换一个/like/dislike），内部调用反馈状态机
-5. **影子日志**：`prepare_recommendation` 自动记录 Path A 基线到影子日志目录
+2. **门面接口 `prepare`**：封装内部模块，对外输出 200～400 字摘要、共享 eligible hash、独立 B Top-10、A Top-1/Top-5 和版本
+3. **记录接口 `record-selection`**：记录 Hermes 选择并生成中性展示结构，验证候选合法性
+4. **展示接口 `record-delivery`**：只记录真正展示的视频为 shown，并调用 `recordRecommendation`
+5. **反馈接口 `record-feedback`**：明确分离 accepted 行为与 like/dislike/skip 等偏好信号
+6. **请求账本**：不可变 JSON 请求快照 + append-only JSONL 事件 + 去标识汇总报告
 6. **自动测试**：schema 校验、边界条件、超时降级、非法输入、端到端链路
 
 > ⚠️ 此阶段可使用测试适配器验证接口闭环，但测试数据不得计入真实影子样本。
@@ -115,12 +116,12 @@
 
 工具就绪后，在真实 Hermes 环境中集成：
 
-1. Hermes Skill 调用 `prepare_recommendation` 获取候选
+1. Hermes Skill 调用 `prepare` 获取候选
 2. Hermes 使用当前对话上下文 + memory 画像摘要 + 候选信息做终选（终选发生在 Hermes 会话层，不在 Node.js 内部）
-3. Hermes 将选择回写 `record_selection`
-4. 用户反馈通过 Hermes 对话触发 `record_feedback`
+3. Hermes 将选择回写 `record-selection`，展示回写 `record-delivery`
+4. 用户后续明确行为通过 Hermes 对话触发 `record-feedback`
 5. Hermes 超时 / 输出不合格 / 选择候选外 ID → 降级展示 Path A 基线 Top-1
-6. 收集 20-30 次真实推荐数据（约 2-4 周），用户结果来自产品负责人实际使用
+6. 先运行 5 次技术影子，再收集 20～40 次真实推荐，最多 4 周；用户结果来自产品负责人实际使用
 
 #### 关键约束
 
@@ -144,17 +145,17 @@
 **阶段 A 完成标准**（开发工程师交付、技术负责人审核）：
 
 1. `generateProfileSummary` 可生成 200-400 字摘要，与完整画像 Top-5 主题排序一致性 > 0.8
-2. `prepare_recommendation` 输出结构化 JSON：含 request_id、scene、profile_summary、Top-10 candidates、Path A baseline、warnings
-3. `record_selection` 可记录选择，拒绝候选集之外的 video_id
-4. `record_feedback` 可记录用户行为，反馈状态机幂等性保持
-5. Path A 旧链路完整可运行，所有现有测试继续通过
-6. 影子日志自动记录 Path A 基线到 `data/shadow-comparison/`
-7. 自动测试覆盖：schema 校验、边界条件、超时降级、非法输入
+2. `prepare` 输出完整 JSON 契约：独立 B Top-10、A Top-1/Top-5、eligible hash、版本、warnings 和降级状态
+3. `record-selection` 拒绝候选外 ID，`record-delivery` 只记录 shown，`record-feedback` 分离 accepted 与偏好
+4. `wx` 请求快照、JSONL 事件、event_id 幂等和冲突终态拒绝全部通过测试
+5. Path A 冻结快照与原 189 项回归全部通过；新增 TASK-008 测试后全量 201/201
+6. 测试适配器与正式日志目录隔离；汇总报告去标识且清理后仍可读
+7. CLI 对空池、损坏画像、超时和非法输入均有明确降级/非零退出码
 
 **阶段 B 完成标准**（需产品负责人实际使用）：
 
-1. Hermes Skill 可调用 `prepare_recommendation` 并完成终选
-2. 影子对比跑完 20-30 次真实推荐（用户结果来自实际使用，非脚本模拟）
+1. Hermes Skill 可调用 `prepare` 并完成终选/选择/展示/反馈闭环
+2. 影子对比按 5 次技术影子 + 20～40 次真实推荐执行（用户结果来自实际使用，非脚本模拟）
 3. 影子对比结论明确，技术负责人提交数据+建议，供产品负责人裁决
 4. Hermes 降级（超时/不合格/候选外ID）回退 Path A Top-1 至少验证 1 次
 
@@ -162,9 +163,9 @@
 
 ### 自动反馈
 
-- 画像摘要由工具纯函数生成，随 `prepare_recommendation` 返回给 Hermes
+- 画像摘要由工具纯函数生成，随 `prepare` 返回给 Hermes
 - Hermes 自行决定是否同步到 memory（memory 写入失败不阻塞推荐）
-- 用户行为（接受/换一个/like/dislike）通过 `record_feedback` 记录到反馈状态机
+- 选择、展示和后续反馈分别通过 `record-selection`、`record-delivery`、`record-feedback` 记录
 
 ### 隐私边界
 
@@ -194,138 +195,36 @@
 
 > 技术方案基于 `docs/HARNESS_ARCHITECTURE.md`（定稿设计）+ 开发工程师审阅反馈（`docs/TASK-008-CODEX-ARCHITECTURE-REVIEW.md`）+ 技术负责人复审，重新设计。
 
-### 架构核心变更：门面接口模式
+### 架构核心变更：薄 Skill + 确定性 CLI
 
-7 个内部模块继续作为代码库内部实现。但对 Hermes Skill 只暴露 3-4 个业务门面接口，Skill 不需要了解内部模块的调用顺序、数据 schema 和降级关系。
-
-```
-  7 个内部模块（工具内部实现）          3-4 个业务接口（Skill 公共接口）
-  ┌──────────────────────────┐      ┌─────────────────────────────┐
-  │ B站采集 + 内容池           │      │                             │
-  │ 规则标注                  │      │  prepare_recommendation     │
-  │ LLM 批量标注              │ ──→  │  record_selection           │
-  │ 词表                     │      │  record_feedback            │
-  │ 硬约束过滤 + 多样化召回     │      │  refresh_pool (定时)        │
-  │ 反馈状态机                │      │                             │
-  │ 完整画像存储              │      └─────────────────────────────┘
-  └──────────────────────────┘                  │
-                                                ▼
-                                          Hermes Skill
-                                        （薄编排层）
-```
-
-### 推荐链路（影子对比期）
+7 个内部模块继续作为仓库实现；Hermes 只编排 4 个 JSON CLI 动作，不了解内部 schema 和调用顺序。
 
 ```
-                      prepare_recommendation 内部
-                              │
-          ┌───────────────────┼───────────────────┐
-          ▼                                        ▼
-      Path A（基线）                           Path B（候选）
-      旧5维加权打分                            硬约束 → 简化排序
-      全程保留不动                             → Top-10 候选
-          │                                        │
-          ▼                                        ▼
-    baseline.top1                            candidates[10]
-    baseline.score                           + profile_summary
-    baseline.breakdown                       + request_id
-          │                                        │
-          └────────────── 一起返回 ─────────────────┘
-                              │
-                              ▼
-                    Hermes 在会话层终选
-                    （不在 Node.js 内部）
-                              │
-                              ▼
-                     record_selection
-                     record_feedback
-                              │
-                              ▼
-                       shadow 日志记录
+内容池 + 画像 + 反馈
+        │
+        ▼
+prepare ── 唯一 evaluateEligibility ── shared eligible snapshot
+        │                              │
+        ├─ Path A 冻结 Top-1/Top-5     └─ Path B 独立 Top-10
+        │                                      │
+        └──────────────► 真实 Hermes 终选 ◄─────┘
+                             │
+                     record-selection
+                             │
+                     record-delivery (shown)
+                             │
+                     record-feedback
 ```
 
-### 门面接口契约
+### CLI 契约
 
-#### `prepare_recommendation(sceneId, options?)`
+- `prepare`：输出 `request_id`、200～400 字摘要、eligible count/hash、独立 B Top-10、A Top-1/Top-5、基线自然覆盖率、版本、warnings 和降级状态；同时以 `wx`/0600 创建不可变请求快照。
+- `record-selection`：JSON stdin，校验 B 候选和非空理由；记录合法/非法/超时尝试。匿名双选只返回中性甲乙展示结构，不泄露路径、排名或分数。
+- `record-delivery`：JSON stdin，只接受当前展示模式允许的视频或 `neither`；选中视频调用 `recordRecommendation`，事件状态为 shown、accepted=false。
+- `record-feedback`：JSON stdin；opened/played/confirmed 才派生 accepted，like/dislike/skip/not_fit_scene/later 作为独立偏好信号，24 小时后才允许 unknown。
+- 现有 `update-pool`：继续负责内容池刷新，不在挽具 CLI 中重复开发。
 
-```
-输出：
-  {
-    request_id: "rec_20260722_xxx",       // 唯一请求标识
-    scene: { id, name, description },     // 当前场景
-    profile_summary: "200-400字摘要...",   // 由 generateProfileSummary 生成
-    candidates: [                          // Path B: Top-10 候选
-      {
-        rank: 1,
-        video_id: "BV...",
-        title: "...",
-        uploader: "...",
-        duration_min: 22,
-        topics: ["AI", "科技"],
-        content_types: ["深度分析"],
-        quality_score: 0.72,
-        simple_score: 0.68               // sceneFit×0.6 + quality×0.3 + freshness×0.1
-      },
-      ...
-    ],
-    baseline: {                           // Path A: 旧引擎 Top-1
-      video_id: "BV...",
-      score: 0.847,
-      breakdown: { user_profile, scene_fit, quality, freshness, novelty }
-    },
-    warnings: []                          // 异常信息
-  }
-
-内部调用链（Skill 不可见）：
-  读画像 → 读反馈状态 → 硬约束过滤 → 多样化召回
-  → Path A: scoreVideoForScene → Top-1 基线
-  → Path B: simplifiedSort → Top-10 候选
-  → 生成画像摘要 → 组装输出
-
-降级路径：
-  画像文件损坏 → 使用 DEFAULT_USER_PROFILE
-  内容池为空  → 返回 warnings + 空候选
-  Path A 异常 → baseline 标记 degraded，Path B 正常返回
-```
-
-#### `record_selection(selection)`
-
-```
-输入：
-  {
-    request_id: "rec_20260722_xxx",       // 必须匹配 prepare 返回的 ID
-    video_id: "BV...",                    // 必须属于本次 candidates
-    reason: "结合通勤场景和AI偏好..."      // Hermes 的终选理由
-  }
-
-校验：
-  - request_id 必须存在且未过期
-  - video_id 必须在本次 candidates 列表中（否则拒绝记录并返回 baseline）
-  - reason 必须非空
-
-输出：
-  { recorded: true, shadow_log_path: "..." }
-
-降级路径：
-  video_id 不在候选集 → 拒绝，返回 baseline.video_id 作为降级推荐
-```
-
-#### `record_feedback(feedback)`
-
-```
-输入：
-  {
-    request_id: "rec_20260722_xxx",
-    action: "like" | "dislike" | "skip" | "not_fit_scene" | "played" | "accepted"
-  }
-
-内部调用：
-  反馈状态机 applyFeedback / recordRecommendation / recordPlayback
-  （幂等、skip 3轮倒计时、like/dislike 加减分）
-
-输出：
-  { recorded: true }
-```
+账本后续事件写入 `events/<request_id>.jsonl`，每个事件必须有 event_id；同 ID 同内容幂等，不同内容或冲突终态拒绝。选择有效期 30 分钟，反馈允许 7 天补录。详细调用示例见 `docs/HERMES_SKILL_INTEGRATION.md`。
 
 ### 开发任务拆分
 
@@ -333,12 +232,12 @@
 
 | # | 内容 | 估算 | 前置依赖 | 执行者 |
 |---|------|------|----------|--------|
-| A1 | 实现 `generateProfileSummary` 纯函数 + 测试 | 0.5 天 | 无 | ChatGPT |
-| A2 | 实现 `prepare_recommendation` 门面接口 + 测试 | 1.5 天 | A1 | ChatGPT |
-| A3 | 实现 `record_selection` 接口 + 候选集校验 + 测试 | 0.5 天 | A2 | ChatGPT |
-| A4 | 实现/整理 `record_feedback` 接口 + 测试 | 0.5 天 | 无 | ChatGPT |
-| A5 | 影子日志自动记录（集成到 prepare_recommendation） | 0.5 天 | A2 | ChatGPT |
-| A6 | 端到端测试 + 测试适配器（模拟 Hermes 调用闭环） | 1 天 | A1-A5 | ChatGPT |
+| A1 | 实现 `generateProfileSummary` 纯函数 + 测试 | ✅ 完成 | 无 | ChatGPT |
+| A2 | 实现 `prepare` 门面接口 + 测试 | ✅ 完成 | A1 | ChatGPT |
+| A3 | 实现 `record-selection` + 候选集校验 | ✅ 完成 | A2 | ChatGPT |
+| A4 | 实现 `record-delivery` + shown 语义 | ✅ 完成 | A3 | ChatGPT |
+| A5 | 实现 `record-feedback` + accepted/偏好分离 | ✅ 完成 | A4 | ChatGPT |
+| A6 | 请求账本、报告、清理、端到端测试适配器 | ✅ 完成 | A1-A5 | ChatGPT |
 
 **阶段 A 估算**：约 4.5 个开发日
 
@@ -348,7 +247,7 @@
 |---|------|------|----------|--------|
 | B1 | Hermes Skill 配置（调用 prepare → 终选 → record） | 1 天 | 阶段 A 全部 | 产品负责人 + Hermes |
 | B2 | 降级验证（Hermes 超时/不合格/候选外ID → Path A） | 0.5 天 | B1 | ChatGPT |
-| B3 | 影子对比执行（20-30 次真实推荐） | 2-4 周 | B1 | 产品负责人实际使用 |
+| B3 | 5 次技术影子 + 20～40 次匿名双选 | 最多 4 周 | B1 | 产品负责人实际使用 |
 | B4 | 影子对比统计报告 | 0.5 天 | B3 | ChatGPT |
 
 #### 阶段 C：裁决与执行（待阶段 B 完成后）
@@ -369,17 +268,20 @@
 **阶段 A 测试（自动化，开发工程师负责）**：
 
 - 画像摘要：输入 3 个测试画像，输出 200-400 字，Top-5 主题排序一致性 > 0.8
-- `prepare_recommendation`：
+- `prepare`：
   - 输出 JSON 结构完整（request_id、candidates、baseline 均存在）
   - candidates 数量 ≤ 10，每条含必需字段
   - baseline 来自旧 5 维打分引擎（验证打分引擎仍正常运行）
   - 内容池为空时返回 warnings + 空候选（不崩溃）
-- `record_selection`：
+- `record-selection`：
   - 候选内 video_id → 记录成功
   - 候选外 video_id → 拒绝，返回 baseline
   - request_id 不匹配 → 拒绝
   - reason 为空 → 拒绝
-- `record_feedback`：
+- `record-delivery` / `record-feedback`：
+  - delivery 只写 shown，不能自动写 accepted
+  - 隐藏候选不得更新推荐次数或画像
+  - opened/played/confirmed 与偏好动作语义分离
   - 反馈幂等性：10× like = 1× like
   - skip 3 轮倒计时正确递减
   - dislike → 后续 prepare 不再出现该视频
@@ -398,14 +300,14 @@
 
 | 场景 | 降级方案 |
 |------|----------|
-| Hermes 终选超时（>30s） | 展示 Path A baseline Top-1 |
+| Hermes 终选超时 | 计入可靠性分母并展示 Path A baseline Top-1 |
 | Hermes 输出不合格（无法解析） | 展示 Path A baseline Top-1 |
 | Hermes 选择候选外 video_id | 拒绝记录，展示 Path A baseline Top-1 |
-| 画像摘要生成失败 | 使用完整画像的 Top-5 主题临时生成 |
+| 画像摘要生成失败 | 使用默认画像生成保守摘要；prepare 标记 degraded |
 | 画像文件损坏 | 使用 DEFAULT_USER_PROFILE |
 | 内容池为空 | 返回 warnings，无推荐 |
-| Path A 打分引擎异常 | baseline 标记 degraded，Path B 候选正常返回 |
-| 影子日志写入失败 | 不阻塞推荐流程，错误计入 errors.log |
+| prepare 内部或账本创建失败 | CLI 返回非零；Hermes 不展示半成品，改用现有 Path A 推荐入口 |
+| 事件追加失败 | 不推断记录成功；复用同一 event_id 重试，仍失败则保留 Path A/已展示事实并人工检查 |
 
 ### 技术方案批准
 
@@ -433,6 +335,7 @@
 | 2026-07-22 | 产品负责人 | 模块拆除推迟到影子对比验证通过后；本次只做画像拆分 + 打分引擎废弃 + 影子对比 | 先验证，后拆模块 |
 | 2026-07-22 | 开发工程师（ChatGPT） | 提交架构审阅反馈：3 条核心建议 | 见 `docs/TASK-008-CODEX-ARCHITECTURE-REVIEW.md` |
 | 2026-07-22 | 技术负责人（Claude Code） | 复审采纳开发工程师建议，重写技术方案 | 原方案存在 3 处自相矛盾（见下方变更说明） |
+| 2026-07-22 | 开发工程师（ChatGPT） | 完成阶段 A，实现 CLI、共享资格、请求账本、报告和集成说明；201/201 测试通过 | 进入技术复审和独立 QA，不伪造阶段 B 数据 |
 
 ---
 

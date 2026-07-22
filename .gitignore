@@ -16,3 +16,4 @@ data/user-data/*.json
 .hermes/
 data/user-profiles-history/
 data/.profile-tag-cache.json
+data/shadow-comparison/formal/
