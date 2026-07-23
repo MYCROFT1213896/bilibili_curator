@@ -14,7 +14,7 @@
 
 ## 当前阶段
 
-🔍 **TASK-006 与 TASK-008 的代码 QA 已通过，均等待 Hermes 实机阶段**。ChatGPT 已完成问题复现、修复、独立子 Agent 复审和全量回归；自动测试不能代替授权真实画像检查或真实 Hermes 会话实验，所以两项任务仍为 `IN_PROGRESS`。
+🧪 **TASK-006 已完成，当前重点是 TASK-008 的真实 Hermes 实验**。TASK-006 的代码 QA 和四项授权实机门槛均已通过；本地规则标签较粗和直播异常时长作为独立的 TASK-011 待办，不阻塞结构化画像任务完成。
 
 ## 任务状态
 
@@ -22,9 +22,10 @@
 |------|------|--------|--------|
 | TASK-001～004 | ✅ COMPLETED | — | 已归档 |
 | TASK-005：用户画像构建与维护 | ✅ COMPLETED | — | 已归档 |
-| TASK-006：画像标签结构化升级 | 🔧 IN_PROGRESS | ChatGPT + Hermes | 代码 QA 通过；Hermes 用授权真实画像检查层级树、口味语义和场景差异 |
+| TASK-006：画像标签结构化升级 | ✅ COMPLETED | — | 代码 QA 与 Hermes 四项实机门槛均通过 |
 | TASK-007：采集层供给优化 | 📋 BACKLOG | ChatGPT | 待分配 |
 | TASK-008：挽具架构落地实施 | 🔧 IN_PROGRESS | ChatGPT + Hermes | 阶段 A 代码 QA 通过；Hermes 执行 B1 技术影子和 B2 匿名双选 |
+| TASK-011：用户画像标签质量评估与可选 AI 增强 | 📋 BACKLOG | ChatGPT | 待产品负责人批准阶段 1；当前不调用外部 LLM API |
 
 ## TASK-008 已批准边界（不变）
 
@@ -54,6 +55,6 @@
 
 ## 下一步
 
-1. Hermes 先完成 TASK-006 的授权真实画像展示与场景差异检查。
-2. Hermes 按 `docs/HERMES_SKILL_INTEGRATION.md` 为 TASK-008 跑 5 次技术影子，四个场景各至少一次。
-3. 技术影子通过后再启动 20～40 次真实匿名双选。达到样本和可靠性门槛前，不退役 Path A。
+1. Hermes 按 `docs/HERMES_SKILL_INTEGRATION.md` 为 TASK-008 跑 5 次技术影子，四个场景各至少一次。
+2. 技术影子通过后再启动 20～40 次真实匿名双选。达到样本和可靠性门槛前，不退役 Path A。
+3. TASK-011 保持 BACKLOG；产品负责人完成 TASK-008 验收后，再决定是否启动画像质量量化与本地 AI 路线评估。
