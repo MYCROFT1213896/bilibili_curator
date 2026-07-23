@@ -1,4 +1,5 @@
 .DS_Store
+.worktrees/
 .env
 .env.*
 !.env.example
@@ -17,3 +18,6 @@ data/user-data/*.json
 data/user-profiles-history/
 data/.profile-tag-cache.json
 data/shadow-comparison/formal/
+data/content-pool-real.json
+data/real-user-profile.json
+data/*.json.backup

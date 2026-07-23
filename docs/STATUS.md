@@ -14,7 +14,7 @@
 
 ## 当前阶段
 
-🧪 **TASK-006 已完成，当前重点是 TASK-008 的真实 Hermes 实验**。TASK-006 的代码 QA 和四项授权实机门槛均已通过；本地规则标签较粗和直播异常时长作为独立的 TASK-011 待办，不阻塞结构化画像任务完成。
+✅ **TASK-006、TASK-008 均已完成。** 产品负责人基于投入产出判断，选定 Path B（简化排序 + Hermes 终选）作为默认路线；这不代表 Path B 已经完美或完成统计证明。Path A 保留为回退，后续资源转向其他优先级任务。
 
 ## 任务状态
 
@@ -24,18 +24,18 @@
 | TASK-005：用户画像构建与维护 | ✅ COMPLETED | — | 已归档 |
 | TASK-006：画像标签结构化升级 | ✅ COMPLETED | — | 代码 QA 与 Hermes 四项实机门槛均通过 |
 | TASK-007：采集层供给优化 | 📋 BACKLOG | ChatGPT | 待分配 |
-| TASK-008：挽具架构落地实施 | 🔧 IN_PROGRESS | ChatGPT + Hermes | 阶段 A 代码 QA 通过；Hermes 执行 B1 技术影子和 B2 匿名双选 |
-| TASK-011：用户画像标签质量评估与可选 AI 增强 | 📋 BACKLOG | ChatGPT | 待产品负责人批准阶段 1；当前不调用外部 LLM API |
+| TASK-008：挽具架构落地实施 | ✅ COMPLETED | — | Path B 已被选为默认路线；Path A 保留 3 个月回退 |
+| TASK-011：用户画像标签质量评估与可选 AI 增强 | 📋 BACKLOG | ChatGPT | 待产品负责人批准阶段 1 |
 
-## TASK-008 已批准边界（不变）
+## TASK-008 完成后的运行边界
 
-1. Path A 的资格规则、五维权重和排序行为已在提交 `93f4b8b` 重新冻结；真实实验期不再修改。
+1. Path A 的资格规则、五维权重和排序行为已在提交 `93f4b8b` 重新冻结；当前仅作为故障回退，不在本次合并中删除。
 2. Path A 与 Path B 共用唯一资格判断和同一份 eligible snapshot。
 3. Path B 只做简化排序并输出独立 Top-10；不强制注入 Path A Top-1，而是记录自然覆盖率与排名。
 4. Hermes 终选发生在真实 Hermes 会话层；仓库只交付 JSON CLI、账本、报告工具和集成说明。
 5. `record-selection`、`record-delivery`、`record-feedback` 分离；展示不等于 accepted。
-6. profile visualizer、scheduler、weekly refresh 和 Path A 在本次实验裁决前均不得删除。
-7. 技术影子与匿名双选必须使用真实 Hermes 和真实使用结果。
+6. profile visualizer、scheduler、weekly refresh 和 Path A 均保留；任何物理删除需要另行批准。
+7. 原影子实验规则和证据限制继续保留在任务卡与汇总报告中，不把产品裁决表述为完整统计验证。
 
 ## 复审与 QA 证据
 
@@ -55,6 +55,6 @@
 
 ## 下一步
 
-1. Hermes 按 `docs/HERMES_SKILL_INTEGRATION.md` 为 TASK-008 跑 5 次技术影子，四个场景各至少一次。
-2. 技术影子通过后再启动 20～40 次真实匿名双选。达到样本和可靠性门槛前，不退役 Path A。
-3. TASK-011 保持 BACKLOG；产品负责人完成 TASK-008 验收后，再决定是否启动画像质量量化与本地 AI 路线评估。
+1. Hermes 默认使用 Path B；超时、非法输出或候选不可用时回退 Path A。
+2. Path A 保留至 2026-10-23，届时另行评估是否继续保留或批准物理删除。
+3. TASK-011 保持 BACKLOG，后续由产品负责人决定是否启动画像质量量化与可选 AI 增强。

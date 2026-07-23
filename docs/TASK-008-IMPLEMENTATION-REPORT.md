@@ -1,10 +1,10 @@
-# TASK-008 阶段 A 实施与 QA 报告
+# TASK-008 实施与 QA 报告
 
 日期：2026-07-23
 
 负责人：ChatGPT
 
-状态：阶段 A 代码 QA 通过；真实 Hermes 阶段 B 尚未执行，任务保持 `IN_PROGRESS`
+状态：`COMPLETED`。阶段 A 代码 QA 通过；阶段 B 提供方向性实机结果但正式证据未完整闭环，产品负责人接受剩余风险并选定 Path B。
 
 ## 1. 基线与冻结
 
@@ -71,7 +71,7 @@ function coverage 94.15%
 
 QA 过程中发现的问题均已修复；没有剩余代码级 P0/P1。
 
-## 4. 尚未执行
+## 4. 原计划中未完整闭环的阶段 B
 
 以下事项不能由脚本伪造：
 
@@ -80,7 +80,9 @@ QA 过程中发现的问题均已修复；没有剩余代码级 P0/P1。
 3. 20～40 次真实匿名双选及用户选择。
 4. ChatGPT 复核真实汇总报告，产品负责人最终裁决。
 
-Path A、profile visualizer、scheduler 和 weekly refresh 均未删除。即使最终建议退役 Path A，也只先切为非默认可选路径并保留 3 个月；物理删除需另行批准。
+产品负责人于 2026-07-23 判断继续比较 A/B 的边际收益低于投入，停止追加轮次并选定 Path B 为默认路线。该裁决不代表 Path B 已经完美或完成统计证明；正式汇总的 `insufficient-evidence` 限制继续保留。
+
+Path A、profile visualizer、scheduler 和 weekly refresh 均未删除。Path A 保留至 2026-10-23 作为故障回退；物理删除需另行批准。
 
 ## 5. 已知取舍
 

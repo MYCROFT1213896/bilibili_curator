@@ -70,9 +70,9 @@ CLI 可从当前进程或项目根目录 `.env` 读取三个 LLM 白名单配置
 
 正式链路：
 
-`prepare → 唯一资格判断 → 同一 eligible snapshot → Path A 冻结基线 + Path B 简化 Top-10 → 真实 Hermes 终选 → record-selection → record-delivery(shown) → record-feedback`
+`prepare → 唯一资格判断 → 同一 eligible snapshot → Path B 简化 Top-10 → 真实 Hermes 终选 → record-selection → record-delivery(shown) → record-feedback；异常时使用同一请求中的 Path A baseline 回退`
 
-- `recommender.mjs`：Path A 继续使用原五维加权行为；`evaluateEligibility` 是 A/B 唯一运行时资格真相源，quality、freshness、scene fit 子分导出供 Path B 复用。
+- `recommender.mjs`：Path A 保留原五维加权行为作为故障回退；`evaluateEligibility` 是 A/B 唯一运行时资格真相源，quality、freshness、scene fit 子分导出供 Path B 复用。
 - `path-b-pipeline.mjs`：只对共享 eligible snapshot 按 `scene_fit×0.60 + quality×0.30 + freshness×0.10` 排序；不包含 LLM 调用，不注入 Path A Top-1。
 - `harness-service.mjs`：生成 200～400 字画像摘要、独立 Path B Top-10、Path A Top-1/Top-5、eligible hash、版本与降级信息。
 - `request-ledger.mjs`：请求以 `wx`/0600 一次创建，后续 selection、delivery、feedback 以 JSONL 追加；按 event_id 幂等，不实现跨进程锁。
@@ -80,4 +80,4 @@ CLI 可从当前进程或项目根目录 `.env` 读取三个 LLM 白名单配置
 - `experiment-report.mjs`：生成不含 request_id、标题和画像摘要的汇总报告，执行 20 轮低分歧暂停、40 轮/4 周停止和批准后的 30 天清理门槛。
 - `tools/harness-cli.mjs`：唯一 Hermes 集成入口；stdout 只输出 JSON，诊断写 stderr。现有 `update-pool` 保持独立，不重复实现。
 
-Path A、profile visualizer、scheduler 和 weekly refresh 在真实实验裁决前全部冻结。仓库不在 Node.js 内模拟 Hermes；具体接入见 `docs/HERMES_SKILL_INTEGRATION.md`。
+2026-07-23 产品负责人选定 Path B 为默认路线，Path A 保留 3 个月作为故障回退；这是一项投入产出裁决，不代表完成统计证明。profile visualizer、scheduler 和 weekly refresh 均继续保留。仓库不在 Node.js 内模拟 Hermes；具体接入见 `docs/HERMES_SKILL_INTEGRATION.md`。

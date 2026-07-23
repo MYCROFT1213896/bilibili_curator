@@ -4,6 +4,8 @@
 > 设计任务编号：TASK-009 | 设计者：技术负责人（Claude Code）| 日期：2026-07-22
 
 > **QA 更新（2026-07-23）**：ChatGPT 完成代码复审和独立子 Agent QA。实际接口为 `tools/harness-cli.mjs` 的 `prepare`、`record-selection`、`record-delivery`、`record-feedback`；请求采用不可变 JSON 快照与 append-only JSONL 事件。旧版“单文件影子日志、Node.js 内模拟 Hermes、20～30 次一致率裁决”等段落若与本文 §2.4～§2.6、§4 或 `docs/HERMES_SKILL_INTEGRATION.md` 冲突，以更新后的章节和集成说明为准。
+>
+> **最终路线裁决（2026-07-23）**：产品负责人基于投入产出判断，停止继续追加 A/B 轮次并选定 Path B 为默认路线；Path A 保留 3 个月作为故障回退。正式汇总的证据限制继续有效，本裁决不等于宣称 Path B 完美或完成统计证明。本文的影子实验章节保留为历史验证协议。
 
 **顶层约束（来自 TASK-008 产品共识，不可逾越）**：
 
@@ -353,7 +355,7 @@ LLM 输出校验：
 ```
 反馈写入：
   applyFeedback(feedbackState, { profileId, sceneId, video, action })
-  
+
   action 语义：
     "like"           → content_feedback = "like"，加分 +0.05（幂等：已 like 不重复）
     "dislike"        → content_feedback = "dislike"，硬排除（幂等）
@@ -364,7 +366,7 @@ LLM 输出校验：
 
 推荐记录：
   recordRecommendation(feedbackState, { profileId, sceneId, video })
-  
+
   效果：
     recommendation_round += 1
     last_recommended_by_scene[sceneId] = { videoId, round, timestamp }
@@ -372,14 +374,14 @@ LLM 输出校验：
 
 播放记录：
   recordPlayback(feedbackState, { profileId, video })
-  
+
   效果：
     delivery_status = "played"
 
 信号提取（供画像/推荐使用）：
   deriveUserFeedbackSignals(feedbackState)
   → { liked_uploaders, disliked_uploaders, liked_topics, ... }
-  
+
   deriveSceneFeedbackSummary(feedbackState, sceneId)
   → { not_fit_videos, scene_penalty_tags, ... }
 
@@ -518,7 +520,7 @@ LLM 输出校验：
 
 ---
 
-## §2 影子对比方案
+## §2 影子对比方案（历史验证协议）
 
 ### 2.1 对比协议
 
@@ -543,13 +545,13 @@ prepare
                        record-feedback
 ```
 
-**Path A（基线 — 现有链路）**：
+**Path A（实验基线 — 当前故障回退）**：
 1. `evaluateEligibility`（与 Path B 共用）
 2. `scoreVideoForScene`（5 维加权：user_profile×0.34 + scene_fit×0.42 + quality×0.12 + freshness×0.06 + novelty×0.06）
 3. `selectRecallCandidates`（多通道 Top-20）
 4. 取 Top-1 展示给用户
 
-**Path B（影子 — 待验证链路）**：
+**Path B（实验期间的影子路径 — 当前默认链路）**：
 1. 读取与 Path A 完全相同的 eligible snapshot
 2. `calculateSceneFitScore`（仅场景匹配，作为粗筛阈值，不做用户画像加权）
 3. 简化排序：`sceneFitScore × 0.6 + qualityScore × 0.3 + freshnessScore × 0.1`
@@ -731,7 +733,7 @@ prepare
 | 内容池为空或过小 | `prepare` 返回 warnings 和空候选；本轮不计正式样本 |
 | 事件追加失败 | CLI 非零退出；复用同一 event_id 重试，不能把未写入的事件视为成功 |
 
-**核心原则**：影子对比的任何异常都不能影响用户的正常推荐体验。Path A 是生产路径，Path B 是观测路径。
+**当前运行原则**：Path B 是默认路线；任何终选超时、非法输出或候选不可用都不能影响用户体验，必须回退 Path A。上表的影子模式仍用于解释历史实验数据。
 
 ---
 
@@ -741,7 +743,7 @@ prepare
 
 ```
                     模块处置路线图
-                    
+
   ┌─────────────┐   ┌──────────────┐   ┌──────────────┐
   │ 阶段 0       │   │ 阶段 1        │   │ 阶段 2        │
   │ 工具开发 +    │──→│ 真实 Hermes   │──→│ 裁决与执行    │
@@ -800,7 +802,7 @@ prepare
 
 ```
                     画像拆分方案
-                    
+
   ┌─────────────────────────────────────────────┐
   │  完整画像（Profile v3）— 留外部存储            │
   │  data/user-profiles.json                     │
@@ -846,7 +848,7 @@ prepare
 
 ```
                     反馈拆分方案
-                    
+
   ┌─────────────────────────────────────────────┐
   │  简单信号 — 走 Hermes 对话                    │
   │                                              │
@@ -915,32 +917,34 @@ prepare
   │    • 选择回写 record-selection，展示回写 record-delivery
   │    • 降级验证（超时/不合格/候选外ID → Path A）
   │
-  │  🔄 影子对比运行中（20-40 次真实推荐，最多 4 周）
+  │  ⏹ 历史影子对比已停止追加（原计划 20-40 次，最多 4 周）
   │    • 用户结果来自产品负责人实际使用
   │    • 每次推荐记录 Path A 基线 + Path B 候选 + Hermes 选择
   │    • Path A 全程作为基线和降级路径
   │
   阶段 C ──────────────────────────────────────────────
   │
-  │  📊 裁决
+  │  ✅ 产品负责人已完成路线裁决
   │    • ChatGPT 检查汇总、样本门槛和可靠性
   │    • 独立只读复审验证统计结论
   │    • 产品负责人按退出标准（§2.5）做最终裁决
   │
-  │  分支 A：废弃加权打分
+  │  原分支 A：废弃加权打分
   │    → 打分引擎降级为可选路径
   │    → 启动反馈拆分 Phase 2（Hermes 接管反馈入口）
   │    → 3 个月后无人使用，物理删除加权打分代码
   │
-  │  分支 B：保留打分引擎
+  │  原分支 B：保留打分引擎
   │    → 打分引擎升级为正式配件（加入配件清单）
   │    → 画像存储维持现状（不进一步简化）
   │    → 评估是否仍有简化空间（如减少评分维度）
   │
-  │  分支 C：延长影子对比
+  │  原分支 C：延长影子对比
   │    → 再跑 10-15 次
   │    → 回到裁决步骤
 ```
+
+实际裁决没有宣称完整命中上述实验分支：Path B 成为默认路线，Path A 保留 3 个月作为故障回退；不再追加影子轮次，正式报告的证据限制继续保留。
 
 **硬性顺序规则**：
 
@@ -1000,7 +1004,7 @@ prepare
 
 ## §6 已确认事项
 
-产品负责人已确认：Path A 和重叠模块全程冻结；真实 Hermes 通过 CLI 接入；先跑 5 次隐藏技术影子，再跑匿名双选；20 轮低分歧自动暂停；裁决按 §2.5 执行。阶段 A 已完成，阶段 B 由产品负责人按 `docs/HERMES_SKILL_INTEGRATION.md` 配置并实际运行。
+产品负责人最终确认：真实 Hermes 继续通过 CLI 接入；Path B 成为默认推荐路线，Path A 保留至 2026-10-23 作为故障回退。停止追加 A/B 轮次是投入产出裁决，不代表 Path B 已经完美或实验完成统计证明；画像理解、候选排序和 Hermes 终选质量继续作为后续优化方向。
 
 ---
 
