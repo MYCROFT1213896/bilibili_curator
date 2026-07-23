@@ -4,9 +4,9 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import {
-  deleteProfileData, readProfiles, snapshotProfiles, updateProfile, upsertProfile
+  buildProfileChangeReport, deleteProfileData, readProfiles, snapshotProfiles, updateProfile, upsertProfile
 } from "../src/user-memory/profile-store.mjs";
-import { migrateProfileToV3, setManualWeight } from "../src/user-memory/profile-schema.mjs";
+import { maxInterestChange, migrateProfileToV3, setManualWeight, validateProfileV3 } from "../src/user-memory/profile-schema.mjs";
 
 const temporaryDirectories = [];
 test.after(async () => Promise.all(temporaryDirectories.map((path) => rm(path, { recursive: true, force: true }))));
@@ -34,6 +34,32 @@ test("全量重算变化超过0.5时拒绝覆盖，旧文件保持不变", async
   changed.interest_weights = { ...changed.interest_weights, topics: { 游戏: 1 } };
   await assert.rejects(() => upsertProfile(profilePath, changed), (error) => error.code === "profile_cliff_detected");
   assert.equal(await readFile(profilePath, "utf8"), before);
+});
+
+test("口味突变参与断崖保护，变化报告记录口味增减和层级覆盖", () => {
+  const before = migrateProfileToV3({
+    ...legacyProfile(),
+    taste_profiles: [{ taste_id: "serious_learning", label: "错误标签会被规范化", weight: 0.9 }]
+  });
+  const after = migrateProfileToV3({
+    ...legacyProfile(),
+    interest_weights: { ...legacyProfile().interest_weights, topics: { 科技: 0.8, AI: 0.7 } },
+    taste_profiles: [{ taste_id: "life_healing", label: "生活治愈", weight: 0.9 }]
+  });
+  after.long_term_weights.topics.AI = 0.7;
+  after.interest_weights.topics.AI = 0.7;
+  assert.deepEqual(validateProfileV3(after), []);
+  assert.equal(before.taste_profiles[0].label, "严肃学习");
+  assert.equal(maxInterestChange(before, after).field, "taste_profiles.serious_learning");
+
+  const report = buildProfileChangeReport([before], [after], { now: "2026-07-23T00:00:00Z" }).profiles[0];
+  assert.deepEqual(report.taste_profiles.map((item) => [item.taste_id, item.delta]), [
+    ["serious_learning", -0.9],
+    ["life_healing", 0.9]
+  ]);
+  assert.equal(report.hierarchy_coverage.levels, 2);
+  assert.equal(report.hierarchy_coverage.level_2_child_tags, 1);
+  assert.equal(report.hierarchy_coverage.level_1_parent_groups, 1);
 });
 
 test("删除画像同时清理反馈文件和历史快照中的对应记录", async () => {

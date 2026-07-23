@@ -95,8 +95,8 @@ export function prepareRecommendation(input) {
   };
 
   const candidateVideoIndex = Object.fromEntries([
-    ...pathB.candidates.map((candidate) => [candidate.video.video_id, candidate.video]),
-    ...pathA.candidates.slice(0, 5).map((candidate) => [candidate.video.video_id, candidate.video])
+    ...pathB.candidates.map((candidate) => [candidate.video.video_id, feedbackVideo(candidate.video)]),
+    ...pathA.candidates.slice(0, 5).map((candidate) => [candidate.video.video_id, feedbackVideo(candidate.video)])
   ]);
   return {
     response,
@@ -105,6 +105,27 @@ export function prepareRecommendation(input) {
       candidate_video_index: candidateVideoIndex
     },
     sharedEligibleIds: sharedEligibleSnapshot.map((candidate) => candidate.video.video_id)
+  };
+}
+
+function feedbackVideo(video) {
+  const tags = video?.ai_tags ?? {};
+  const fieldConfidence = tags.tagging_metadata?.field_confidence ?? {};
+  return {
+    video_id: video.video_id,
+    up_name: video.up_name,
+    ai_tags: {
+      topics: [...(tags.topics ?? [])],
+      content_types: [...(tags.content_types ?? [])],
+      creator_styles: [...(tags.creator_styles ?? [])],
+      tagging_metadata: {
+        field_confidence: {
+          topics: fieldConfidence.topics ?? null,
+          content_types: fieldConfidence.content_types ?? null,
+          creator_styles: fieldConfidence.creator_styles ?? null
+        }
+      }
+    }
   };
 }
 

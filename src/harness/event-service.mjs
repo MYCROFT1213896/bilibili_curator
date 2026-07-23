@@ -9,8 +9,11 @@ export async function recordSelectionEvent(ledger, input, options = {}) {
   const request = await ledger.readRequest(input.request_id);
   const events = await ledger.readEvents(input.request_id);
   const candidate = request.path_b?.top_10?.find((item) => item.video_id === input.video_id);
-  const reasonValid = typeof input.reason === "string" && input.reason.trim().length > 0;
-  const valid = Boolean(candidate && reasonValid && !input.failure_type);
+  const reasonText = typeof input.reason === "string" ? input.reason.trim() : "";
+  const reasonValid = reasonText.length > 0 && reasonText.length <= 280;
+  const latencyMs = finiteNonNegativeOrNull(input.latency_ms);
+  const latencyValid = latencyMs !== null;
+  const valid = Boolean(candidate && reasonValid && latencyValid && !input.failure_type);
   const occurredAt = toIso(input.occurred_at ?? options.now ?? new Date());
   const baseEvent = {
     schema_version: "1.0",
@@ -19,14 +22,24 @@ export async function recordSelectionEvent(ledger, input, options = {}) {
     occurred_at: occurredAt,
     valid,
     video_id: candidate?.video_id ?? input.video_id ?? null,
-    reason: reasonValid ? input.reason.trim() : null,
-    latency_ms: finiteOrNull(input.latency_ms),
-    failure_type: valid ? null : input.failure_type ?? (candidate ? "missing_reason" : "candidate_outside_top10"),
+    reason: reasonValid ? reasonText : null,
+    latency_ms: latencyMs,
+    failure_type: valid
+      ? null
+      : input.failure_type ?? (!candidate
+        ? "candidate_outside_top10"
+        : (!reasonText ? "missing_reason" : (reasonText.length > 280 ? "invalid_output" : "missing_latency"))),
     fallback_video_id: valid ? null : request.path_a?.baseline_top_1?.video_id ?? null
   };
   const existingEvent = events.find((item) => item.event_id === input.event_id);
   if (existingEvent) {
-    if (existingEvent.type !== "selection" || existingEvent.video_id !== baseEvent.video_id || existingEvent.reason !== baseEvent.reason || existingEvent.valid !== baseEvent.valid) {
+    if (existingEvent.type !== "selection"
+      || existingEvent.video_id !== baseEvent.video_id
+      || existingEvent.reason !== baseEvent.reason
+      || existingEvent.valid !== baseEvent.valid
+      || existingEvent.latency_ms !== baseEvent.latency_ms
+      || existingEvent.failure_type !== baseEvent.failure_type
+      || (input.occurred_at && existingEvent.occurred_at !== baseEvent.occurred_at)) {
       throw new Error(`event_id 已存在但内容不同：${input.event_id}`);
     }
     return existingEvent.valid === false
@@ -72,9 +85,21 @@ export async function recordSelectionEvent(ledger, input, options = {}) {
 export async function buildDeliveryEvent(ledger, input, options = {}) {
   const request = await ledger.readRequest(input.request_id);
   const events = await ledger.readEvents(input.request_id);
-  const selection = [...events].reverse().find((item) => item.type === "selection" && item.valid !== false);
-  if (!selection) throw new Error("必须先记录合法的 Hermes 终选");
-  const resolved = resolveDeliveryChoice(request, selection, input);
+  const existingEvent = events.find((item) => item.event_id === input.event_id);
+  if (existingEvent) {
+    assertDeliveryRetry(existingEvent, input);
+    return {
+      ok: true,
+      status: "duplicate",
+      event: existingEvent,
+      video: existingEvent.video_id ? request.candidate_video_index?.[existingEvent.video_id] ?? null : null
+    };
+  }
+  const selection = [...events].reverse().find((item) => item.type === "selection");
+  if (!selection) throw new Error("必须先记录 Hermes 终选或失败事件");
+  const resolved = selection.valid === false
+    ? resolveFallbackDelivery(request, selection, input)
+    : resolveDeliveryChoice(request, selection, input);
   const event = {
     schema_version: "1.0",
     event_id: input.event_id,
@@ -84,10 +109,11 @@ export async function buildDeliveryEvent(ledger, input, options = {}) {
     video_id: resolved.videoId,
     blind_choice: resolved.blindChoice,
     chosen_path: resolved.path,
+    fallback_for_selection_event_id: resolved.fallbackForSelectionEventId ?? null,
     accepted: false
   };
-  const alreadyRecorded = events.some((item) => item.event_id === event.event_id);
-  if (!alreadyRecorded && options.beforeAppend) await options.beforeAppend(resolved.videoId ? request.candidate_video_index?.[resolved.videoId] ?? null : null, event);
+  ledger.validateEventAppend(request, events, event);
+  if (options.beforeAppend) await options.beforeAppend(resolved.videoId ? request.candidate_video_index?.[resolved.videoId] ?? null : null, event);
   const append = await ledger.appendEvent(input.request_id, event, { request, events });
   return {
     ok: true,
@@ -97,10 +123,34 @@ export async function buildDeliveryEvent(ledger, input, options = {}) {
   };
 }
 
+function resolveFallbackDelivery(request, selection, input) {
+  const expected = selection.fallback_video_id ?? request.path_a?.baseline_top_1?.video_id ?? null;
+  if (!expected) throw new Error("Hermes 终选失败且没有可用的 Path A 回退");
+  if (input.blind_choice) throw new Error("回退展示不能使用 blind_choice");
+  if (input.video_id !== expected) throw new Error("回退展示必须使用本次请求的 Path A baseline");
+  return {
+    videoId: expected,
+    blindChoice: null,
+    path: "A",
+    fallbackForSelectionEventId: selection.event_id
+  };
+}
+
 export async function buildFeedbackEvent(ledger, input, options = {}) {
   if (!FEEDBACK_ACTIONS.has(input.action)) throw new Error(`不支持的反馈动作：${input.action}`);
   const request = await ledger.readRequest(input.request_id);
   const events = await ledger.readEvents(input.request_id);
+  const existingEvent = events.find((item) => item.event_id === input.event_id);
+  if (existingEvent) {
+    assertFeedbackRetry(existingEvent, input);
+    return {
+      ok: true,
+      status: "duplicate",
+      event: existingEvent,
+      video: existingEvent.video_id ? request.candidate_video_index?.[existingEvent.video_id] ?? null : null,
+      stateAction: ["opened", "confirmed", "unknown"].includes(existingEvent.action) ? null : existingEvent.action
+    };
+  }
   const delivery = [...events].reverse().find((item) => item.type === "delivery");
   if (!delivery?.video_id) throw new Error("没有真正展示的视频，不能记录该反馈");
   if (input.video_id && input.video_id !== delivery.video_id) throw new Error("反馈视频与实际展示视频不一致");
@@ -123,9 +173,9 @@ export async function buildFeedbackEvent(ledger, input, options = {}) {
     accepted,
     preference_signal: ["like", "dislike", "skip", "not_fit_scene", "later"].includes(input.action)
   };
-  const alreadyRecorded = events.some((item) => item.event_id === event.event_id);
   const video = request.candidate_video_index?.[delivery.video_id] ?? null;
-  if (!alreadyRecorded && options.beforeAppend) await options.beforeAppend(video, event);
+  ledger.validateEventAppend(request, events, event);
+  if (options.beforeAppend) await options.beforeAppend(video, event);
   const append = await ledger.appendEvent(input.request_id, event, { request, events });
   return {
     ok: true,
@@ -208,8 +258,29 @@ function presentationFromStored(request, event, selected) {
   };
 }
 
-function finiteOrNull(value) {
-  return Number.isFinite(Number(value)) ? Number(value) : null;
+function finiteNonNegativeOrNull(value) {
+  const number = Number(value);
+  return value !== null && value !== undefined && value !== "" && Number.isFinite(number) && number >= 0
+    ? number
+    : null;
+}
+
+function assertDeliveryRetry(existing, input) {
+  if (existing.type !== "delivery"
+    || (input.video_id !== undefined && input.video_id !== existing.video_id)
+    || (input.blind_choice !== undefined && input.blind_choice !== existing.blind_choice)
+    || (input.occurred_at && toIso(input.occurred_at) !== existing.occurred_at)) {
+    throw new Error(`event_id 已存在但内容不同：${input.event_id}`);
+  }
+}
+
+function assertFeedbackRetry(existing, input) {
+  if (existing.type !== "feedback"
+    || input.action !== existing.action
+    || (input.video_id !== undefined && input.video_id !== existing.video_id)
+    || (input.occurred_at && toIso(input.occurred_at) !== existing.occurred_at)) {
+    throw new Error(`event_id 已存在但内容不同：${input.event_id}`);
+  }
 }
 
 function toIso(value) {

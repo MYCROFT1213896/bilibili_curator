@@ -1,6 +1,7 @@
 import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import { maxInterestChange, migrateProfileToV3 } from "./profile-schema.mjs";
+import { TOPIC_PARENT_MAP } from "../recommendation-core/taxonomy-hierarchy.mjs";
 
 export async function readProfiles(path) {
   const value = JSON.parse(await readFile(path, "utf8"));
@@ -79,7 +80,30 @@ export function buildProfileChangeReport(before, after, options = {}) {
         if (Math.abs(delta) >= 0.01) fields.push({ field: `${group}.${key}`, from, to, delta });
       }
     }
-    changes.push({ profile_id: profile.profile_id, fields: fields.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta)) });
+    const previousTastes = new Map((old?.taste_profiles ?? []).map((item) => [item.taste_id, item]));
+    const currentTastes = new Map((profile.taste_profiles ?? []).map((item) => [item.taste_id, item]));
+    const tasteProfiles = [...new Set([...previousTastes.keys(), ...currentTastes.keys()])]
+      .map((tasteId) => {
+        const previousTaste = previousTastes.get(tasteId);
+        const currentTaste = currentTastes.get(tasteId);
+        const from = previousTaste?.weight ?? 0;
+        const to = currentTaste?.weight ?? 0;
+        return {
+          taste_id: tasteId,
+          label: currentTaste?.label ?? previousTaste?.label ?? tasteId,
+          from,
+          to,
+          delta: round(to - from)
+        };
+      })
+      .filter((item) => Math.abs(item.delta) >= 0.01)
+      .sort((left, right) => Math.abs(right.delta) - Math.abs(left.delta));
+    changes.push({
+      profile_id: profile.profile_id,
+      fields: fields.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta)),
+      taste_profiles: tasteProfiles,
+      hierarchy_coverage: hierarchyCoverage(profile.interest_weights.topics)
+    });
   }
   return { generated_at: toIso(options.now ?? new Date()), profiles: changes };
 }
@@ -177,4 +201,23 @@ function toIso(value) {
 
 function round(value) {
   return Math.round(value * 1_000_000) / 1_000_000;
+}
+
+function hierarchyCoverage(topicWeights = {}) {
+  const activeTags = Object.entries(topicWeights)
+    .filter(([, weight]) => Number(weight) > 0)
+    .map(([tag]) => tag);
+  const children = activeTags.filter((tag) => TOPIC_PARENT_MAP[tag]);
+  const parentGroups = new Set([
+    ...children.map((tag) => TOPIC_PARENT_MAP[tag]),
+    ...activeTags.filter((tag) => Object.values(TOPIC_PARENT_MAP).includes(tag))
+  ]);
+  const topLevel = activeTags.filter((tag) => !TOPIC_PARENT_MAP[tag]);
+  return {
+    levels: activeTags.length === 0 ? 0 : (children.length > 0 ? 2 : 1),
+    level_1_parent_groups: parentGroups.size,
+    level_1_top_level_tags: topLevel.length,
+    level_2_child_tags: children.length,
+    total_topic_tags: activeTags.length
+  };
 }

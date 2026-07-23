@@ -13,11 +13,16 @@ test("画像 CLI 支持查看、编辑、回避和删除确认参数", () => {
   assert.throws(() => parseProfileManagerArgs(["set", "--group", "topics", "--key", "科技", "--weight", "2"]), /0 到 1/);
 });
 
-test("画像面板清楚展示长期、短期、反馈、手动和生效值", () => {
+test("画像面板清楚展示四层权重、主题层级树和交叉口味", () => {
   const output = renderProfile(profile());
   assert.match(output, /长期\s+短期\s+反馈\s+手动\s+生效/);
   assert.match(output, /主题偏好/);
   assert.match(output, /时长偏好/);
+  assert.match(output, /主题层级视图/);
+  assert.match(output, /科技/);
+  assert.match(output, /└─ AI/);
+  assert.match(output, /交叉口味画像/);
+  assert.match(output, /严肃学习/);
 });
 
 test("每周刷新要求显式授权，launchd 模板安排周日凌晨且不含密钥", async () => {
@@ -32,11 +37,12 @@ test("每周刷新要求显式授权，launchd 模板安排周日凌晨且不含
 function profile() {
   return {
     schema_version: "3.0", profile_id: "profile_test", name: "测试画像", description: "测试",
-    long_term_weights: { topics: { 科技: 0.8 }, content_types: { 深度分析: 0.7 }, creator_styles: { 严谨理性: 0.9 } },
+    long_term_weights: { topics: { 科技: 0.8, AI: 0.7 }, content_types: { 深度分析: 0.7 }, creator_styles: { 严谨理性: 0.9 } },
     short_term_weights: { topics: { 科技: 0.6 }, content_types: {}, creator_styles: {} },
     feedback_adjustments: { topics: { 科技: -0.15 }, content_types: {}, creator_styles: {} },
     manual_overrides: { topics: {}, content_types: {}, creator_styles: {} },
-    interest_weights: { topics: { 科技: 0.59 }, content_types: { 深度分析: 0.7 }, creator_styles: { 严谨理性: 0.9 } },
+    interest_weights: { topics: { 科技: 0.59, AI: 0.7 }, content_types: { 深度分析: 0.7 }, creator_styles: { 严谨理性: 0.9 } },
+    taste_profiles: [{ taste_id: "serious_learning", label: "严肃学习", weight: 0.8 }],
     consumption_preferences: { duration_minutes: { min: 10, max: 60 }, information_density: "medium", minimum_listenability: "low", maximum_visual_dependency: "high", maximum_emotional_intensity: "high", pace: ["steady"] },
     creator_affinity: {}, avoidance: { topics: [], content_types: [], creator_styles: [], blocked_creators: [] }, exploration: { novelty_strength: 0.3, unfamiliar_creator_bonus: 0.05 },
     profile_metadata: { last_generated_at: "2026-07-21T00:00:00Z", data_sources: ["watch_history"], watch_history_count: 1, short_term_window_days: 30, generation_cost_usd: 0, applied_feedback_ids: [], edit_history: [] }

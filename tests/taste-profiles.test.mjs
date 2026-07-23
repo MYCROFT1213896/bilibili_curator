@@ -171,6 +171,21 @@ describe("buildTasteProfiles: 基本功能", () => {
         "纯 AI 学习历史中 serious_learning 应高于 life_healing");
     }
   });
+
+  it("相同边际标签的不同事件内配对会产生不同交叉口味", () => {
+    const aligned = buildTasteProfiles([
+      makeTaggedEvent(["AI"], ["教程"], ["严谨理性"]),
+      makeTaggedEvent(["美食"], ["生活记录"], ["松弛闲聊"])
+    ]);
+    const swapped = buildTasteProfiles([
+      makeTaggedEvent(["AI"], ["生活记录"], ["松弛闲聊"]),
+      makeTaggedEvent(["美食"], ["教程"], ["严谨理性"])
+    ]);
+    const alignedSerious = aligned.find((item) => item.taste_id === "serious_learning")?.weight ?? 0;
+    const swappedSerious = swapped.find((item) => item.taste_id === "serious_learning")?.weight ?? 0;
+    assert.ok(alignedSerious > swappedSerious,
+      `真正的 AI+教程 共现 (${alignedSerious}) 应高于交换配对 (${swappedSerious})`);
+  });
 });
 
 describe("buildTasteProfiles: 自定义参与度权重", () => {

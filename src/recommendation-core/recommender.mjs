@@ -31,6 +31,7 @@ export function createEmptyFeedbackState(profileId = DEFAULT_USER_PROFILE.profil
     profile_id: profileId,
     recommendation_round: 0,
     last_recommended_by_scene: {},
+    applied_harness_event_ids: [],
     videos: {}
   };
 }
@@ -161,7 +162,7 @@ export function scoreVideoForScene(video, scene, userProfile = DEFAULT_USER_PROF
     };
   }
 
-  const user = userProfileScore(video, tags, profile);
+  const user = userProfileScore(video, tags, profile, scene);
   const sceneFit = sceneFitScore(video, tags, scene);
   const quality = calculateQualityScore(video);
   const freshness = calculateFreshnessScore(video, options.referenceTime ?? DEFAULT_REFERENCE_TIME);
@@ -179,7 +180,10 @@ export function scoreVideoForScene(video, scene, userProfile = DEFAULT_USER_PROF
   };
   const weightedTotal = Object.values(weighted).reduce((sum, value) => sum + value, 0);
   const score = round(clamp(weightedTotal + feedback.score - tagConfidence.penalty - qualityGate.penalty, 0, 1.25));
-  const strongInterest = user.matches.topics.length > 0 || user.matches.contentTypes.length > 0 || user.matches.creatorStyles.length > 0;
+  const strongInterest = user.matches.topics.length > 0
+    || user.matches.inheritedTopics.length > 0
+    || user.matches.contentTypes.length > 0
+    || user.matches.creatorStyles.length > 0;
   const sourceBonus = recallSourceBonus(video);
   const recallScore = round(clamp(weightedTotal + feedback.score - Math.min(0.01, tagConfidence.penalty) + sourceBonus + (strongInterest ? 0.08 : 0), 0, 1.4));
   const breakdown = {
@@ -312,6 +316,11 @@ export function normalizeFeedbackState(value, profileId = value?.profile_id ?? D
       profile_id: value.profile_id ?? profileId,
       recommendation_round: Math.max(0, Number(value.recommendation_round) || 0),
       last_recommended_by_scene: structuredCloneSafe(value.last_recommended_by_scene ?? {}),
+      applied_harness_event_ids: [...new Set(
+        Array.isArray(value.applied_harness_event_ids)
+          ? value.applied_harness_event_ids.filter((item) => typeof item === "string" && item.length > 0)
+          : []
+      )].slice(-5000),
       videos: Object.fromEntries(Object.entries(value.videos).map(([videoId, record]) => [videoId, normalizeVideoState(record)]))
     };
   }
@@ -389,7 +398,7 @@ function buildFeedbackContext(state, sceneId) {
   };
 }
 
-function userProfileScore(video, tags, profile) {
+function userProfileScore(video, tags, profile, scene) {
   const interests = profile.interest_weights;
   const preferences = profile.consumption_preferences;
   // 层级感知的主题匹配：子类无直接权重时，父类权重×0.55 提供降级信号
@@ -408,7 +417,8 @@ function userProfileScore(video, tags, profile) {
   // 交叉口味匹配：主题×内容类型×风格的组合偏好，上限 0.06，不影响基础权重结构
   const taste = tasteProfileScore(
     { topics: tags.topics, content_types: tags.contentTypes, creator_styles: tags.creatorStyles },
-    profile.taste_profiles
+    profile.taste_profiles,
+    { scene }
   );
   const penalties = [];
   let avoidancePenalty = 0;

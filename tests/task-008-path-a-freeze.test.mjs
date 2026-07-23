@@ -30,7 +30,22 @@ const EXPECTED_PATH_A = {
   "profile_visual_entertainment/scene_radio_talk": [["BV1oHNv6kEzB", 0.677], ["BV1zdKz6fERM", 0.632], ["BV1W9KF6ZEUR", 0.631], ["BV14nKK6yEKA", 0.622], ["BV1zRKz68EoD", 0.62]]
 };
 
-test("TASK-008 冻结 Path A 的 12 组 Top-1、Top-5、分数和 eligible 数量", () => {
+const EXPECTED_TOP_20_HASH = {
+  "profile_tech_analyst/scene_commute": "40e3451932ece17d77b499c48d24c858925cca9dd5ad1c4aac12aef09e1fcbea",
+  "profile_tech_analyst/scene_sleep": "6f8dcd32fd1b606607d8cf80bf7fa9adf220130fcfa85a976bb9667f32bbb56a",
+  "profile_tech_analyst/scene_focus": "1f4c7efcee38fdd5945cfc79c80b7edff692ed5dfc39bcff3a5075bfa60a8999",
+  "profile_tech_analyst/scene_radio_talk": "2eb457db8de2afd5526157f77e6df2e85b707177d661c930103b4bf5502a9213",
+  "profile_calm_listener/scene_commute": "03a4e3636b2edc050d33904ad272decabac9775d112dad7d957712c5838ba759",
+  "profile_calm_listener/scene_sleep": "53b5cc3653ed2b6798c8dee06f84e2f6e50bb73216c95aefc84535505721ab5e",
+  "profile_calm_listener/scene_focus": "51cb1982a44975ce1be394f8f3d51eb31a445cd78c7d5d14f3cfb362a1a02f52",
+  "profile_calm_listener/scene_radio_talk": "feebaa3f76577c24946ae78419dc0ce745a57eb34c9ca2d82d73936b6ba94531",
+  "profile_visual_entertainment/scene_commute": "61795974d9cf33e272e8aae0d44666eb096dda033fe955459e622a9fd24f0126",
+  "profile_visual_entertainment/scene_sleep": "f97dd3132eb0b6f1f42509ff1cd9e76f7eeaab55e259b174a7b9ca7df8db43cb",
+  "profile_visual_entertainment/scene_focus": "953ca5f2773f95a6f0ccc3e35cd875764811962bdd3e45fa6d6bbea7d6035a15",
+  "profile_visual_entertainment/scene_radio_talk": "942e86a86127341969bc10cba48f9f0cad2d95bbacb356565cd3058abfcd0bc7"
+};
+
+test("TASK-008 冻结 Path A 的 12 组 Top-20、Top-5、分数和 eligible 数量", () => {
   for (const userProfile of userProfiles) {
     for (const scene of sceneCards) {
       const result = recommendForScene(sceneCards, contentPool, scene.scene_id, userProfile, null, { now: REFERENCE_TIME, includeEligibleSnapshot: true });
@@ -38,6 +53,7 @@ test("TASK-008 冻结 Path A 的 12 组 Top-1、Top-5、分数和 eligible 数�
       assert.equal(result.diagnostics.eligibleCount, 350, key);
       assert.equal(createHash("sha256").update(result.eligibleSnapshot.map((item) => item.video.video_id).join("\n")).digest("hex"), "4bea9d4136d03af2456acf4816c6e31ba8921e74b7f62dc7cf6554baedf7c0a5", key);
       assert.deepEqual(result.candidates.slice(0, 5).map((item) => [item.video.video_id, item.score]), EXPECTED_PATH_A[key], key);
+      assert.equal(createHash("sha256").update(result.candidates.slice(0, 20).map((item) => item.video.video_id).join("\n")).digest("hex"), EXPECTED_TOP_20_HASH[key], key);
     }
   }
 });

@@ -134,9 +134,11 @@ export function buildTasteProfiles(taggedEvents, options = {}) {
  *
  * @param {{ topics: string[], content_types: string[], creator_styles: string[] }} videoTags
  * @param {TasteProfile[]} tasteProfiles  来自 profile.taste_profiles
+ * @param {object} [options]
+ * @param {object} [options.scene] 当前 Scene Card；缺失时保持纯口味匹配
  * @returns {{ score: number, matchedTastes: string[] }}
  */
-export function tasteProfileScore(videoTags, tasteProfiles) {
+export function tasteProfileScore(videoTags, tasteProfiles, options = {}) {
   if (!Array.isArray(tasteProfiles) || tasteProfiles.length === 0) {
     return { score: 0, matchedTastes: [] };
   }
@@ -153,7 +155,8 @@ export function tasteProfileScore(videoTags, tasteProfiles) {
     const overlap = computeTemplateOverlap(videoTags, template);
     if (overlap <= 0) continue;
 
-    const contribution = taste.weight * overlap;
+    const sceneAlignment = tasteSceneAlignment(template, options.scene);
+    const contribution = taste.weight * overlap * sceneAlignment;
     weightedSum += contribution;
     weightSum += taste.weight;
     if (contribution > maxScore) maxScore = contribution;
@@ -167,10 +170,22 @@ export function tasteProfileScore(videoTags, tasteProfiles) {
   return { score: round(rawScore), matchedTastes };
 }
 
+export function tasteSceneAlignment(template, scene) {
+  const preferences = scene?.preferences;
+  if (!preferences) return 1;
+  const topic = maximumPreference(template.topics, preferences.topics);
+  const contentType = maximumPreference(template.content_types, preferences.content_types);
+  const creatorStyle = maximumPreference(template.creator_styles, preferences.creator_styles);
+  const explicitAlignment = topic * 0.50 + contentType * 0.35 + creatorStyle * 0.15;
+  return clamp01(0.35 + explicitAlignment * 0.65);
+}
+
 /**
- * 计算视频标签与口味模板的三维重叠度 [0, 1]。
+ * 计算视频标签与口味模板的三维交叉匹配度 [0, 1]。
  *
- * 权重分配：主题 0.50 + 内容类型 0.35 + 创作者风格 0.15
+ * 边际信号占 0.80，主题×类型的共现占 0.15，
+ * 主题×类型×风格的三维共现占 0.05。非线性交互项确保
+ * “AI+教程”和“AI+轻松吐槽”不会因为边际标签相同而被视为同一种口味。
  */
 export function computeTemplateOverlap(tags, template) {
   const topicOverlap = overlapRatio(tags.topics ?? [], template.topics);
@@ -180,7 +195,10 @@ export function computeTemplateOverlap(tags, template) {
   // 至少主题或内容类型有重叠才算匹配
   if (topicOverlap === 0 && typeOverlap === 0) return 0;
 
-  return topicOverlap * 0.50 + typeOverlap * 0.35 + styleOverlap * 0.15;
+  const marginalScore = topicOverlap * 0.40 + typeOverlap * 0.30 + styleOverlap * 0.10;
+  const topicTypeInteraction = Math.sqrt(topicOverlap * typeOverlap) * 0.15;
+  const threeWayInteraction = Math.cbrt(topicOverlap * typeOverlap * styleOverlap) * 0.05;
+  return clamp01(marginalScore + topicTypeInteraction + threeWayInteraction);
 }
 
 function defaultEngagementWeight(event) {
@@ -197,6 +215,10 @@ function overlapRatio(videoTags, templateTags) {
   const templateSet = new Set(templateTags);
   const overlap = videoTags.filter((t) => templateSet.has(t)).length;
   return overlap / videoTags.length;
+}
+
+function maximumPreference(templateTags, sceneWeights = {}) {
+  return templateTags.reduce((maximum, tag) => Math.max(maximum, Number(sceneWeights?.[tag]) || 0), 0);
 }
 
 function clamp01(v) { return Math.min(1, Math.max(0, v)); }

@@ -13,7 +13,7 @@ export function generateProfileSummary(value) {
   const tastes = [...(profile.taste_profiles ?? [])]
     .sort((left, right) => Number(right.weight ?? 0) - Number(left.weight ?? 0))
     .slice(0, 3)
-    .map((item) => item.name ?? item.taste_id)
+    .map((item) => item.label ?? item.name ?? item.taste_id)
     .filter(Boolean);
   const avoidance = profile.avoidance ?? {};
   const duration = preferences.duration_minutes ?? { min: 8, max: 90 };

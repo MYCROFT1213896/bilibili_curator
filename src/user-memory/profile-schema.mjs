@@ -1,4 +1,5 @@
 import { isTaxonomyValue } from "../recommendation-core/taxonomy.mjs";
+import { TASTE_TEMPLATES } from "./taste-profiles.mjs";
 
 export const PROFILE_SCHEMA_VERSION = "3.0";
 export const WEIGHT_GROUPS = Object.freeze(["topics", "content_types", "creator_styles"]);
@@ -22,6 +23,7 @@ export function migrateProfileToV3(value, options = {}) {
     short_term_weights: normalizeWeightGroups(isV3 ? value.short_term_weights : {}),
     feedback_adjustments: normalizeAdjustments(isV3 ? value.feedback_adjustments : {}),
     manual_overrides: normalizeWeightGroups(isV3 ? value.manual_overrides : {}),
+    taste_profiles: normalizeTasteProfiles(value.taste_profiles),
     profile_metadata: normalizeMetadata(value.profile_metadata, {
       now,
       migratedFrom: isV3 ? value.profile_metadata?.migrated_from ?? null : String(value.schema_version ?? "unknown")
@@ -74,6 +76,7 @@ export function validateProfileV3(profile) {
     validateWeightGroups(profile?.[field], field, errors, false);
   }
   validateWeightGroups(profile?.feedback_adjustments, "feedback_adjustments", errors, true);
+  validateTasteProfiles(profile?.taste_profiles, errors);
   if (!profile?.profile_metadata || typeof profile.profile_metadata !== "object") {
     errors.push(error("profile_metadata", "missing"));
   } else if (!Array.isArray(profile.profile_metadata.applied_feedback_ids)) {
@@ -127,7 +130,33 @@ export function maxInterestChange(before, after) {
       }
     }
   }
+  const previousTastes = new Map(normalizeTasteProfiles(before?.taste_profiles).map((item) => [item.taste_id, item.weight]));
+  const nextTastes = new Map(normalizeTasteProfiles(after?.taste_profiles).map((item) => [item.taste_id, item.weight]));
+  for (const tasteId of new Set([...previousTastes.keys(), ...nextTastes.keys()])) {
+    const delta = Math.abs((nextTastes.get(tasteId) ?? 0) - (previousTastes.get(tasteId) ?? 0));
+    if (delta > maximum) {
+      maximum = delta;
+      field = `taste_profiles.${tasteId}`;
+    }
+  }
   return { maximum: round(maximum), field };
+}
+
+export function normalizeTasteProfiles(value) {
+  if (!Array.isArray(value)) return [];
+  const labels = new Map(TASTE_TEMPLATES.map((item) => [item.taste_id, item.label]));
+  const byId = new Map();
+  for (const item of value) {
+    const tasteId = cleanText(item?.taste_id);
+    const weight = Number(item?.weight);
+    if (!labels.has(tasteId) || !Number.isFinite(weight)) continue;
+    byId.set(tasteId, {
+      taste_id: tasteId,
+      label: labels.get(tasteId),
+      weight: round(clamp(weight, 0, 1))
+    });
+  }
+  return [...byId.values()].sort((left, right) => right.weight - left.weight || left.taste_id.localeCompare(right.taste_id));
 }
 
 export function normalizeWeightGroups(value = {}) {
@@ -182,6 +211,28 @@ function validateWeightGroups(value, prefix, errors, allowNegative) {
       if (!isTaxonomyValue(group, key)) errors.push(error(`${prefix}.${group}.${key}`, "unknown_taxonomy"));
       const minimum = allowNegative ? -1 : 0;
       if (!Number.isFinite(weight) || weight < minimum || weight > 1) errors.push(error(`${prefix}.${group}.${key}`, "invalid_weight"));
+    }
+  }
+}
+
+function validateTasteProfiles(value, errors) {
+  if (!Array.isArray(value)) {
+    errors.push(error("taste_profiles", "invalid"));
+    return;
+  }
+  const knownIds = new Set(TASTE_TEMPLATES.map((item) => item.taste_id));
+  const seen = new Set();
+  for (let index = 0; index < value.length; index += 1) {
+    const item = value[index];
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      errors.push(error(`taste_profiles.${index}`, "invalid"));
+      continue;
+    }
+    if (!knownIds.has(item.taste_id)) errors.push(error(`taste_profiles.${index}.taste_id`, "unknown_taste"));
+    if (seen.has(item.taste_id)) errors.push(error(`taste_profiles.${index}.taste_id`, "duplicate"));
+    seen.add(item.taste_id);
+    if (!Number.isFinite(item.weight) || item.weight < 0 || item.weight > 1) {
+      errors.push(error(`taste_profiles.${index}.weight`, "invalid_weight"));
     }
   }
 }

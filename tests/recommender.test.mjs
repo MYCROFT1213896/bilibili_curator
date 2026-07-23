@@ -28,6 +28,7 @@ const poolReport = inspectContentPool(contentPool);
 const techProfile = userProfiles.find((profile) => profile.profile_id === "profile_tech_analyst");
 const calmProfile = userProfiles.find((profile) => profile.profile_id === "profile_calm_listener");
 const visualProfile = userProfiles.find((profile) => profile.profile_id === "profile_visual_entertainment");
+const commuteScene = sceneCards.find((scene) => scene.scene_id === "scene_commute");
 const focusScene = sceneCards.find((scene) => scene.scene_id === "scene_focus");
 const sleepScene = sceneCards.find((scene) => scene.scene_id === "scene_sleep");
 
@@ -129,6 +130,42 @@ test("科技用户对同一 AI 视频的用户匹配分高于温和人声用户"
   const tech = scoreVideoForScene(video, focusScene, techProfile).breakdown.raw.userProfile;
   const calm = scoreVideoForScene(video, focusScene, calmProfile).breakdown.raw.userProfile;
   assert.ok(tech > calm + 0.3, `${tech} 应明显高于 ${calm}`);
+});
+
+test("父类继承进入强兴趣召回，交叉口味对最终推荐分产生可观测影响", () => {
+  const video = makeVideo("task006-controlled", {
+    topics: ["AI"],
+    content_types: ["教程"],
+    creator_styles: ["严谨理性"],
+    information_density: "medium",
+    listenability: "high",
+    visual_dependency: "low",
+    emotional_intensity: "low"
+  });
+  const baseProfile = {
+    ...structuredClone(techProfile),
+    interest_weights: { topics: { 科技: 0.9 }, content_types: {}, creator_styles: {} },
+    creator_affinity: {},
+    taste_profiles: []
+  };
+  const withTaste = {
+    ...structuredClone(baseProfile),
+    taste_profiles: [{ taste_id: "serious_learning", label: "严肃学习", weight: 1 }]
+  };
+  const base = scoreVideoForScene(video, focusScene, baseProfile);
+  const enhanced = scoreVideoForScene(video, focusScene, withTaste);
+  assert.deepEqual(base.breakdown.matches.userInheritedTopics, ["AI"]);
+  assert.equal(base.recall.strongInterest, true);
+  assert.ok(enhanced.score > base.score);
+  assert.deepEqual(enhanced.breakdown.matches.userTastes, ["严肃学习"]);
+
+  const radioScene = sceneCards.find((scene) => scene.scene_id === "scene_radio_talk");
+  const commuteBase = scoreVideoForScene(video, commuteScene, baseProfile);
+  const commuteEnhanced = scoreVideoForScene(video, commuteScene, withTaste);
+  const radioBase = scoreVideoForScene(video, radioScene, baseProfile);
+  const radioEnhanced = scoreVideoForScene(video, radioScene, withTaste);
+  assert.ok(commuteEnhanced.score - commuteBase.score > radioEnhanced.score - radioBase.score,
+    "严肃学习口味在偏知识的通勤场景影响应高于轻松电台场景");
 });
 
 test("睡前场景稳定惩罚高画面依赖和高情绪内容", () => {

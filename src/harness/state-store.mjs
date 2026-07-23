@@ -36,3 +36,13 @@ export async function saveFeedbackState(path, state) {
 export async function syncFeedbackToProfile(profilePath, profileId, feedbackState, options = {}) {
   return updateProfile(profilePath, profileId, (profile) => applyFeedbackToProfile(profile, feedbackState, options).profile);
 }
+
+export function applyHarnessStateEventOnce(state, eventId, updater) {
+  const normalized = normalizeFeedbackState(state);
+  if (normalized.applied_harness_event_ids.includes(eventId)) {
+    return { state: normalized, applied: false };
+  }
+  const next = normalizeFeedbackState(updater(normalized));
+  next.applied_harness_event_ids = [...new Set([...next.applied_harness_event_ids, eventId])].slice(-5000);
+  return { state: next, applied: true };
+}

@@ -63,8 +63,16 @@ export class RequestLedger {
 
   async appendEvent(requestId, event, options = {}) {
     const request = options.request ?? await this.readRequest(requestId);
-    assertEvent(event);
     const events = options.events ?? await this.readEvents(requestId);
+    const validation = this.validateEventAppend(request, events, event);
+    if (validation.status === "duplicate") return validation;
+    await mkdir(dirname(this.eventPath(requestId)), { recursive: true, mode: 0o700 });
+    await appendFile(this.eventPath(requestId), `${JSON.stringify(event)}\n`, { encoding: "utf8", mode: 0o600, flag: "a" });
+    return { status: "appended", event };
+  }
+
+  validateEventAppend(request, events, event) {
+    assertEvent(event);
     const existing = events.find((item) => item.event_id === event.event_id);
     if (existing) {
       if (stableStringify(existing) !== stableStringify(event)) {
@@ -74,9 +82,7 @@ export class RequestLedger {
     }
     validateEventWindow(request, event);
     validateTerminalConflict(events, event);
-    await mkdir(dirname(this.eventPath(requestId)), { recursive: true, mode: 0o700 });
-    await appendFile(this.eventPath(requestId), `${JSON.stringify(event)}\n`, { encoding: "utf8", mode: 0o600, flag: "a" });
-    return { status: "appended", event };
+    return { status: "ready", event };
   }
 
   async listRequestIds() {
@@ -135,6 +141,7 @@ function validateEventWindow(request, event) {
   const occurredAt = new Date(event.occurred_at).getTime();
   const expiresAt = new Date(request.expires_at).getTime();
   const createdAt = new Date(request.created_at).getTime();
+  if (occurredAt < createdAt) throw new LedgerConflictError("事件时间不能早于请求创建时间");
   if (event.type === "selection" || event.type === "delivery") {
     if (occurredAt > expiresAt) throw new LedgerConflictError("请求的 30 分钟选择有效期已过");
   } else if (event.type === "feedback" && occurredAt > createdAt + SEVEN_DAYS_MS) {
@@ -143,7 +150,9 @@ function validateEventWindow(request, event) {
 }
 
 function validateTerminalConflict(events, event) {
-  if (event.type === "selection" && event.valid !== false) {
+  if (event.type === "selection") {
+    const delivery = events.find((item) => item.type === "delivery");
+    if (delivery) throw new LedgerConflictError("该请求已经记录最终展示，不能再追加 Hermes 终选");
     const terminal = events.find((item) => item.type === "selection" && item.valid !== false);
     if (terminal) throw new LedgerConflictError("该请求已经记录合法 Hermes 终选");
   }
