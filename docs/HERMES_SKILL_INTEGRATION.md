@@ -66,7 +66,7 @@ Hermes 选好 B 候选后，把 JSON 写入 stdin：
 node tools/harness-cli.mjs record-selection
 ```
 
-`event_id` 由 Hermes 为这一次业务动作生成；重试必须复用同一个 ID，新的动作必须换新 ID。
+`event_id` 由 Hermes 为这一次业务动作生成；重试必须复用同一个 ID，新的动作必须换新 ID。`reason` 必须为 1～280 个字符，`latency_ms` 必须是非负数字。三个记录命令都不得传 `occurred_at`，事件时间由工具内部生成。
 
 成功输出中的 `presentation` 是唯一允许展示的结构：
 
@@ -74,7 +74,19 @@ node tools/harness-cli.mjs record-selection
 - `single`：展示 `presentation.display`。
 - `blind-choice`：逐字使用固定中性模板，并只展示 `presentation.options` 的甲、乙。不得补充排序、分数、路径或推荐理由。
 
-超时、空输出或解析失败也必须回写，用 `failure_type` 标记为 `timeout` 或 `invalid_output`。候选外 ID、缺失理由或其他非法选择会以退出码 2 拒绝，JSON 中的 `fallback` 即 Path A Top-1。所有这些失败都会进入可靠性统计分母。
+超时、空输出或解析失败也必须回写，用 `failure_type` 标记为 `timeout` 或 `invalid_output`。候选外 ID、缺失理由或其他非法选择会以退出码 2 拒绝，stdout JSON 中的 `fallback` 即 Path A Top-1。所有这些失败都会进入可靠性统计分母。
+
+退出码 2 不是回退已经完成。Hermes 必须实际展示 `fallback`，并用同一个 `request_id`、新的 `event_id` 再调用一次 `record-delivery`：
+
+```json
+{
+  "request_id": "req_550e8400-e29b-41d4-a716-446655440000",
+  "event_id": "evt_fallback_delivery_550e8400-e29b-41d4-a716-446655440000",
+  "video_id": "fallback.video_id"
+}
+```
+
+只有这条 delivery 成功写成 `shown`，报告才把本次故障计为“回退成功”。
 
 ### 2.3 record-delivery
 
@@ -149,7 +161,7 @@ node tools/harness-cli.mjs record-feedback
 1. 使用 `blind-choice` 累计至少 20 次真实推荐，每场景至少 5 次。
 2. A/B 相同时展示单推荐；不同时展示匿名甲乙。
 3. 至少收集 10 次有效分歧；不足时最多继续至 40 轮或 4 周。
-4. 到 20 轮时若分歧率低于 30%，报告会自动标记暂停，由产品负责人决定是否继续。
+4. 到 20 轮时若分歧率低于 30%，工具会自动暂停并拒绝新的 blind-choice `prepare`。只有产品负责人明确决定继续后，才可在后续每次 prepare 加 `--continue-paused true`。
 5. `neither` 单列为共同失败，不计 A/B 胜率。
 
 随时生成汇总报告：
@@ -158,7 +170,9 @@ node tools/harness-cli.mjs record-feedback
 node tools/harness-cli.mjs report
 ```
 
-报告是去标识汇总，不包含 request_id、标题或画像摘要。裁决仍由技术负责人审核、QA 独立验证、产品负责人最终决定。
+报告是去标识汇总，不包含 request_id、标题或画像摘要。报告只有在以下证据同时满足时才会给出保留/退役建议：5 次技术影子且覆盖四个场景、至少 20 次匿名推荐且每场景至少 5 次、至少 10 次有效分歧与足够的明确 A/B 选择、故障注入存在、全部可靠性门槛通过。否则统一返回“证据不足”。
+
+ChatGPT 负责代码、统计规则和报告复核；Hermes 负责真实会话中的终选、展示和实机记录；产品负责人做最终裁决。Claude 仅在产品负责人需要第二意见时参与。
 
 ## 4. 清理
 
@@ -174,6 +188,6 @@ cleanup 会先刷新去标识汇总报告，再删除裁决日前的请求快照
 
 - 不在仓库内调用 OpenAI、DeepSeek 或其他 LLM 来模拟 Hermes。
 - 不把 Path A Top-1 强制注入 Path B Top-10。
-- 不修改 Path A 权重、资格规则或排序行为。
+- 真实阶段 B 启动后，不修改已重新冻结的 Path A 权重、资格规则或排序行为。
 - 不把完整画像、请求快照、甲乙映射或内部评分写入 Hermes 长期 memory。
 - 不把测试数据计入正式实验，不在裁决前删除 Path A、profile visualizer、scheduler 或 weekly refresh。

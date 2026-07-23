@@ -56,10 +56,12 @@
 
 ## TASK-008 挽具实验数据边界
 
-- 请求快照只保存推荐所需的公开候选信息、200～400 字画像摘要、匿名 profile/scene ID、算法版本和 eligible hash；不保存 UID、Cookie、Token、私信或完整画像。
+- 请求快照只保存推荐和反馈状态机所需的最小候选字段：video_id、UP 主名称、主题/内容类型/创作者风格及对应字段置信度；面向 Hermes 的标题、链接和摘要只存在 prepare 响应的候选列表中。账本不保存完整描述、统计、内部标注 reasoning、UID、Cookie、Token、私信或完整画像。
 - `requests/<request_id>.json` 使用 `wx` 一次创建并设为 0600；`events/<request_id>.jsonl` 只追加 selection、delivery 和 feedback。正式目录被 Git 忽略。
 - Hermes 只接收 prepare 输出，不把完整画像、请求快照、甲乙内部映射或内部评分写入长期 memory。
 - 测试适配器必须通过 `BILIBILI_CURATOR_HARNESS_DIR` 和 `BILIBILI_CURATOR_STATE_DIR` 使用隔离目录，测试日志不得混入真实实验。
 - 汇总报告长期保留时去除 request_id、标题、画像摘要和候选明细；`neither`、A/B 胜负和可靠性只保存聚合数量或比例。
 - 最终裁决后原始请求与事件仍保留 30 天；清理命令不足 30 天会拒绝执行。Path A 代码保留 3 个月是独立的软件回退要求。
 - `record-selection` 不修改生产反馈；隐藏候选不更新推荐次数、播放、skip 或画像。只有实际 delivery 的视频和后续明确行为可以进入状态机。
+- selection 理由限制为 1～280 字，记录命令 stdin 限制 64 KiB；不得把对话中的临时私人信息复制到理由。
+- 记录命令不接受外部 `occurred_at`，避免调用方伪造时间绕过 30 分钟选择窗口或 7 天反馈窗口。

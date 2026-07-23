@@ -6,7 +6,7 @@
 
 ## 当前可运行版本
 
-TASK-005 用户画像构建与维护已完成开发并等待独立 QA：系统可从用户主动导出的观看历史构建 Profile v3，区分长期/短期兴趣，并让反馈和手动修正即时生效。系统不登录 B站，也不读取 Cookie、Token 或浏览器登录数据。
+TASK-005 已完成；TASK-006 的结构化画像与 TASK-008 的 Hermes 挽具已通过代码 QA，正在等待授权实机验证。系统可从用户主动导出的观看历史构建 Profile v3，区分长期/短期兴趣，并让反馈和手动修正即时生效。系统不登录 B站，也不读取 Cookie、Token 或浏览器登录数据。
 
 环境要求：Node.js 20 或更高版本。
 
@@ -130,7 +130,7 @@ npm run profile -- delete --profile profile_real_user --confirm-delete
 
 ### 如果你是 Hermes
 
-阅读 [.hermes.md](.hermes.md)，了解你的双模式工作方式（私人助理 + 产品经理）。
+阅读 [.hermes.md](.hermes.md)，了解私人助理和实机测试职责。
 
 **每次对话开始时主动汇报**：
 - 用大白话说明当前进度
@@ -139,23 +139,15 @@ npm run profile -- delete --profile profile_real_user --confirm-delete
 
 ---
 
-### 如果你是 Claude Code（技术负责人兼QA）
+### 如果你是 Claude
 
-阅读 [CLAUDE.md](CLAUDE.md)，了解你的职责：
-- 设计技术方案
-- 代码审查
-- 独立验证和 QA
-
-**重要**：不要直接向产品负责人输出技术术语，通过 Hermes 翻译。
+阅读 [CLAUDE.md](CLAUDE.md)。Claude 是按需技术外援，只在产品负责人需要第二意见时独立审查。
 
 ---
 
-### 如果你是 ChatGPT（开发工程师）
+### 如果你是 ChatGPT
 
-阅读 [DEVELOPER.md](DEVELOPER.md)，了解你的职责：
-- 执行已批准的技术方案
-- 代码实现和单元测试
-- 不能自行验收
+阅读 [DEVELOPER.md](DEVELOPER.md)，负责需求、技术方案、代码、自动测试和独立代码 QA 的完整闭环。
 
 ---
 
@@ -170,9 +162,9 @@ npm run profile -- delete --profile profile_real_user --confirm-delete
 ### 角色指南
 - [产品负责人快速指南](docs/PRODUCT_OWNER_GUIDE.md) - 用大白话写的完整指南
 - [如何召唤不同的 Agent](docs/HOW_TO_SUMMON_AGENTS.md) - 何时召唤谁
-- [私人助理 + 产品经理](.hermes.md) - Hermes 的工作方式
-- [技术负责人兼QA](CLAUDE.md) - Claude Code 的职责
-- [开发工程师](DEVELOPER.md) - ChatGPT 的职责
+- [私人助理 + 实机测试](.hermes.md) - Hermes 的工作方式
+- [按需技术外援](CLAUDE.md) - Claude 的职责
+- [全流程开发](DEVELOPER.md) - ChatGPT 的职责
 
 ### 技术文档
 - [系统架构](docs/ARCHITECTURE.md) - 核心模块和数据流
@@ -185,10 +177,10 @@ npm run profile -- delete --profile profile_real_user --confirm-delete
 ### 任务管理
 - [任务卡模板](tasks/TEMPLATE.md) - 创建新任务的模板
 - `tasks/backlog/` - 待办任务
-- `tasks/approved/` - 已批准任务
-- `tasks/in-progress/` - 开发中
-- `tasks/review/` - 待审查
+- `tasks/in-progress/` - 方案、开发、代码 QA 或实机验证中
 - `tasks/completed/` - 已完成
+
+`tasks/approved/` 和 `tasks/review/` 仅保留历史兼容，不用于新流程。
 
 ---
 
@@ -207,16 +199,16 @@ npm run profile -- delete --profile profile_real_user --confirm-delete
 | 角色 | 负责人 | 核心职责 |
 |------|--------|----------|
 | **产品负责人** | 人类 | 最终决策 |
-| **Hermes** | AI Agent | 进度汇报、需求分析（自动模式切换）|
-| **Claude Code** | AI Agent | 技术方案、代码审查、QA |
-| **ChatGPT** | AI Agent | 代码实现、单元测试 |
+| **ChatGPT** | AI Agent | 需求、方案、实现、自动测试和代码 QA |
+| **Hermes** | AI Agent | 进度汇报、大白话翻译、真实环境测试 |
+| **Claude** | AI Agent | 按需独立第二意见 |
 
 ---
 
 ## 🔄 任务状态流转
 
 ```
-BACKLOG → APPROVED → IN_PROGRESS → READY_FOR_REVIEW → ACCEPTED → COMPLETED
+BACKLOG → IN_PROGRESS → COMPLETED
 ```
 
 详见 [完整工作流程](docs/WORKFLOW.md)
@@ -235,16 +227,17 @@ BACKLOG → APPROVED → IN_PROGRESS → READY_FOR_REVIEW → ACCEPTED → COMPL
 2. [团队协作规则](AGENTS.md)
 3. [完整工作流程](docs/WORKFLOW.md)
 
-### Claude Code（技术负责人）
-1. [CLAUDE.md](CLAUDE.md) ⭐
-2. [团队协作规则](AGENTS.md)
-3. [系统架构](docs/ARCHITECTURE.md)
-4. [测试策略](docs/TESTING.md)
+### ChatGPT（全流程开发）
 
-### ChatGPT（开发工程师）
 1. [DEVELOPER.md](DEVELOPER.md) ⭐
 2. [团队协作规则](AGENTS.md)
 3. [测试策略](docs/TESTING.md)
+
+### Claude（按需技术外援）
+
+1. [CLAUDE.md](CLAUDE.md) ⭐
+2. [团队协作规则](AGENTS.md)
+3. [系统架构](docs/ARCHITECTURE.md)
 
 ---
 

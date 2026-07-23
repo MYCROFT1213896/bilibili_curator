@@ -3,7 +3,7 @@
 > **本文档替代原产品方案**，基于 TASK-008 三方独立评估共识编写。
 > 设计任务编号：TASK-009 | 设计者：技术负责人（Claude Code）| 日期：2026-07-22
 
-> **实施更新（2026-07-22）**：技术复审修订版已经落地。实际接口为 `tools/harness-cli.mjs` 的 `prepare`、`record-selection`、`record-delivery`、`record-feedback`；请求采用不可变 JSON 快照与 append-only JSONL 事件。旧版“单文件影子日志、Node.js 内模拟 Hermes、20～30 次一致率裁决”等段落若与本文 §2.4～§2.6、§4 或 `docs/HERMES_SKILL_INTEGRATION.md` 冲突，以更新后的章节和集成说明为准。
+> **QA 更新（2026-07-23）**：ChatGPT 完成代码复审和独立子 Agent QA。实际接口为 `tools/harness-cli.mjs` 的 `prepare`、`record-selection`、`record-delivery`、`record-feedback`；请求采用不可变 JSON 快照与 append-only JSONL 事件。旧版“单文件影子日志、Node.js 内模拟 Hermes、20～30 次一致率裁决”等段落若与本文 §2.4～§2.6、§4 或 `docs/HERMES_SKILL_INTEGRATION.md` 冲突，以更新后的章节和集成说明为准。
 
 **顶层约束（来自 TASK-008 产品共识，不可逾越）**：
 
@@ -211,7 +211,7 @@ LLM 输出校验：
 口味导出（taste-profiles.mjs）：
   TASTE_TEMPLATES: TasteTemplate[]  — 7 个预定义口味模板
   buildTasteProfiles(taggedEvents): TasteProfile[]
-  tasteProfileScore(videoTags, tasteProfiles): number
+  tasteProfileScore(videoTags, tasteProfiles, { scene }): number
 
 校验函数：
   isTaxonomyValue(field, value): boolean
@@ -285,26 +285,33 @@ LLM 输出校验：
   - scene_fit_score < 场景阈值 → 排除
 ```
 
-**推荐时硬排除（在 recommendForScene 内）**：
+**推荐时唯一资格判断（Path A/B 共用）**：
 
 ```
-入口函数：checkEligibility(video, feedbackState, sceneId)
+入口函数：evaluateEligibility(video, scene, userProfile, feedbackState)
 
 输入：
   video         — VideoItem
+  scene         — 当前 Scene Card
+  userProfile   — 当前用户画像
   feedbackState — FeedbackState（反馈状态机当前状态）
-  sceneId       — 当前场景 ID
 
 输出：
   { eligible: boolean, reason: string }
 
 硬排除规则（任一命中即不合格）：
-  - delivery_status 为 skipped 且 skip_remaining > 0 → 抑制中
+  - availability 不是 available → 当前不可用
+  - B站内容不是普通视频，或 is_ad=true → 非普通视频/广告
+  - UP 主在 blocked_creators 中 → 用户已屏蔽
   - content_feedback 为 "dislike" → 用户明确拒绝
   - scene_feedback[sceneId] 为 "not_fit_scene" → 场景级排除
-  - delivery_status 为 "played" → 已播放过
-  - 广告检测命中 → 排除
-  - UP主在 blocked 列表 → 排除
+  - save_status 为 "saved" → 已收藏
+  - delivery_status 为 skipped 且 skip_remaining > 0 → 抑制中
+
+说明：
+  - played 不是资格硬排除；它继续参与 Path A 的 novelty/反馈逻辑。
+  - Path B 不再额外增加主题、内容类型或时长硬排除。
+  - 两条路径从同一份 eligible snapshot 分叉。
 ```
 
 **多样化召回**：
@@ -517,36 +524,33 @@ LLM 输出校验：
 
 **目标**：裁决打分引擎的加权评分部分（`scoreVideoForScene` 中的 5 维加权求和）是否可被 Hermes 终选替代。
 
-**方法**：每次推荐时，同一输入同时产出两个结果，只记录不切换。
+**方法**：CLI 对同一输入生成共享资格快照，再独立产出 Path A 基线和 Path B 候选。Hermes 在真实会话层终选；技术影子只展示 A，匿名双选则中性展示 A/B。
 
 ```
-                        同一输入
-                          │
-        ┌─────────────────┼─────────────────┐
-        ▼                                    ▼
-    Path A（基线）                        Path B（影子）
-    现有完整打分引擎                      硬约束过滤 + Hermes 终选
-        │                                    │
-        ▼                                    ▼
-  recommendForScene()                  shadowHermesSelect()
-  5维加权 → Top-1                      硬排除 → 简化排序 → Top-10
-        │                              → 发给 Hermes → Top-1
-        ▼                                    │
-  ┌──────────┐                              ▼
-  │ 展示给用户 │                        ┌──────────┐
-  │ (真实服务) │                        │ 只记录到  │
-  └──────────┘                        │ 影子日志  │
-                                      └──────────┘
+prepare
+  └─ evaluateEligibility → shared eligible snapshot
+       ├─ Path A：冻结的 5 维打分 → Top-1/Top-5
+       └─ Path B：简化排序 → 独立 Top-10
+                              │
+                        真实 Hermes 终选
+                              │
+                       record-selection
+                              │
+              ┌───────────────┴────────────────┐
+              │ 技术影子：只展示 A             │ 匿名双选：甲/乙
+              └────────────── record-delivery ──┘
+                              │
+                       record-feedback
 ```
 
 **Path A（基线 — 现有链路）**：
-1. `checkEligibility`（硬排除）
+1. `evaluateEligibility`（与 Path B 共用）
 2. `scoreVideoForScene`（5 维加权：user_profile×0.34 + scene_fit×0.42 + quality×0.12 + freshness×0.06 + novelty×0.06）
 3. `selectRecallCandidates`（多通道 Top-20）
 4. 取 Top-1 展示给用户
 
 **Path B（影子 — 待验证链路）**：
-1. `checkEligibility`（同 Path A，硬排除）
+1. 读取与 Path A 完全相同的 eligible snapshot
 2. `calculateSceneFitScore`（仅场景匹配，作为粗筛阈值，不做用户画像加权）
 3. 简化排序：`sceneFitScore × 0.6 + qualityScore × 0.3 + freshnessScore × 0.1`
 4. 取 Top-10 候选
@@ -591,7 +595,7 @@ LLM 输出校验：
 | **基线自然覆盖率** | A Top-1 自然进入 B Top-10 的比例 | prepare 快照 | 识别简化召回失败，不做注入 |
 | **合法选择率** | 合法 B 选择 / 全部 Hermes 尝试 | selection 事件 | 门槛 ≥90% |
 | **候选外拦截率** | 候选外尝试被拒绝的比例 | 无效 selection 事件 | 门槛 100% |
-| **故障回退成功率** | 超时/非法输出后存在可用 A baseline 的比例 | selection 事件 | 门槛 100% |
+| **故障回退成功率** | 超时/非法输出后，确有一条引用该失败 selection 的 Path A `shown` delivery | selection + delivery 事件 | 门槛 100% |
 | **响应时间** | Hermes selection 耗时中位数 | selection 事件 | 门槛 ≤15 秒 |
 
 ### 2.3 历史日志格式（已废弃）
@@ -721,11 +725,11 @@ LLM 输出校验：
 
 | 异常场景 | 处理 |
 |----------|------|
-| Hermes 终选超时 | 记录 `timeout`，计入可靠性分母，用户看到 Path A baseline |
-| Hermes 输出不合格 | 记录 `invalid_output`，计入可靠性分母，用户看到 Path A baseline |
-| Path A 评分引擎异常 | 降级为简化打分（只用 scene_fit + quality），日志标记 `path_a_degraded` |
-| 内容池为空或过小 | 跳过该次影子对比，日志标记 `pool_insufficient` |
-| 影子日志写入失败 | 不阻塞推荐流程，Path A 正常执行；日志丢失计入 `data/shadow-comparison/errors.log` |
+| Hermes 终选超时 | 记录失败 selection；随后用同一 request 的 Path A baseline 调用 `record-delivery`，实际展示后才算回退成功 |
+| Hermes 输出不合格 | 同上；非法输出和候选外选择都进入可靠性分母 |
+| Path A/prepare 内部异常 | CLI 非零退出，不写半成品；Hermes 改走既有 Path A 直接推荐入口并人工排查 |
+| 内容池为空或过小 | `prepare` 返回 warnings 和空候选；本轮不计正式样本 |
+| 事件追加失败 | CLI 非零退出；复用同一 event_id 重试，不能把未写入的事件视为成功 |
 
 **核心原则**：影子对比的任何异常都不能影响用户的正常推荐体验。Path A 是生产路径，Path B 是观测路径。
 
@@ -919,8 +923,8 @@ LLM 输出校验：
   阶段 C ──────────────────────────────────────────────
   │
   │  📊 裁决
-  │    • 技术负责人检查数据 + 提交建议
-  │    • QA 独立验证
+  │    • ChatGPT 检查汇总、样本门槛和可靠性
+  │    • 独立只读复审验证统计结论
   │    • 产品负责人按退出标准（§2.5）做最终裁决
   │
   │  分支 A：废弃加权打分
@@ -949,7 +953,7 @@ LLM 输出校验：
 
 ---
 
-## §4 门面接口设计（2026-07-22 技术负责人复审新增）
+## §4 门面接口设计
 
 > 7 个内部模块继续作为代码库内部实现，但对 Hermes Skill 只暴露业务门面 CLI。详细命令见 `docs/HERMES_SKILL_INTEGRATION.md`。
 
@@ -969,17 +973,17 @@ LLM 输出校验：
 
 > 本节已由 TASK-008 任务卡的技术方案部分取代，以任务卡为准。
 
-### 阶段 A：确定性工具开发（开发工程师负责）
+### 阶段 A：确定性工具开发（ChatGPT 负责）
 
 | 子任务 | 估算 | 前置依赖 |
 |--------|------|----------|
-| 实现 `generateProfileSummary` 纯函数 + 测试 | 0.5 天 | 无 |
+| 实现 `generateProfileSummary` 纯函数 + 测试 | ✅ 完成 | 无 |
 | 实现 `prepare` 门面接口 + 测试 | ✅ 完成 | 摘要函数 |
 | 实现 `record-selection` + 候选集校验 + 测试 | ✅ 完成 | prepare |
 | 实现 `record-delivery` + shown 状态边界 | ✅ 完成 | selection |
 | 实现 `record-feedback` + accepted/偏好分离 | ✅ 完成 | delivery |
 | 请求账本与去标识报告 | ✅ 完成 | prepare |
-| 端到端测试 + 测试适配器 | 1 天 | 以上全部 |
+| 端到端测试 + 测试适配器 | ✅ 完成 | 以上全部 |
 
 ### 阶段 B：真实 Hermes 集成与观察（需产品负责人参与）
 
@@ -1000,4 +1004,4 @@ LLM 输出校验：
 
 ---
 
-*本文档为 TASK-009 的定稿设计输出，经 2026-07-22 开发工程师审阅 + 技术负责人复审更新。实施细节以 TASK-008 任务卡技术方案为准。*
+*本文档源自 TASK-009 设计，已在 2026-07-23 由 ChatGPT 按实现与独立 QA 结果同步。实施状态以 TASK-008 任务卡和 QA 报告为准。*

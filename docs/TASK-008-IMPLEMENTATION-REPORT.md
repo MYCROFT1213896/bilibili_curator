@@ -1,84 +1,89 @@
-# TASK-008 阶段 A 实施报告
+# TASK-008 阶段 A 实施与 QA 报告
 
-日期：2026-07-22
+日期：2026-07-23
 
-实施者：ChatGPT（开发工程师）
+负责人：ChatGPT
 
-结论：确定性工具、测试和真实 Hermes 集成说明已完成；真实 Hermes 阶段 B 尚未运行，不能用脚本数据代替。
+状态：阶段 A 代码 QA 通过；真实 Hermes 阶段 B 尚未执行，任务保持 `IN_PROGRESS`
 
 ## 1. 基线与冻结
 
-- 共同祖先核验为 `e7eb165`，逐文件策略见 `TASK-008-MERGE-MANIFEST.md`。
-- `main` 通过 merge 提交 `c7036a5` 合入；user-memory、taxonomy hierarchy、taste profiles、weekly refresh 和 TASK-005/006 测试全部带入。
-- 合并后原 189 项测试全部通过。
-- Path A 冻结提交为 `7645cb4`；快照固定 3 个画像 × 4 个场景的 Top-1、Top-5、分数、eligible 数量与 ID hash，并覆盖七类资格拒绝。
+- 共同祖先为 `e7eb165`，逐文件合并策略见 `TASK-008-MERGE-MANIFEST.md`。
+- `main` 通过合并提交 `c7036a5` 带入完整 user-memory、TASK-006、weekly refresh 和回归测试。
+- 原冻结提交 `7645cb4` 在 TASK-006 QA 修复后被替代。修复补齐了场景化交叉口味和父类继承强兴趣召回，不能继续把旧快照冒充当前基线。
+- 新 Path A 冻结提交为 `93f4b8b`。冻结测试覆盖 3 个画像 × 4 个场景的 Top-1、Top-5、Top-20、分数、eligible 数量/哈希和七类资格反例。
+- 自 `93f4b8b` 起，真实阶段 B 期间不得再修改 Path A 权重、资格或排序行为。
 
-## 2. 实现结果
+## 2. 已实现能力
 
-### 唯一资格与 Path B
+### 共享资格与独立 Path B
 
-- `evaluateEligibility` 成为 A/B 唯一运行时资格判断；旧 Path B 的主题、类型、时长二次硬过滤已删除。
-- quality、freshness、scene fit 子分从 Path A 导出并复用，同次 prepare 共用 reference time。
-- Path B 按 `scene_fit×0.60 + quality×0.30 + freshness×0.10` 独立产生 Top-10。
-- 没有注入 Path A Top-1；prepare 记录自然覆盖率和自然排名。真实夹具已覆盖 A Top-1 不在 B Top-10 的场景。
-- 原型中的固定新鲜度、模拟 Hermes 函数、单文件 shadow logger 和伪造样例日志已移除，不能混入正式实验。
+- `evaluateEligibility` 是 A/B 唯一运行时资格真相源，两条路径从同一 eligible snapshot 分叉。
+- Path B 不复制第二套主题、类型或时长硬过滤。
+- scene fit、quality、freshness 复用 Path A 的已测函数，同次 `prepare` 共用 reference time。
+- Path B 以 `0.60/0.30/0.10` 独立产生 Top-10，不注入 Path A Top-1；报告记录基线自然覆盖率和自然排名。
 
 ### CLI 与状态语义
 
 - 单一入口：`tools/harness-cli.mjs`。
 - 命令：`prepare`、`record-selection`、`record-delivery`、`record-feedback`、`report`、`cleanup`。
-- stdout 只输出单行 JSON，诊断写 stderr；记录命令从 JSON stdin 读取，非法选择返回非零退出码和 Path A fallback。
-- prepare 包含 200～400 字摘要、共享 eligible count/hash、B Top-10、A Top-1/Top-5、版本、warnings 和降级状态。
-- selection 不修改生产状态；delivery 才调用 `recordRecommendation`，事件状态为 shown、accepted=false。
-- opened、played、confirmed 才派生 accepted；like、dislike、skip、not_fit_scene、later 独立进入偏好状态机；24 小时后才允许 unknown。
-- 匿名双选由工具随机生成甲乙；公开 presentation 不含路径、排名或分数。隐藏候选不更新推荐次数或画像。
+- stdout 仅一行 JSON，诊断写 stderr；非法终选返回退出码 2 和 Path A fallback。
+- `record-selection` 不改生产反馈；`record-delivery` 只记录 `shown`；accepted 仅由 `opened`、`played`、`confirmed` 派生。
+- 失败 selection 后必须实际记录 Path A fallback delivery，报告才计“回退成功”。
+- 记录命令拒绝外部 `occurred_at`，stdin 限制 64 KiB，理由限制 1～280 字，延迟必须是非负数字。
 
-### 请求账本与报告
+### 账本、幂等和隐私
 
-- `requests/<request_id>.json` 使用 `wx`、0600 一次创建。
-- `events/<request_id>.jsonl` append-only；event_id 同内容幂等，不同内容和冲突终态拒绝。
-- selection/delivery 有效期 30 分钟，feedback 可在 7 天内补录。
-- 报告覆盖场景次数、分歧率、A/B/neither、自然覆盖率、合法选择率、候选外拦截、故障回退和延迟中位数。
-- 20 轮分歧率低于 30% 自动暂停；40 轮或 4 周标记停止。
-- 汇总报告去除 request_id、标题和画像摘要；最终裁决 30 天后才允许清理原始账本。
+- 请求快照以 `wx`、0600 一次创建；事件使用 append-only JSONL。
+- 事件先做时窗和终态预检，再执行状态副作用，避免“事件被拒绝但反馈已污染”。
+- 生产状态使用 `request_id:event_id` 幂等键；跨文件追加失败后复用同一 event_id 可安全重试。
+- 请求快照只保留反馈状态机所需的最小候选字段，不保存完整描述、统计和内部 reasoning。
+- 清理原始账本后，再运行 `report` 会读取保留汇总，不会覆盖为空报告。
 
-## 3. 验证证据
+### 实验报告
 
-最终执行：
+- production 请求与实验分母隔离。
+- 候选外拦截、非法选择、缺失延迟、真实 fallback delivery 和终选延迟全部按事件事实统计。
+- 只有 5 次技术影子、四场景覆盖、20 次匿名推荐、每场景 5 次、有效分歧/明确选择、故障注入和可靠性门槛都满足，报告才给出去留建议。
+- 20 轮低分歧会自动阻止新的 blind-choice prepare；只有产品负责人明确同意后才能用 `--continue-paused true` 继续。40 轮或 4 周是不可绕过的硬停止。
+
+## 3. QA 证据
 
 ```text
 npm test
-tests 201
-pass 201
+tests 207
+pass 207
 fail 0
+
+npm run test:coverage
+all files line coverage 94.34%
+branch coverage 77.09%
+function coverage 94.15%
 ```
 
-其中原回归 189 项全部保留，新增 12 项 TASK-008 测试，覆盖：
+此外已通过：
 
-- Path A 提取前后 Top-1/Top-5/分数/eligible ID hash 等价；
-- 七类资格反例和正常通过；
-- A/B 共享 eligible snapshot 与 Path B 独立性；
-- 共享子分、同一 reference time、非固定 freshness；
-- 画像摘要长度和主要主题；
-- `wx`/0600、JSONL、幂等、过期和终态冲突；
-- selection/delivery/accepted/unknown/偏好状态边界；
-- 匿名展示不泄露内部评分；
-- CLI 空池、损坏画像、非法候选和隔离测试目录；
-- 20 轮低分歧暂停、4 周停止、去标识报告和清理后可读。
+- TASK-006 专项 88/88；
+- TASK-008 专项 15/15 与真实 CLI 手工探针；
+- 非法候选 → 退出码 2 → Path A 实际 delivery → fallback 100%；
+- `node --check` 与 `git diff --check`；
+- 独立子 Agent对资格、账本副作用、幂等、统计分母、隐私最小化、自动暂停和文档契约的复验。
 
-## 4. 未执行事项与移交
+QA 过程中发现的问题均已修复；没有剩余代码级 P0/P1。
 
-以下事项必须发生在真实 Hermes 和真实使用中，本次没有伪造：
+## 4. 尚未执行
 
-1. 产品负责人按 `HERMES_SKILL_INTEGRATION.md` 配置 Hermes 调用。
-2. 运行 5 次隐藏技术影子，四个场景各至少一次。
-3. 运行 20～40 次匿名双选并满足场景/分歧样本要求。
-4. 技术负责人审核真实数据，QA 独立验证，产品负责人裁决。
+以下事项不能由脚本伪造：
 
-Path A、profile visualizer、scheduler 和 weekly refresh 均未删除。即使裁决建议退役 Path A，也只先切为非默认可选路径并保留 3 个月，物理删除需要另行批准。
+1. Hermes 配置真实 CLI 调用。
+2. 5 次隐藏技术影子，四个场景各至少一次，并实际注入一次失败回退。
+3. 20～40 次真实匿名双选及用户选择。
+4. ChatGPT 复核真实汇总报告，产品负责人最终裁决。
+
+Path A、profile visualizer、scheduler 和 weekly refresh 均未删除。即使最终建议退役 Path A，也只先切为非默认可选路径并保留 3 个月；物理删除需另行批准。
 
 ## 5. 已知取舍
 
-- 账本按已批准的单用户串行模型实现，不做跨进程锁；如果未来出现并发调用，再引入锁或数据库事务。
-- 本地状态写入与事件追加不是跨文件事务；在当前串行 CLI 中先完成状态写入再追加事件，event_id 让失败重试保持幂等。
-- 自动测试证明工具契约和统计规则可用，但不能证明 Hermes 推荐质量优于 Path A；这正是阶段 B 必须真实运行的原因。
+- 第一版按单用户串行 CLI 模型实现，不做跨进程锁。
+- 自动测试能证明接口、状态和统计规则，不能证明 Hermes 推荐质量优于 Path A。
+- TASK-006 的口味模板和层级定义仍需用授权真实画像验证语义是否符合产品负责人直觉。
