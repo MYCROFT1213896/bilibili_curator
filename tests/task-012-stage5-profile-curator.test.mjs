@@ -198,7 +198,7 @@ test("正式刷新闸门要求真实基线、同一评价集、质量提升和�
     productApproved: false
   });
   assert.equal(closed.formal_refresh_allowed, false);
-  assert.ok(closed.reasons.includes("task011_real_baseline_ready"));
+  assert.ok(closed.reasons.includes("deployment_readiness_ready"));
 
   const open = evaluateProfileCuratorAdoptionGate({
     baselineScore: baseline.score,
@@ -208,6 +208,7 @@ test("正式刷新闸门要求真实基线、同一评价集、质量提升和�
     productApproved: true
   });
   assert.equal(open.formal_refresh_allowed, true);
+  assert.equal(open.compatibility.legacy_task011_input_used, true);
 });
 
 test("画像漂移、超时、未来输出或过期结果均保留现有画像", () => {

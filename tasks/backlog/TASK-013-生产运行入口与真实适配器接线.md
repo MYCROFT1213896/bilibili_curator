@@ -1,10 +1,10 @@
 # TASK-013：生产运行入口与真实适配器接线
 
-**状态**：BACKLOG
+**状态**：IN_PROGRESS
 
 **优先级**：P0
 
-**当前负责人**：待产品负责人批准启动后由 ChatGPT 负责
+**当前负责人**：ChatGPT
 
 **创建日期**：2026-07-25
 
@@ -105,17 +105,32 @@ Hermes 已有一个稳定“方向盘”，不再需要人工在多个 CLI 之�
 
 ## 实现清单
 
-- [ ] 发布基线与版本清单
-- [ ] 统一生产门面
-- [ ] 六节点真实 adapter
-- [ ] 持久运行状态与恢复
-- [ ] 正式写入总闸门
-- [ ] 自动化测试与安全测试
-- [ ] Hermes 实机验收说明
-- [ ] QA 报告
+- [x] 发布基线与版本清单
+- [x] 统一生产门面
+- [x] 六节点真实 adapter
+- [x] 持久运行状态与恢复
+- [x] 正式写入总闸门
+- [x] 自动化测试与安全测试
+- [x] Hermes 实机验收说明
+- [x] QA 报告
+
+## 工程交付结果（2026-07-25）
+
+- TASK-012 已冻结在提交 `2baf3d9`；`config/production-runtime-version.json` 固定 Node.js、Hermes、LangGraph、Schema、提示词、adapter 和资格策略版本。
+- `tools/curator-runtime-cli.mjs` 已提供 `doctor`、`status`、`recommend start/continue/inspect`、`feedback record`、`profile commit/revert`、`content commit`、`gate` 和 `cleanup`。
+- `src/production-runtime/adapters.mjs` 直接接入六节点真实业务模块，不使用 controlled fixture adapter。
+- `.runtime/production/` 使用 `0700/0600` 权限、SHA-256 校验和、原子替换、上一快照恢复、运行锁、30 天保留期和预览后删除。
+- 正式画像/内容闸门默认关闭；生产协议已迁移为通用 `deployment_readiness_ready`，旧 `task011RealBaselineReady` 只保留兼容读取。
+- 自动化已验证六节点全链路、跨进程恢复、候选越界、快照漂移、action/event/补丁幂等、画像提交/撤销、内容提交、状态损坏恢复和硬约束违规为 0；全量 `292/292`、专项 `9/9` 通过。
+- `doctor` 当前正确识别：TASK-012 基线存在、Hermes 0.19.0、旧 Skill 冲突、正式闸门未配置，以及睡前/专注/电台三个严格场景零候选。
+- QA 报告：`tasks/TASK-013-QA-REPORT.md`；生产协议：`docs/specs/production-runtime.md`。
+
+**剩余完成门槛**：Hermes 必须按 `docs/HERMES_SKILL_INTEGRATION.md` 完成一次真实 `next_action` 受控全链路。通过前本任务保持 `IN_PROGRESS`，不安装 Skill、不修改 cron、不开启正式写入。
 
 ## 决策记录
 
 | 日期 | 决策者 | 决策 | 原因 |
 |---|---|---|---|
 | 2026-07-25 | 产品负责人 | 以部署到 Hermes 为目标，从 TASK-012 已完成能力继续，不再以旧 TASK-011 为前置 | 当前主要缺口是生产接线而不是继续论证架构 |
+| 2026-07-25 | 产品负责人 | 批准从 TASK-013 开始实施 | 进入 Hermes 最终部署路线的生产接线阶段 |
+| 2026-07-25 | ChatGPT | 工程实现与自动化 QA 完成，任务保持 IN_PROGRESS 等待 Hermes 实机验收 | 项目规则要求真实 Hermes 会话通过后才能转 COMPLETED |

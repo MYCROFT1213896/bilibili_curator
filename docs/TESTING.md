@@ -72,6 +72,26 @@ Hermes 不把测试夹具当正式样本，不直接修改代码。失败时记�
 - 暂停恢复必须使用真实 LangGraph `interrupt`/`Command`；专项测试同时验证批准、拒绝和上游节点不重复执行。
 - 自动测试须确认编排器不写正式画像、反馈状态、内容池或 TASK-008 账本，旧 Node.js 模块仍可独立测试。
 
+## TASK-013 生产门面专项
+
+专项命令：
+
+```bash
+npm run test:task013
+```
+
+专项测试使用隔离临时目录和真实格式去标识夹具，覆盖六节点生产 adapter、跨进程恢复、画像/内容补丁、终选、投递反馈、正式写入闸门、画像撤销、内容提交、候选越界、快照漂移、action/event 幂等、状态损坏恢复和 `0600` 权限。测试不得使用 TASK-012 controlled orchestration adapter 代替生产 adapter。
+
+发布前还必须执行：
+
+```bash
+npm test
+node tools/curator-runtime-cli.mjs doctor
+git diff --check
+```
+
+`doctor` 的真实供给警告和旧 Skill 冲突属于 TASK-014/015 已知阻塞，不等于 TASK-013 代码失败；版本不匹配、数据不可读、状态权限错误、状态损坏或硬约束违规属于阻塞错误。
+
 ## 完成门槛
 
 任务从 `IN_PROGRESS` 变为 `COMPLETED` 前必须同时满足：

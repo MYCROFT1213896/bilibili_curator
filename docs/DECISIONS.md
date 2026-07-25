@@ -243,6 +243,20 @@
 - 代价与风险：真实公开视频证据可能仍不足以让三个无屏幕场景达到最低供给；Hermes 画像也可能过度解释偶发行为。TASK-014 必须保持低置信度保守、初始画像人工确认和一键撤销，不能用放宽硬约束换取表面可用。
 - 复查条件：TASK-014 无法在不提取 Cookie、不放宽硬约束的情况下获得可用供给；Hermes 对精选证据的画像仍持续不可靠；生产门面复杂到要求 Skill 理解底层节点；或本机 Hermes 版本升级改变 Skill/cron 接口。
 
+## ADR-009：用持久生产控制器承接 Hermes 多回合，正式写入使用通用闸门
+
+- 日期：2026-07-25
+- 状态：工程实现已接受；待 Hermes 实机验收
+- 背景：阶段 7 的 LangGraph `MemorySaver` 适合单进程受控编排，但 Hermes 会在多个 Agent 回合和独立 CLI 进程之间交付输出，Mac 也可能在回合中重启。直接让 Skill 拼接底层 CLI 会复制节点顺序和失败规则。
+- 决定：保留 LangGraph 作为进程内编排与评价工具；新增 `task-013-production-runtime-v1` 持久生产控制器，对外只返回 `next_action`。控制器每个确定性节点后提交带校验和的 `0600` 状态，重复 action 幂等，候选漂移时重算当前快照并回退。
+- adapter 决定：六个生产 adapter 直接调用 Scene Compiler、Profile Curator、`realtime-hard-v2`、Content Review、Joint Recall 和 Final Curator，不调用 TASK-012 controlled fixture adapter。画像/内容合法补丁可以在当轮影子预览中生效，但不会自动写正式文件。
+- 写入决定：取消生产协议对任务编号的永久耦合，正式写入使用证据准备 ID、产品批准 ID、时间窗和 scope 组成的通用闸门。旧 `task011RealBaselineReady` 只做兼容读取，输出改为 `deployment_readiness_ready`。闸门默认关闭，TASK-014 验收前不得开启。
+- 反馈决定：终选后复用已有 RequestLedger 和事件服务。`selection`、`delivery`、`feedback` 仍分离；`shown` 固定不代表 accepted，event ID 和反馈状态副作用均幂等。
+- 数据决定：状态默认保留 30 天，先预览后删除；画像和内容正式写入前保存私有快照，画像可精确撤销。Cookie、Token、原始观看历史、原始媒体和隐藏推理不得进入状态。
+- 原因：这让 Hermes 获得稳定“方向盘”，同时把跨进程恢复、并发、漂移、写权限和反馈副作用留在确定性代码中。
+- 代价与风险：生产控制器和 LangGraph 是两个控制面，需要明确文档避免误认为共享 checkpoint；本机状态包含必要的私有画像/候选快照，必须依赖文件权限和保留期治理。
+- 复查条件：Hermes Skill 无法可靠消费 `next_action`、30 天状态明显过长或过短、并发锁产生频繁误报、真实灰度要求远程状态后端，或 LangGraph 获得稳定跨进程外部回合支持时复查。
+
 ## 新决策模板
 
 ```text

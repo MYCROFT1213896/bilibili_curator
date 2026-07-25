@@ -563,7 +563,7 @@ jq -n \
     baselineScore: $baseline[0].score,
     candidateScore: $candidate[0].score,
     sameEvaluationSet: true,
-    task011RealBaselineReady: false,
+    deploymentReadinessReady: false,
     productApproved: false
   }' > "$task012_stage5_tmp/quality-gate.json"
 
@@ -593,7 +593,7 @@ jq '{
 
 - `accepted:true`、`execution_mode:"shadow"`；
 - `formal_refresh_allowed:false`、`writes_formal_profile:false`；
-- 闸门原因包含 `task011_real_baseline_ready` 和 `product_approved`；
+- 闸门原因包含 `deployment_readiness_ready` 和 `product_approved`；
 - 手动科技有效权重仍为 `0.95`；
 - 游戏进入全局回避；
 - 高能混剪只进入睡前场景回避，不进入全局回避。
@@ -1039,3 +1039,88 @@ git status --short
 通过后由产品负责人确认阶段 7 实机验收，届时再勾选阶段 7 和 TASK-012 完成。
 
 验收记录：2026-07-25，产品负责人确认 Hermes 已完成阶段 7 实机测试并通过验收；阶段 7 与 TASK-012 已勾选完成。
+
+## TASK-013：生产门面实机验收
+
+TASK-013 不修改当前 Hermes Skill。请在 Hermes 会话中直接使用统一生产门面，验证 Hermes 只需理解 `next_action`，不需要知道六节点文件路径。
+
+先建立隔离状态目录，检查生产环境：
+
+```bash
+task013_runtime_dir="$(mktemp -d /tmp/task013-hermes.XXXXXX)"
+export BILIBILI_CURATOR_RUNTIME_DIR="$task013_runtime_dir"
+
+node tools/curator-runtime-cli.mjs doctor \
+  > "$task013_runtime_dir/doctor.json"
+
+jq '{
+  passed,
+  ready_for_task015,
+  version: .checks.version.actual,
+  scene_supply: .checks.data.scene_supply,
+  legacy_skill_conflict: .checks.hermes_skill.legacy_conflict,
+  warnings
+}' "$task013_runtime_dir/doctor.json"
+```
+
+预期 `passed:true`；`ready_for_task015:false` 是因为旧 Skill 尚未由 TASK-015 替换。通勤有严格候选，睡前、专注和电台当前为零候选的警告必须如实出现。
+
+用真实格式数据启动自然语言 shadow 运行：
+
+```bash
+printf '%s\n' '{
+  "profile_id":"profile_tech_analyst",
+  "user_description":"通勤路上，只能偶尔看屏幕，想听科技内容",
+  "fallback_scene_id":"scene_commute",
+  "mode":"shadow",
+  "explicit_request":{"summary":"优先科技","topics":["科技"]}
+}' | node tools/curator-runtime-cli.mjs recommend start \
+  > "$task013_runtime_dir/start.json"
+
+jq '{run_id,status,stage,next_action:{action_id:.next_action.action_id,role:.next_action.role,expires_at:.next_action.expires_at}}' \
+  "$task013_runtime_dir/start.json"
+```
+
+Hermes 读取 `.next_action.request`，严格按其中的 `instructions` 和 `output_schema` 生成 SceneSpec JSON。不要输出 Markdown、隐藏推理或候选集外字段。把结果包装为：
+
+```json
+{
+  "run_id": "从 start.json 复制",
+  "action_id": "从 start.json 复制",
+  "role": "scene_compiler",
+  "output": {}
+}
+```
+
+再从 stdin 交给：
+
+```bash
+node tools/curator-runtime-cli.mjs recommend continue
+```
+
+成功后生产门面会自动运行画像跳过、实时硬过滤、内容复审路由和联合召回，并返回 `role:"final_curator"` 的下一个动作。Hermes 再按该请求生成 FinalSelection 并 `continue`。终态应满足：
+
+- `status:"completed"`；
+- `result.accepted:true`；
+- 选择 ID 位于本次 `request.hermes_input.candidates`；
+- `result.candidate_snapshot.hard_constraint_violation_count:0`；
+- Scene Compiler、硬过滤、联合召回和终选节点成功；没有精选画像/内容证据时对应节点允许安全跳过。
+
+然后验证投递和反馈分离：
+
+```bash
+printf '%s\n' '{"run_id":"替换","event_id":"event_task013_show","action":"shown"}' \
+  | node tools/curator-runtime-cli.mjs feedback record
+
+printf '%s\n' '{"run_id":"替换","event_id":"event_task013_play","action":"played"}' \
+  | node tools/curator-runtime-cli.mjs feedback record
+
+printf '%s\n' '{"run_id":"替换","event_id":"event_task013_play","action":"played"}' \
+  | node tools/curator-runtime-cli.mjs feedback record
+```
+
+预期展示为 `accepted:false`；播放为 `accepted:true`；第二次播放返回 `status:"duplicate"`。
+
+最后新建一条固定通勤 shadow 运行，在 `final_curator` 动作提交 `"output":null`。预期状态为 `degraded`、`source:"deterministic_fallback"`，且回退视频仍属于重新计算后的当前合法候选。
+
+验收完成前不要执行 `gate configure`、`profile commit`、`content commit`，不要编辑 crontab，也不要修改 `/Users/mac/.hermes/skills/`。完整规格和已知边界见 `docs/specs/production-runtime.md` 与 `tasks/TASK-013-QA-REPORT.md`。

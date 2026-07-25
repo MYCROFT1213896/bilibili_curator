@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0",
+  "task012_baseline_commit": "2baf3d9",
+  "minimum_node_major": 20,
+  "tested_node_version": "22.22.3",
+  "tested_hermes_version": "0.19.0",
+  "langgraph_version": "1.4.8",
+  "runtime_version": "task-013-production-runtime-v1",
+  "adapter_version": "task-013-production-adapters-v1",
+  "contract_schema_version": "1.0",
+  "eligibility_policy": "realtime-hard-v2",
+  "prompt_versions": {
+    "scene_compiler": "task-012-scene-compiler-v1",
+    "profile_curator": "task-012-profile-curator-v1",
+    "content_analyst": "task-012-content-review-v1",
+    "final_curator": "task-012-joint-curation-v1"
+  }
+}

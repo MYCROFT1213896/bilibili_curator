@@ -11,6 +11,7 @@
     "show-profile": "node tools/manage-user-profile.mjs show",
     "profile": "node tools/manage-user-profile.mjs",
     "harness": "node tools/harness-cli.mjs",
+    "runtime": "node tools/curator-runtime-cli.mjs",
     "refresh-profile": "node scripts/weekly-profile-refresh.mjs",
     "schedule-profile-refresh": "zsh scripts/schedule-weekly-profile-refresh.sh",
     "evaluate-tags": "node tools/evaluate-video-tags.mjs",
@@ -27,6 +28,7 @@
     "smoke:task012-stage6": "node tools/joint-curation-smoke.mjs",
     "test:task012-stage7": "node --test tests/task-012-stage7-orchestration.test.mjs",
     "smoke:task012-stage7": "node tools/orchestration-smoke.mjs",
+    "test:task013": "node --test tests/task-013-production-runtime.test.mjs",
     "test:coverage": "node --test --experimental-test-coverage tests/*.test.mjs"
   },
   "engines": {

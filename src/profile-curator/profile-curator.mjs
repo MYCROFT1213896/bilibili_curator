@@ -120,7 +120,7 @@ export function buildProfileCuratorRequest(input = {}) {
         creator_keys: allowedCreatorKeys
       },
       adoption_gate: {
-        task011_real_baseline_required: true,
+        deployment_readiness_required: true,
         minimum_candidate_score: 0.8,
         minimum_improvement: 0.1,
         product_approval_required: true,
@@ -329,11 +329,14 @@ export function evaluateProfileCuratorAdoptionGate(input = {}) {
   const candidateScore = finiteScore(input.candidateScore);
   const minimumScore = finiteScore(input.minimumScore) ?? 0.8;
   const minimumImprovement = finiteScore(input.minimumImprovement) ?? 0.1;
+  const deploymentReadinessReady = input.deploymentReadinessReady
+    ?? input.realEvidenceReady
+    ?? input.task011RealBaselineReady;
   const improvement = baselineScore === null || candidateScore === null
     ? null
     : round(candidateScore - baselineScore);
   const checks = {
-    task011_real_baseline_ready: input.task011RealBaselineReady === true,
+    deployment_readiness_ready: deploymentReadinessReady === true,
     same_evaluation_set: input.sameEvaluationSet === true,
     candidate_score_passed: candidateScore !== null && candidateScore >= minimumScore,
     improvement_passed: improvement !== null && improvement >= minimumImprovement,
@@ -345,6 +348,11 @@ export function evaluateProfileCuratorAdoptionGate(input = {}) {
     improvement,
     minimum_score: minimumScore,
     minimum_improvement: minimumImprovement,
+    compatibility: {
+      legacy_task011_input_used: input.task011RealBaselineReady !== undefined
+        && input.deploymentReadinessReady === undefined
+        && input.realEvidenceReady === undefined
+    },
     checks,
     formal_refresh_allowed: Object.values(checks).every(Boolean),
     reasons: Object.entries(checks).filter(([, passed]) => !passed).map(([name]) => name)

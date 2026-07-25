@@ -64,6 +64,14 @@ TASK-012 阶段 2 已交付 `src/hermes-contracts/`。契约 Schema `1.0` 包含
 
 节点校验不只检查 JSON 形状：内容和画像字段复用规范词表；画像兴趣变化受 `0.09` 限幅；SceneSpec 检查时长、软硬偏好冲突和排名权重；FinalSelection 必须绑定权威候选快照且最多选择三个；RecommendationState 不保存完整画像或观看历史。非法结果分别降级为保留现有内容标签、保持画像不变、固定 Scene Card/请求补充、候选集内确定性回退/不推荐，以及新的最小安全状态。详细规格见 `docs/specs/hermes-node-contracts.md`。
 
+### TASK-013 生产运行门面
+
+TASK-013 已在 `src/production-runtime/` 和 `tools/curator-runtime-cli.mjs` 接入六节点真实业务 adapter。Hermes 只需执行 `recommend start`、读取返回的 `next_action`、生成对应结构化输出并调用 `recommend continue`；确定性节点会自动推进，不再由 Skill 拼接六个底层 CLI。
+
+生产控制器与阶段 7 LangGraph 各有清晰职责：LangGraph 继续用于进程内编排评价和受控 `interrupt`；生产控制器负责跨进程 Agent 回合、`0600` 本机状态、校验和、原子替换、上一快照恢复、幂等 action、正式投递账本和 30 天清理。它们复用相同业务模块，但不把 `MemorySaver` 描述成跨重启 checkpoint。
+
+画像与内容补丁在当前运行中可以作为影子预览影响召回，但只有通用部署闸门、真实证据准备和产品批准同时存在时才可正式提交。闸门默认关闭；手动覆盖、回避、输入版本和唯一 `realtime-hard-v2` 候选快照仍由确定性代码保护。详细规格见 `docs/specs/production-runtime.md`。
+
 ### 场景编译器
 
 TASK-012 阶段 3 已交付 `src/scene-compiler/` 和 JSON CLI。请求只包含本轮简单描述、最小化画像摘要、固定场景模板和合法词表，并绑定 SceneSpec Schema、证据、提示词版本和最长 30 分钟有效期；仓库不调用模型，由真实 Hermes 在会话层消费请求并返回结构化结果。

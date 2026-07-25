@@ -54,6 +54,15 @@ npm run smoke:task012-stage7
 npm run test:task012-stage7
 node tools/orchestration-cli.mjs acceptance
 
+# TASK-013：统一生产门面、六节点真实 adapter 与跨进程恢复
+npm run test:task013
+node tools/curator-runtime-cli.mjs doctor
+node tools/curator-runtime-cli.mjs status
+
+# 创建 shadow 推荐运行（也可从 stdin 传入自然语言场景）
+printf '%s\n' '{"profile_id":"profile_tech_analyst","scene_id":"scene_commute","mode":"shadow"}' \
+  | node tools/curator-runtime-cli.mjs recommend start
+
 # 先采集并校验，不修改当前内容池
 npm run update-pool:dry-run
 
@@ -65,6 +74,8 @@ npm run evaluate-tags
 ```
 
 反馈状态按画像保存在 `data/.feedback-state.<profile>.json`，不会提交到 Git。状态损坏或不可读时，CLI 会使用空状态继续推荐并显示警告。
+
+TASK-013 生产运行状态保存在 `.runtime/production/`，不会提交到 Git。Hermes 只需消费返回的 `next_action` 并通过 `recommend continue` 交回结构化输出；完整协议见 [`docs/specs/production-runtime.md`](docs/specs/production-runtime.md)。正式画像和内容写入闸门默认关闭，TASK-013 不会安装或修改本机 Hermes Skill、Cookie 流程或 cron。
 
 推荐资格默认使用 `realtime-hard-v2`。它在唯一资格函数中执行可用性、广告、屏蔽、反馈状态、场景时长、排除项、最低质量，以及无屏幕场景的可听性和画面依赖门槛。`legacy-v1` 只用于迁移兼容，会跳过新增场景硬约束；不能把它的推荐当作严格听觉场景已经合规。
 

@@ -35,7 +35,7 @@ const resolved = resolveProfileCuratorReview({
     baselineScore: 0.2,
     candidateScore: 1,
     sameEvaluationSet: true,
-    task011RealBaselineReady: false,
+    deploymentReadinessReady: false,
     productApproved: false
   }
 });
@@ -60,7 +60,7 @@ const openGate = evaluateProfileCuratorAdoptionGate({
   baselineScore: baseline.score,
   candidateScore: candidate.score,
   sameEvaluationSet: true,
-  task011RealBaselineReady: true,
+  deploymentReadinessReady: true,
   productApproved: true
 });
 
