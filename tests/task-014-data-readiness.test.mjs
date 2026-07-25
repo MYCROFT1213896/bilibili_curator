@@ -8,11 +8,18 @@ import {
   DATA_AUTHORIZATION_CONFIRMATION,
   DATA_AUTHORIZATION_REVOKE_CONFIRMATION,
   DELETE_PROFILE_EVIDENCE_CONFIRMATION,
+  DELETE_PROFILE_PREVIEW_CONFIRMATION,
+  ProfilePreviewStore,
   buildBehaviorEvidenceBatch,
+  buildHermesProfilePreviewPrompt,
+  buildInitialProfilePreviewRequest,
   configureDataAuthorization,
   createAuthorizationTemplate,
   loadDataAuthorization,
+  parseHermesProfilePreviewOutput,
+  resolveInitialProfilePreview,
   revokeDataAuthorization,
+  summarizeProfilePreview,
   toProfileEvidenceSummary,
   validateBehaviorEvidenceBatch,
   validateDataAuthorization
@@ -213,6 +220,100 @@ test("授权范围外的画像或来源不能生成证据", async () => {
     }),
     (error) => error.code === "SOURCE_OUTSIDE_AUTHORIZATION"
   );
+});
+
+test("新画像从中性基线生成 Hermes 影子预览且不写正式画像", async () => {
+  const receipt = await configuredReceipt();
+  const batch = buildBehaviorEvidenceBatch({
+    profileId: PROFILE_ID,
+    authorization: receipt,
+    now: NOW,
+    sources: {
+      favorites: [{ bvid: "BV_BOOT", title: "AI Agent 工程实践", up_name: "公开UP", category: "科技" }]
+    }
+  });
+  const { profile, request } = buildInitialProfilePreviewRequest({
+    behaviorEvidenceBatch: batch,
+    sceneCards: [{ scene_id: "commute" }],
+    requestId: "req_task014_bootstrap",
+    now: NOW
+  });
+  assert.equal(profile.profile_id, PROFILE_ID);
+  assert.deepEqual(request.allowed_creator_keys, ["公开UP"]);
+  assert.deepEqual(profile.interest_weights, {
+    topics: {},
+    content_types: {},
+    creator_styles: {}
+  });
+  const evidenceRef = request.evidence_refs.find((item) => item.kind === "aggregated_behavior");
+  const patch = {
+    schema_version: "1.0",
+    contract_type: "ProfilePatch",
+    generated_by: {
+      runtime: "hermes",
+      role: "profile_curator",
+      prompt_version: request.prompt_version
+    },
+    evidence_refs: structuredClone(request.evidence_refs),
+    field_confidence: [{
+      field: "op_ai",
+      status: "known",
+      score: 0.9,
+      evidence_ref_ids: [evidenceRef.ref_id]
+    }],
+    generated_at: request.created_at,
+    valid_until: request.result_valid_until,
+    fallback_reasons: [],
+    review_reasons: [],
+    profile_id: request.profile_id,
+    base_profile_version: request.base_profile_version,
+    operations: [{
+      operation_id: "op_ai",
+      operation: "adjust_interest_weight",
+      scope: "global",
+      scene_id: null,
+      group: "topics",
+      key: "AI",
+      numeric_value: 0.09,
+      level_value: null,
+      effective_until: null,
+      explanation: "精选行为证据持续出现 AI 主题。",
+      evidence_ref_ids: [evidenceRef.ref_id]
+    }],
+    patch_explanation: "根据精选强信号建立首个可撤销画像预览。"
+  };
+  const prompt = buildHermesProfilePreviewPrompt(request);
+  assert.match(prompt, /不得调用任何工具/);
+  assert.match(prompt, /task-014-initial-profile-preview-v1/);
+  assert.match(prompt, /generated_at 必须逐字复制/);
+  assert.match(prompt, /不得填写 behavior_evidence_batch 内单条 evidence_id/);
+  const parsed = parseHermesProfilePreviewOutput(`\`\`\`json\n${JSON.stringify(patch)}\n\`\`\``);
+  const preview = resolveInitialProfilePreview({
+    profile,
+    request,
+    hermesOutput: parsed,
+    behaviorEvidenceBatch: batch,
+    now: NOW
+  });
+  assert.equal(preview.status, "awaiting_product_review");
+  assert.equal(preview.writes_formal_profile, false);
+  assert.equal(preview.resolution.profile.interest_weights.topics.AI, 0.09);
+  const directory = await mkdtemp(join(tmpdir(), "task014-profile-preview-"));
+  const saved = await new ProfilePreviewStore(directory).write(preview);
+  assert.equal((await stat(saved.path)).mode & 0o777, 0o600);
+  assert.deepEqual(summarizeProfilePreview(preview).top_weights.topics, [
+    { key: "AI", weight: 0.09 }
+  ]);
+  const store = new ProfilePreviewStore(directory);
+  assert.equal((await store.deletionPreview(PROFILE_ID)).preview_count, 1);
+  await assert.rejects(
+    store.deleteForProfile(PROFILE_ID),
+    (error) => error.code === "PROFILE_PREVIEW_DELETE_CONFIRMATION_REQUIRED"
+  );
+  assert.equal((await store.deleteForProfile(PROFILE_ID, {
+    confirm: DELETE_PROFILE_PREVIEW_CONFIRMATION
+  })).deleted, true);
+  assert.equal((await store.deletionPreview(PROFILE_ID)).preview_count, 0);
 });
 
 async function configuredReceipt() {

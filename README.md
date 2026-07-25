@@ -6,7 +6,7 @@
 
 ## 当前可运行版本
 
-TASK-005/006/008/012/013 已完成。TASK-014 与 TASK-015 正在并行实施：真实数据授权和精选行为证据基础已经落地，仓库内 vNext Hermes Skill 也已通过隔离加载；但尚未获得真实数据授权，也没有修改默认 Hermes profile 或 cron。后续还需初始画像、真实内容供给、Skill 正式安装和 TASK-016 灰度发布。系统不登录 B站，也不读取 Cookie、Token 或浏览器登录数据。
+TASK-005/006/008/012/013 已完成。TASK-014 与 TASK-015 正在并行实施：`profile_real_user` 的真实数据授权、首批 80 条精选行为证据和 Hermes 初始画像影子预览已经完成，仓库内 vNext Hermes Skill 也已通过隔离加载；正式画像仍待产品确认，默认 Hermes profile 和 cron 尚未修改。后续还需画像正式初始化、真实内容供给、Skill 正式安装和 TASK-016 灰度发布。系统不登录 B站，也不读取 Cookie、Token 或浏览器登录数据。
 
 环境要求：Node.js 20 或更高版本。
 
@@ -59,10 +59,11 @@ npm run test:task013
 node tools/curator-runtime-cli.mjs doctor
 node tools/curator-runtime-cli.mjs status
 
-# TASK-014：授权与精选行为证据（状态/模板为只读）
+# TASK-014：授权、精选行为证据与初始画像影子预览
 npm run test:task014
 npm run data-readiness -- authorization status
 npm run data-readiness -- authorization template
+npm run profile-preview -- --help
 
 # TASK-015：Skill 包与安装计划（以下三项均只读）
 npm run test:task015
@@ -88,7 +89,7 @@ npm run evaluate-tags
 
 生产运行状态保存在 `.runtime/production/`，不会提交到 Git。Hermes 只需消费返回的 `next_action` 并通过 `recommend continue` 交回结构化输出；完整协议见 [`docs/specs/production-runtime.md`](docs/specs/production-runtime.md)。正式画像和内容写入闸门默认关闭。
 
-TASK-014 的真实数据授权也默认不存在。只有产品负责人明确批准画像、来源、字段、保留期和公开视频证据权限后，才允许生成精选证据；详见 [`docs/specs/data-readiness.md`](docs/specs/data-readiness.md)。
+TASK-014 的真实数据授权已按产品负责人 2026-07-25 的决定配置在 Git 忽略的私有运行目录。当前合法画像预览仍为影子状态，产品负责人确认前不会写入正式画像；详见 [`docs/specs/data-readiness.md`](docs/specs/data-readiness.md)。
 
 TASK-015 的仓库包位于 `hermes-skill/bilibili-curator-vnext/`。只读检查和仓库内隔离加载不修改默认 Hermes；真实 Skill、冲突旧 Skill 和 cron 的变更需要单独批准，详见 [`docs/specs/hermes-skill-vnext.md`](docs/specs/hermes-skill-vnext.md)。
 

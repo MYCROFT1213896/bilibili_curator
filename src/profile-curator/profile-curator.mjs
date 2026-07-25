@@ -10,6 +10,7 @@ import { CONTENT_TYPES, CREATOR_STYLES, TOPICS } from "../recommendation-core/ta
 import { ORDINAL_LEVELS } from "../recommendation-core/schema.mjs";
 import {
   composeInterestWeights,
+  emptyWeightGroups,
   migrateProfileToV3,
   validateProfileV3
 } from "../user-memory/profile-schema.mjs";
@@ -38,6 +39,45 @@ const CONSUMPTION_KEYS = Object.freeze([
   "maximum_visual_dependency",
   "maximum_emotional_intensity"
 ]);
+
+export function createBootstrapProfile(profileId, options = {}) {
+  const now = toIso(options.now ?? new Date());
+  const normalizedProfileId = cleanText(profileId);
+  if (!/^[0-9A-Za-z_-]{1,120}$/.test(normalizedProfileId)) {
+    throw new TypeError("初始化画像需要合法的 profile_id");
+  }
+  return migrateProfileToV3({
+    schema_version: "2.0",
+    profile_id: normalizedProfileId,
+    name: "真实用户画像",
+    description: "等待 Hermes 根据用户授权的精选行为证据生成初始画像。",
+    interest_weights: emptyWeightGroups(),
+    consumption_preferences: {
+      duration_minutes: { min: 8, max: 90 },
+      information_density: "medium",
+      minimum_listenability: "low",
+      maximum_visual_dependency: "very_high",
+      maximum_emotional_intensity: "high",
+      pace: ["relaxed", "steady", "fast"]
+    },
+    creator_affinity: {},
+    avoidance: {
+      topics: [],
+      content_types: [],
+      creator_styles: [],
+      blocked_creators: []
+    },
+    exploration: {
+      novelty_strength: 0.3,
+      unfamiliar_creator_bonus: 0.05
+    },
+    profile_metadata: {
+      bootstrap_source: "authorized_behavior_evidence",
+      data_sources: [],
+      watch_history_count: 0
+    }
+  }, { now });
+}
 
 export function deriveProfileVersion(value) {
   const profile = migrateForCurator(value);

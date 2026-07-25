@@ -15,6 +15,7 @@ try {
     writeJson(buildProfileCuratorRequest({
       profile: input.profile,
       evidenceSummaries: input.evidence_summaries,
+      behaviorEvidenceBatch: input.behavior_evidence_batch,
       allowedSceneIds: input.allowed_scene_ids,
       allowedCreatorKeys: input.allowed_creator_keys,
       requestId: input.request_id,

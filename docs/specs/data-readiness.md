@@ -1,6 +1,6 @@
 # TASK-014 真实数据授权与 BehaviorEvidenceBatch 规格
 
-**状态**：工程阶段 A 已完成；真实授权尚未配置，未读取个人数据。
+**状态**：阶段 B 已完成真实授权、首批证据和 Hermes 初始画像影子预览；等待产品负责人确认画像内容。
 
 ## 目标
 
@@ -44,7 +44,7 @@ npm run data-readiness -- authorization configure \
   --confirm AUTHORIZE_CURATOR_DATA_USE
 ```
 
-当前没有执行该命令。`authorization status` 返回 `not_configured`。
+产品负责人已于 2026-07-25 批准 `profile_real_user` 的五类来源、0/30/180/365 天保留边界和三类公开视频证据权限。授权回执存放在被 Git 忽略的 `.runtime/production/data-authorization.json`，权限为 `0600`，默认一年后到期并可随时撤销；回执 ID 不写入仓库。
 
 撤销授权需要确认词 `REVOKE_CURATOR_DATA_USE`。撤销后新证据生成立即停止；已有证据按保留期处理，也可以先预览再用 `DELETE_CURATOR_PROFILE_EVIDENCE` 删除指定画像的证据包。
 
@@ -79,6 +79,22 @@ npm run data-readiness -- evidence inspect --batch-id <batch_id>
 
 # 删除前预览
 npm run data-readiness -- evidence delete-preview --profile-id <profile_id>
+
+# 用精选证据生成 Hermes 初始画像影子预览
+npm run profile-preview -- run \
+  --batch-id <batch_id> \
+  --confirm SEND_CURATOR_EVIDENCE_TO_HERMES
+
+# 查看去原始证据化的画像预览摘要
+npm run profile-preview -- inspect \
+  --profile-id <profile_id> \
+  --batch-id <batch_id>
+
+# 删除画像预览前先查看范围，再使用专用确认词
+npm run profile-preview -- delete-preview --profile-id <profile_id>
+npm run profile-preview -- delete \
+  --profile-id <profile_id> \
+  --confirm DELETE_CURATOR_PROFILE_PREVIEWS
 ```
 
 `evidence prepare` 的输入结构：
@@ -115,9 +131,16 @@ npm run data-readiness -- evidence delete-preview --profile-id <profile_id>
 
 旧的 `profile_evidence_summaries` 输入继续兼容。
 
+## 阶段 B 实际结果
+
+- 只读使用旧项目附件中的 1278 条真实观看记录，没有修改或复制旧主工作目录文件；当前没有可用的真实收藏、关注、独立点赞或项目反馈导出。
+- 规则按 1199 条可计算完成度记录校准，中位完成度约 `0.097`，高完成阈值为 `0.6`；最终保留 80 条强证据。1024 条弱信号只被排除，不形成负向偏好。
+- Hermes 第一次输出因未来时间戳被拒，第二次因错误使用单条证据 ID 和创作者值类型被拒；第三次产生 8 项合法操作并通过全部契约校验。
+- 合法预览只写入 `.runtime/production/profile-previews/` 的 `0600` 文件，状态为 `awaiting_product_review`，不会写正式 `data/user-profiles.json`。
+- 三次 Hermes 一次性会话均已精确删除；后续预览工具会用本次会话 ID 自动清理 Hermes 会话副本。
+
 ## 尚未完成
 
-- 产品负责人尚未批准具体画像 ID、来源、保留期和公开视频字幕/章节/音频摘要权限。
-- 尚未用真实行为生成初始画像预览。
-- 画像确认、增量游标、跨批证据删除和 Hermes memory 投影尚未实机验证。
+- 产品负责人尚未确认初始画像预览。
+- 画像正式初始化、增量游标、正式画像撤销和 Hermes memory 投影尚未实机验证。
 - 真实内容复审、复审缓存和四场景各至少 5 条供给尚未完成。

@@ -13,6 +13,7 @@
     "harness": "node tools/harness-cli.mjs",
     "runtime": "node tools/curator-runtime-cli.mjs",
     "data-readiness": "node tools/data-readiness-cli.mjs",
+    "profile-preview": "node tools/profile-preview-cli.mjs",
     "hermes-skill": "node tools/hermes-skill-manager.mjs",
     "refresh-profile": "node scripts/weekly-profile-refresh.mjs",
     "schedule-profile-refresh": "zsh scripts/schedule-weekly-profile-refresh.sh",
