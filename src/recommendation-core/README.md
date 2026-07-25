@@ -22,6 +22,8 @@ recordPlayback(state, { profileId, video })
 
 `recommendForScene` 返回 Top 1、Top 20、清洗诊断和 `breakdown`。反馈状态的 `profile_id` 必须与画像一致，否则立即报错。
 
+资格策略默认使用 `realtime-hard-v2`：场景时长、排除主题/类型、最低质量，以及无屏幕场景的可听性、画面依赖和字段置信度都由 `evaluateEligibility` 一次性执行。迁移期可在 `options.eligibilityMode` 传入 `legacy-v1` 复现 TASK-008 旧资格行为；该模式只用于兼容和回滚，不代表满足新硬约束。
+
 ## 反馈语义
 
 - `like/dislike`：相互替换，派生全局 UP 主与标签信号。

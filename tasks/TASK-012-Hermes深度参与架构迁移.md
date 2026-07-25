@@ -1,6 +1,6 @@
 # TASK-012：Hermes 深度参与架构迁移
 
-**状态**：IN_PROGRESS
+**状态**：COMPLETED
 
 **负责人**：ChatGPT
 
@@ -11,6 +11,8 @@
 **开发分支**：`codex/hermes-deep-architecture`
 
 **独立工作树**：`/Users/mac/Documents/bilibili-curator-agent-next`
+
+> 后续路线变更（2026-07-25）：本任务中提到的 TASK-011 是阶段 5 当时的影子采用前置。产品负责人随后通过 ADR-008 取消该未实施任务，确认 Hermes 必须参与画像分析与维护，并改由 TASK-013～016 完成生产接线、真实数据启动、Skill 安装和灰度发布。本说明不改写 TASK-012 当时的验收事实。
 
 ## 目标
 
@@ -47,7 +49,9 @@
 - LangGraph 只做薄编排，在节点契约稳定后接入。
 - 新架构必须渐进迁移，不进行一次性大重写。
 
-## 当前实现审计
+## 阶段 0 实现审计快照
+
+以下内容记录阶段 1 开始前的事实。第 1～3 项已在阶段 1 代码中修正；第 4～8 项仍属于后续阶段。
 
 ### 可以保留
 
@@ -68,6 +72,123 @@
 6. 当前 Path B 的简化排序只使用场景匹配、质量和新鲜度；画像主要留到 Hermes 终选，没有显式的画像与场景联合召回。
 7. 字幕、音频或章节级可听性复审尚未实现。
 8. 当前项目没有 LangChain/LangGraph 依赖或状态图。
+
+## 阶段 1 实施记录（2026-07-24）
+
+已实现：
+
+1. `content-pool-builder.mjs` 只以通用清洗、去重、7 天保留期和 300～350 条容量控制决定正式 `pool.items`；不再把 `candidatesByScene` 并集写回总池。
+2. 构建期场景候选成为不落盘、可重建缓存；`scene-aware-filter.mjs` 复用 `evaluateEligibility`，额外的 `scene_fit_score` 只缩小缓存，不构成第二套实时资格规则。
+3. 新增默认资格策略 `realtime-hard-v2`，统一执行：
+   - 内容可用性、广告和普通视频类型；
+   - `blocked_creators`、dislike、not_fit_scene、saved 和 skip 抑制；
+   - 场景时长、排除主题、排除内容类型和最低质量；
+   - `screen_availability: none` 时的最低可听性、最高画面依赖，以及两字段必须为 `known` 的复审门槛。
+4. `prepareRecommendation` 只从同一 eligible snapshot 生成 Path A、Path B、Hermes Top-10 和 Path A 回退；响应与账本记录 `policy_version`。
+5. `tools/harness-cli.mjs` 与 `demo/cli.mjs` 支持 `--eligibility-mode realtime-hard-v2|legacy-v1`，也支持 `BILIBILI_CURATOR_ELIGIBILITY_MODE`。`legacy-v1` 会输出明确警告，只用于迁移兼容。
+6. TASK-008 冻结测试显式使用 `legacy-v1`，证明旧 Path A/Path B 仍可复现；新增 TASK-012 反例测试证明严格模式不会把候选外、低置信度或硬约束违规内容交给 Hermes 或回退路径。
+
+自动化证据：
+
+- `npm test`：212/212 通过，13 个 suite，0 失败。
+- `npm run test:coverage`：总行覆盖率 94.46%；`recommender.mjs` 96.48%；`task-012-stage1.test.mjs` 100%。
+- 受控无屏幕夹具中，Path A、Path B、Hermes 候选和回退硬约束违规数为 0。
+- 总池边界测试证明 300 条均不适合固定场景的视频仍全部保留在正式池，场景缓存可以为空。
+
+Hermes 实机验收：
+
+- 2026-07-24 已在隔离的 `BILIBILI_CURATOR_STATE_DIR` / `BILIBILI_CURATOR_HARNESS_DIR` 上完成 5 项 19 点验证并全绿。
+- 严格模式覆盖四个场景共 12/12；`legacy-v1` 兼容、空池降级、损坏数据回退和非法终选拦截均符合预期。
+- 阶段 1 验收完毕，产品负责人批准进入阶段 2。
+
+仍需后续处理的非阻塞事项：
+
+- 当前 350 条真实池在严格模式下只有通勤 17 条合格；睡前、专注和电台均为 0。硬门槛没有放宽，阶段 4 需通过可听性复审和供给改善补足候选。
+- `npm audit --omit=dev` 报告现有 `@huggingface/transformers → sharp` 链路有 2 个 high，当前无可用自动修复；该依赖风险不是阶段 1 引入，需另行评估升级或隔离使用范围。
+
+## 阶段 2 实施记录（2026-07-24）
+
+已实现：
+
+1. 新增 `src/hermes-contracts/`，交付可序列化且深度冻结的 `ContentAnalysisPatch`、`ProfilePatch`、`SceneSpec`、`FinalSelection` 和 `RecommendationState` JSON Schema `1.0`。
+2. 五类契约共同记录生成 runtime、角色、提示词版本、输入证据引用、字段置信度、生成时间、有效期、降级原因和复审原因；证据引用只保存白名单类型和版本，不携带原始证据正文。
+3. 运行时校验在 JSON 结构之外继续检查词表、时间和证据关系、画像 `0.09` 限幅、场景软硬冲突与权重和、候选快照哈希及候选成员关系。
+4. 外部结果必须声明 `runtime: hermes`，并可绑定调用方预期的提示词版本；Hermes 不能冒充 `deterministic` 降级器绕过空补丁限制。
+5. 五类确定性降级分别为：保留现有内容标签、保持画像不变、固定 Scene Card 或请求用户补充、候选集内确定性首选或不推荐、重建最小安全状态。
+6. 隐私闸门拒绝密钥、Cookie、完整观看历史和敏感属性推断字段；校验错误只返回路径和稳定错误码，不复制非法值到普通日志。
+
+自动化证据：
+
+- `node tools/hermes-contract-smoke.mjs`：七项检查全部为 `true`，stdout 只有一行 JSON。
+- `npm run test:task012-stage2`：11/11 通过。
+- `npm test`：223/223 通过，13 个 suite，0 失败。
+- `npm run test:coverage`：总行覆盖率 94.50%；契约 Schema 100%、降级器 93.69%、运行时校验器 84.46%、阶段 2 专项测试文件 100%。
+- 缺字段、额外字段、词表外、画像越限、候选集外、候选哈希不一致、伪造 runtime 和旧提示词版本均被自动化反例拦截。
+- 契约规格：`docs/specs/hermes-node-contracts.md`；第二轮复审：`tasks/TASK-012-STAGE2-QA-REPORT.md`。
+
+Hermes 实机验收：
+
+- 2026-07-24 产品负责人确认阶段 2 契约验证通过，批准进入阶段 3。
+- 阶段 2 只定义节点契约，没有把后续业务节点或 LangGraph 冒充为已完成能力。
+
+## 阶段 3 实施记录（2026-07-24）
+
+已实现：
+
+1. 新增 `src/scene-compiler/`，把用户当前描述、最小化画像摘要、固定 Scene Card 和合法枚举编译请求绑定到阶段 2 `SceneSpec` Schema。
+2. 仓库不调用或模拟 Hermes；`tools/scene-compiler-cli.mjs` 提供 prepare/resolve JSON 文件边界，真实 Hermes 负责生成结构化输出。
+3. 请求最长有效 30 分钟；输出必须绑定场景 ID、提示词版本、用户/画像证据、证据来源元数据和请求时效。
+4. 未说明屏幕条件时只允许 `none` 或 `occasional` 并保留引用用户描述的 assumption；明确无屏幕或偶尔看时禁止放宽。
+5. `sceneSpecToSceneCard()` 把临时 SceneSpec 适配为现有 Scene Card，固定场景和自定义场景共用 `recommendForScene()`、`evaluateEligibility()` 与 `realtime-hard-v2`。
+6. 成功和降级都固定 `persist_to_profile:false`；模块不接收 Profile Store，也不写画像、反馈状态或正式账本。
+7. Hermes 不可用或输出非法时，只能使用请求显式指定的固定 Scene Card；没有合法固定回退时请求用户补充屏幕条件。
+
+自动化证据：
+
+- `npm run smoke:task012-stage3`：八项检查全部为 `true`，stdout 只有一行 JSON。
+- `npm run test:task012-stage3`：9/9 通过。
+- `npm run test:task012-stage2`：11/11 继续通过。
+- `npm test`：232/232 通过，13 个 suite，0 失败。
+- `npm run test:coverage`：总行覆盖率 94.55%；Scene Compiler 行覆盖率 92.80%、函数覆盖率 97.50%、阶段 3 专项测试文件行覆盖率 100%。
+- 规格：`docs/specs/scene-compiler.md`；第二轮复核：`tasks/TASK-012-STAGE3-QA-REPORT.md`。
+
+Hermes 实机验收：
+
+- Hermes 已使用去标识固定夹具验证代表性自定义场景、明确无屏幕、固定场景回退和不落盘边界。
+- 产品负责人确认阶段 3 实机验收通过并批准进入阶段 4。
+
+## 阶段 4 实施记录（2026-07-24）
+
+已实现：
+
+1. 新增 `src/content-review/`，把低成本规则粗标、Hermes 元数据复审和严格无屏幕候选的按需深度复审分为三层。
+2. `buildContentAnalysisRequest()` 只输出公开视频白名单字段、粗标签、合法词表和最多三项去标识公开摘要，不接收原始音频、完整字幕、画像或观看历史。
+3. 元数据复审不能把 `listenability` 或 `visual_dependency` 标为 `known`；深度复审至少需要一项公开字幕、音频或章节摘要，且关键字段 `known` 必须逐字段引用深度证据。
+4. Hermes 输出绑定视频内容版本、提示词版本、全部证据原始引用、合法场景、请求期限和结果有效期；合法补丁写为 `hermes-v1` 后仍通过 VideoItem Schema 和统一 `realtime-hard-v2`。
+5. `planDeepContentReviews()` 只路由高价值、关键字段低置信度、严格无屏幕场景待复审的内容；其他硬约束已淘汰的内容不消耗预算，默认每轮最多 20 条。
+6. 缓存键绑定视频内容、提示词和证据版本，最长有效 30 天。模块只返回 `cache_entry`，不默认持久化或选择保留目录。
+7. 证据不可用、预算耗尽、Hermes 超时、输出非法或缓存失效都保留原标签，`blocks_pool_publication:false`；不会阻塞总池或放宽严格听觉门槛。
+8. 新增 `tools/content-review-cli.mjs` 的 `prepare/resolve/plan`、八类去标识固定评价集、两个实机夹具和阶段 4 冒烟工具。
+
+自动化证据：
+
+- `npm run smoke:task012-stage4`：八项检查全部为 `true`，stdout 只有一行 JSON。
+- `npm run test:task012-stage4`：10/10 通过。
+- `npm run test:task012-stage2`：11/11 继续通过；`npm run test:task012-stage3`：9/9 继续通过。
+- `npm test`：242/242 通过，13 个 suite，0 失败。
+- `npm run test:coverage`：总行覆盖率 94.40%；内容复审核心行覆盖率 90.45%、函数覆盖率 95.89%、阶段 4 专项测试文件行覆盖率 100%。
+- 固定八类去标识反例覆盖软件教程、图表讲解、游戏、视觉短片、播客、访谈、地图纪录片和环境音；严格听觉场景的“必须看画面”违规率为 0。
+- 规格：`docs/specs/content-review.md`；代码 QA 报告：`tasks/TASK-012-STAGE4-QA-REPORT.md`。
+
+Hermes 实机验收：
+
+- 2026-07-24 已在隔离临时目录完成受控夹具验收，三个场景全部通过：
+  1. 人声对谈（stage4-controlled-audio）→ `accepted:true`, `eligible:true`，listenability=very_high, visual_dependency=very_low，放行。
+  2. 软件教程（stage4-controlled-must-look）→ `accepted:true`, `eligible:false`（listenability_below_minimum），listenability=very_low, visual_dependency=very_high，被同一 `realtime-hard-v2` 拒绝。
+  3. 同版本缓存复用 → `accepted:true`, `source:cache`，无需重新调用 Hermes。
+  4. Hermes 不可用 → `accepted:false`, `source:existing_tags_fallback`, `fallback_action:keep_existing_tags`, `blocks_pool_publication:false`，保留旧标签不阻塞总池。
+- 所有临时请求和输出只在 `/tmp/task012-stage4.*`，没有新增正式内容池、画像、反馈状态或 Hermes 账本写入。
+- 产品负责人于 2026-07-24 确认阶段 4 验收通过并批准进入阶段 5。
 
 ## 分阶段实施
 
@@ -202,6 +323,24 @@
 - AI 方案在同一评价集上明显优于规则基线后才进入正式刷新。
 - 未经产品负责人另行批准，不向外部服务发送完整观看历史。
 
+阶段 5 影子实现记录（2026-07-24）：
+
+1. 新增 `src/profile-curator/`，只消费 Profile v3 最小摘要与最多 12 项聚合证据，仓库不读取完整观看历史或正式反馈账本。
+2. `ProfilePatch` 绑定画像 ID/版本、提示词、全部证据引用、合法场景/创作者、30 分钟响应窗口和最长 7 天有效期。
+3. 确定性合并执行长期权重 `0.09` 限幅、手动覆盖优先、场景/全局回避隔离和 taxonomy 校验；沉默不能形成负向兴趣，降低已有创作者亲和与全局回避都需要明确证据。
+4. 每个补丁生成稳定 ID 和字段级审计，支持幂等、撤销和相同基础版本重放；补丁后画像发生新变化时拒绝旧撤销，避免覆盖新状态。
+5. `tools/profile-curator-cli.mjs` 提供 prepare/resolve/evaluate/revert JSON 文件边界，不调用模型，不写正式画像、反馈状态或 Hermes 账本。
+6. 固定合成评价集的规则基线为 `0.3333`，受控理想补丁为 `1.0`、禁止操作违规为 `0`；该结果只证明工程评价工具，不是 TASK-011 真实画像基线。
+7. 正式采用闸门要求 TASK-011 真实基线、同一评价集、候选至少 `0.80`、提升至少 `0.10` 和产品批准同时满足。当前闸门关闭，即使全部满足也只返回 `approved_preview`，没有正式写入入口。
+8. 九项安全冒烟、阶段 5 专项 `10/10`、阶段 2 回归 `11/11` 和全量 `252/252` 已通过；总行覆盖率 `94.36%`，画像策展核心函数覆盖率 `93.67%`。
+9. 规格：`docs/specs/profile-curator.md`；代码 QA 报告：`tasks/TASK-012-STAGE5-QA-REPORT.md`；Hermes 实机步骤：`docs/HERMES_SKILL_INTEGRATION.md` 第 9 节。
+
+Hermes 实机验收：
+
+- 2026-07-25，Hermes 已完成九项核心检查和 prepare→resolve→evaluate→revert 完整链路；真实 `ProfilePatch`、手动覆盖、场景/全局隔离、撤销、不可用降级和不落盘边界均通过。
+- 产品负责人确认阶段 5 影子链路验收通过并批准进入阶段 6。
+- 本次验收不代表“正式画像刷新已启用”；仍需 TASK-011 真实基线和产品负责人另行批准。
+
 ### 阶段 6：联合召回与 Hermes 终选
 
 召回通道：
@@ -225,6 +364,23 @@
 - 记录候选覆盖率、终选接受率、换一个率、播放行为、延迟、成本和回退率。
 - Hermes 非法输出、超时或候选失效时确定性回退成功率为 100%。
 
+阶段 6 代码实现记录（2026-07-25）：
+
+1. 新增 `src/joint-curation/`。六个召回通道全部只从 `recommendForScene(..., realtime-hard-v2)` 的同一 eligible snapshot 取候选；结果去重，并保留命中的全部通道、可读理由和配额保护来源。
+2. 候选目标允许 20～30 条，默认 24 条。受控 36 条合法池稳定输出 24 条，六个通道均有覆盖，硬约束违规数为 `0`；合法内容不足时返回实际数量，不用违规内容凑数。
+3. `buildJointCurationRequest()` 只向 Hermes 暴露最小场景、200～400 字画像摘要、本轮明确要求和最多 30 条公开候选，绑定 request ID、提示词、五类输入版本、候选顺序哈希、证据和 30 分钟时效。
+4. `validateFinalSelection()` 新增 request ID 上下文绑定；阶段 6 校验继续要求每个选择同时携带候选与快照证据，并逐项核对证据元数据，候选越界、请求串线、错误哈希和缺证据均被拒绝。
+5. resolve 时必须重算当前快照。输入或候选漂移、Hermes 非法/不可用、请求超时或结果过期时，只使用当前合法快照的确定性首选；当前为空则返回 `no_selection`，不复用已失效候选。
+6. 指标模块记录候选覆盖率、终选数量、shown/accepted/switch_requested/played、延迟、成本、回退与硬约束违规；事件按 ID 幂等，汇总只输出去标识聚合数据。
+7. `tools/joint-curation-cli.mjs` 提供 fixture/prepare/resolve/record-outcome/report JSON 边界；模块和 CLI 均固定不写正式画像、反馈状态或 TASK-008 账本。
+8. `npm run smoke:task012-stage6` 通过；专项 `11/11`、阶段 2 回归 `11/11`、全量 `263/263` 通过。总行覆盖率 `94.36%`，联合召回核心函数覆盖率 `97.73%`。
+9. 规格：`docs/specs/joint-curation.md`；代码 QA 报告：`tasks/TASK-012-STAGE6-QA-REPORT.md`；Hermes 实机步骤：`docs/HERMES_SKILL_INTEGRATION.md` 第 10 节。
+
+Hermes 实机验收：
+
+- 2026-07-25，产品负责人确认阶段 6 已通过 Hermes 实机验收：合法终选、候选越界拦截、候选漂移后的当前快照回退、指标输出和正式数据不落盘均符合验收门槛。
+- 产品负责人批准阶段 6 完成并进入阶段 7。
+
 ### 阶段 7：LangGraph 薄编排与 Loop Engineering
 
 LangGraph 负责：
@@ -247,6 +403,25 @@ Loop Engineering 负责：
 - 现有 Node.js 工具可以脱离 LangGraph 单独测试。
 - 编排层失败不破坏画像、反馈账本或总内容池。
 - 新旧链路可在同一输入快照上进行影子比较。
+
+阶段 7 代码实现记录（2026-07-25）：
+
+1. 新增 `src/orchestration/` 并固定使用真实 `@langchain/langgraph@1.4.8`。LangGraph 只承载共享 `RecommendationState`、节点顺序、条件路由、暂停恢复和运行观测；阶段 2～6 的业务模块没有迁入框架，也仍可单独导入测试。
+2. 图固定执行 `scene_compiler → profile_curator → hard_filter → [按需 content_analyst] → recall → [可选 approval_gate] → final_curator`。只有低置信度候选非空且复审预算大于 0 时才进入内容复审。
+3. 各节点支持 1～60000 ms 超时、1～3 次最大尝试、`AbortSignal`、稳定错误码和无副作用降级。硬过滤不可用时合法集降为空并终止；内容复审失败保留旧标签；召回和终选失败只在当前合法候选内回退。
+4. 终选前暂停使用真实 LangGraph `interrupt()` 和 `Command({resume:{approved}})`；当前 `MemorySaver` 只承诺同一进程内恢复，未冒充跨进程生产 checkpoint。
+5. 每个节点记录提示词/规则版本、状态、尝试次数、开始/完成时间、延迟、可选成本、是否降级和错误码；无真实模型成本时保持 `null`。
+6. 新增 `data/evaluation/orchestration-golden-set.json`，固定覆盖正常、条件复审、重试、内容超时、终选失败、硬过滤失败和暂停恢复七类去标识路径。默认闸门为通过率 `100%`、硬约束违规 `0`、降级成功率 `100%` 且不允许已通过 case 回归。
+7. `compareWorkflowEvaluations()` 强制同评价集哈希和逐 case 输入快照哈希；候选未过门槛或未获批准时，`chooseWorkflowVersion()` 返回上一版本。该函数只作决策，不改生产文件。
+8. `compareRecommendationPaths()` 让旧 `path-b-simple-v1` 和新联合召回只在同一个 `realtime-hard-v2` eligible snapshot 上比较候选数量、覆盖和交集，并固定声明 `quality_claim:"none"`。
+9. 编排状态和 CLI 固定不写正式画像、反馈状态、总内容池或 TASK-008 账本；当前不持久化 checkpoint、请求或指标。生产持久化仍需另行批准目录、权限、保留期和删除机制。
+10. `npm run smoke:task012-stage7`、专项 `20/20`、全量 `283/283` 均通过。总行覆盖率 `94.18%`，workflow 行覆盖率 `90.47%`，Loop Engineering 行覆盖率 `92.12%`。
+11. 规格：`docs/specs/orchestration-loop.md`；代码 QA 报告：`tasks/TASK-012-STAGE7-QA-REPORT.md`；Hermes 实机步骤：`docs/HERMES_SKILL_INTEGRATION.md` 第 11 节。
+
+Hermes 实机验收：
+
+- 2026-07-25，产品负责人确认 Hermes 已完成阶段 7 实机测试，真实本机依赖、条件路由、超时重试、暂停恢复、同快照比较、版本回退和不落盘验证通过。
+- 阶段 7 验收完成，TASK-012 转为 `COMPLETED`。阶段 5 在本任务结束时仍保持正式画像刷新关闭；后续产品路线变更见文件顶部说明和 ADR-008。
 
 ## 数据隔离
 
@@ -281,10 +456,10 @@ Loop Engineering 负责：
 
 - [x] 创建独立 worktree 和开发分支。
 - [x] 阶段 0：目标架构、可听性决策和迁移任务卡。
-- [ ] 阶段 1：总池/场景池边界与实时硬约束。
-- [ ] 阶段 2：Hermes 节点 Schema。
-- [ ] 阶段 3：场景编译器。
-- [ ] 阶段 4：内容分析与可听性复审。
-- [ ] 阶段 5：画像策展员。
-- [ ] 阶段 6：联合召回与终选。
-- [ ] 阶段 7：LangGraph 与评价闭环。
+- [x] 阶段 1：总池边界、实时硬约束和 Hermes 隔离实机验收。
+- [x] 阶段 2：节点契约、自动化 QA 和 Hermes 实机验收。
+- [x] 阶段 3：场景编译器、自动化 QA 和 Hermes 实机验收。
+- [x] 阶段 4：内容分析与可听性复审代码、自动化 QA 和 Hermes 实机验收已通过。
+- [x] 阶段 5：画像策展员影子代码、自动化 QA 与 Hermes 实机验收已通过；正式刷新闸门保持关闭。
+- [x] 阶段 6：联合召回、Hermes 终选、自动化 QA 与实机验收已通过。
+- [x] 阶段 7：LangGraph、评价闭环、自动化 QA 与 Hermes 实机验收已通过。

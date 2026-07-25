@@ -57,9 +57,10 @@
 
 输出：
   {
-    pool: VideoItem[]          — schema 4.0，300–350 条
-    funnelStats: {             — 漏斗统计（采集数 → 过滤后 → 最终入池）
-      fetched, filtered, deduplicated, enriched, final
+    pool: ContentPool          — schema 4.0，300–350 条总池内容
+    candidatesByScene: Map     — 不落盘、可重建的场景候选缓存
+    funnelStats: {             — 总池边界和场景缓存统计
+      pool_boundary, candidate_view_only, layer3_output_by_scene
     }
     warnings: string[]         — 异常（API 失败、LLM 超预算等）
   }
@@ -239,7 +240,7 @@ LLM 输出校验：
 
 #### 接口契约
 
-**漏斗第一层（内容池构建时）**：
+**旧漏斗第一层（兼容模块，不再参与正式总池发布）**：
 
 ```
 入口函数：applyMultiScenePreFilter(videos, sceneCards)
@@ -255,19 +256,21 @@ LLM 输出校验：
     stats: { total, accepted, rejected, byReason }
   }
 
-过滤规则（每条都是硬排除，无例外）：
+该函数仍保留给历史测试和离线分析，但 TASK-012 阶段 1 起，输出不得用于裁剪 `pool.items` 或减少正式总池的 LLM 标注输入。以下是旧行为：
+
+过滤规则：
   - 时长不在任何场景的 [min, max] 区间
   - topics 全部在所有场景的 exclude 列表中
   - content_types 全部在所有场景的 exclude 列表中
 ```
 
-**漏斗第三层（按场景独立过滤）**：
+**场景候选缓存（按场景独立、可重建）**：
 
 ```
 入口函数：applySceneAwareFilter(videos, sceneCard)
 
 输入：
-  videos    — VideoItem[]（已标注 + 已过第一层）
+  videos    — VideoItem[]（结构化总内容池）
   sceneCard — 单个 SceneCard
 
 输出：
@@ -277,14 +280,10 @@ LLM 输出校验：
     stats: { total, accepted, rejected, byReason }
   }
 
-过滤规则：
-  - 时长不在该场景的 [min, max] 区间 → 排除
-  - topics 在该场景 exclude 列表中 → 排除
-  - content_types 在该场景 exclude 列表中 → 排除
-  - 可听性不满足场景要求 → 排除
-  - 画面依赖度超过场景容忍度 → 排除
-  - 情绪强度超过场景容忍度 → 排除
-  - scene_fit_score < 场景阈值 → 排除
+规则：
+  - 所有硬约束复用 evaluateEligibility(realtime-hard-v2)
+  - scene_fit_score < 场景阈值只缩小缓存
+  - 缓存不是资格真相；请求时必须再次执行 evaluateEligibility
 ```
 
 **推荐时唯一资格判断（Path A/B 共用）**：
@@ -299,21 +298,28 @@ LLM 输出校验：
   feedbackState — FeedbackState（反馈状态机当前状态）
 
 输出：
-  { eligible: boolean, reason: string }
+  { eligible: boolean, reason: string, code: string }
 
 硬排除规则（任一命中即不合格）：
   - availability 不是 available → 当前不可用
-  - B站内容不是普通视频，或 is_ad=true → 非普通视频/广告
+  - is_ad=true，或 B站内容不是普通视频 → 非普通视频/广告
   - UP 主在 blocked_creators 中 → 用户已屏蔽
   - content_feedback 为 "dislike" → 用户明确拒绝
   - scene_feedback[sceneId] 为 "not_fit_scene" → 场景级排除
   - save_status 为 "saved" → 已收藏
   - delivery_status 为 skipped 且 skip_remaining > 0 → 抑制中
+  - 时长不在场景 duration_minutes 范围内，或时长无法验证
+  - topics/content_types 命中场景排除项
+  - quality_score 低于 minimum_quality，或无法验证
+  - screen_availability=none 时 listenability 低于最低值
+  - screen_availability=none 时 visual_dependency 高于最高值
+  - 无屏幕场景的上述两个字段不是 known → 先退出候选并等待复审
 
 说明：
   - played 不是资格硬排除；它继续参与 Path A 的 novelty/反馈逻辑。
-  - Path B 不再额外增加主题、内容类型或时长硬排除。
+  - Path B 不再自行增加规则，而是读取与 Path A 完全相同的资格快照。
   - 两条路径从同一份 eligible snapshot 分叉。
+  - realtime-hard-v2 是默认策略；legacy-v1 只复现 TASK-008 旧资格行为，并在响应中记录警告。
 ```
 
 **多样化召回**：

@@ -6,6 +6,12 @@ const DEFAULT_REFERENCE_TIME = "2026-07-10T10:00:00.000Z";
 const FEEDBACK_SCHEMA_VERSION = "3.0";
 const SKIP_ROUNDS = 3;
 
+export const ELIGIBILITY_MODES = Object.freeze({
+  REALTIME_HARD: "realtime-hard-v2",
+  LEGACY: "legacy-v1"
+});
+export const DEFAULT_ELIGIBILITY_MODE = ELIGIBILITY_MODES.REALTIME_HARD;
+
 export const DEFAULT_USER_PROFILE = Object.freeze({
   schema_version: "2.0",
   profile_id: "profile_neutral",
@@ -71,7 +77,11 @@ export function recommendForScene(sceneCards, contentPool, sceneId, userProfile 
   const scene = { ...structuredCloneSafe(sceneSource), feedback_summary: feedbackContext.sceneSummary };
   const referenceTime = options.now ?? pool.metadata.generated_at ?? DEFAULT_REFERENCE_TIME;
   const eligible = pool.items
-    .map((video) => scoreVideoForScene(video, scene, profile, state, { referenceTime, feedbackContext }))
+    .map((video) => scoreVideoForScene(video, scene, profile, state, {
+      referenceTime,
+      feedbackContext,
+      eligibilityMode: options.eligibilityMode
+    }))
     .filter((item) => item.eligible);
   const candidateLimit = options.candidateLimit ?? 20;
   const candidates = selectRecallCandidates(eligible, candidateLimit).sort(compareCandidates);
@@ -109,21 +119,80 @@ export function calculateSceneFitScore(video, scene) {
  * Path A 与 Path B 共用的唯一资格判断。运行时硬排除只允许在这里定义。
  */
 export function evaluateEligibility(video, scene, userProfile = DEFAULT_USER_PROFILE, feedbackState = null, options = {}) {
+  const eligibilityMode = normalizeEligibilityMode(options.eligibilityMode);
   const profile = options.normalized ? userProfile : normalizeUserProfile(userProfile);
   const state = options.normalized
     ? feedbackState
     : (feedbackState ? normalizeFeedbackState(feedbackState, profile.profile_id) : createEmptyFeedbackState(profile.profile_id));
   assertProfileState(state, profile.profile_id);
   const tags = options.tags ?? normalizeTags(video?.ai_tags);
-  if (video.availability && video.availability !== "available") return rejected("视频当前不可用");
-  if (video.origin === "bilibili" && (video.content_kind !== "video" || video.is_ad !== false)) return rejected("非普通视频内容");
-  if (profile.avoidance.blocked_creators.includes(video.up_name)) return rejected("UP 主已被用户屏蔽");
+  if (eligibilityMode === ELIGIBILITY_MODES.REALTIME_HARD && video.availability !== "available") {
+    return rejected("视频当前不可用", "content_unavailable");
+  }
+  if (eligibilityMode === ELIGIBILITY_MODES.LEGACY && video.availability && video.availability !== "available") {
+    return rejected("视频当前不可用", "content_unavailable");
+  }
+  if (video.is_ad === true || (video.origin === "bilibili" && (video.content_kind !== "video" || video.is_ad !== false))) {
+    return rejected("非普通视频内容", "non_video_or_ad");
+  }
+  if (profile.avoidance.blocked_creators.includes(video.up_name)) {
+    return rejected("UP 主已被用户屏蔽", "globally_blocked_creator");
+  }
   const record = state.videos[video.video_id];
-  if (record?.content_feedback === "dislike") return rejected("该视频已被不喜欢");
-  if (record?.scene_feedback?.[scene.scene_id] === "not_fit_scene") return rejected("该视频不适合当前场景");
-  if (record?.delivery_status === "saved") return rejected("该视频已稍后看");
-  if (record?.delivery_status === "skipped" && record.skip_remaining > 0) return rejected("该视频仍在换一个抑制期");
-  return { eligible: true, reason: null };
+  if (record?.content_feedback === "dislike") return rejected("该视频已被不喜欢", "user_disliked");
+  if (record?.scene_feedback?.[scene.scene_id] === "not_fit_scene") {
+    return rejected("该视频不适合当前场景", "scene_feedback_not_fit");
+  }
+  if (record?.delivery_status === "saved") return rejected("该视频已稍后看", "delivery_saved");
+  if (record?.delivery_status === "skipped" && record.skip_remaining > 0) {
+    return rejected("该视频仍在换一个抑制期", "delivery_skip_suppressed");
+  }
+  if (eligibilityMode === ELIGIBILITY_MODES.LEGACY) {
+    return { eligible: true, reason: null, code: null, policy_version: eligibilityMode };
+  }
+
+  const preferences = scene?.preferences ?? {};
+  const hardConstraints = scene?.hard_constraints ?? {};
+  const durationRange = preferences.duration_minutes;
+  if (hasValidDurationRange(durationRange)) {
+    if (!Number.isFinite(video.duration_seconds) || video.duration_seconds <= 0) {
+      return rejected("视频时长无法验证", "scene_duration_unknown");
+    }
+    const minutes = video.duration_seconds / 60;
+    if (minutes < durationRange.min || minutes > durationRange.max) {
+      return rejected("视频时长不符合当前场景", "scene_duration_out_of_range");
+    }
+  }
+  if (hasOverlap(tags.topics, hardConstraints.excluded_topics ?? [])) {
+    return rejected("视频主题被当前场景排除", "scene_excluded_topic");
+  }
+  if (hasOverlap(tags.contentTypes, hardConstraints.excluded_content_types ?? [])) {
+    return rejected("视频内容类型被当前场景排除", "scene_excluded_content_type");
+  }
+  const minimumQuality = hardConstraints.minimum_quality;
+  if (Number.isFinite(minimumQuality)) {
+    if (!Number.isFinite(video.quality_score) || video.quality_score < minimumQuality) {
+      return rejected("视频质量低于当前场景门槛", "scene_quality_below_minimum");
+    }
+  }
+
+  if (scene?.context?.screen_availability === "none") {
+    const listenabilityConfidence = fieldConfidence(tags, "listenability");
+    if (listenabilityConfidence !== "known") {
+      return rejected("可听性证据不足，需复审后才能进入无屏幕场景", "listenability_review_required");
+    }
+    if (levelIndex(tags.listenability) < levelIndex(preferences.minimum_listenability ?? "very_low")) {
+      return rejected("可听性低于无屏幕场景门槛", "listenability_below_minimum");
+    }
+    const visualDependencyConfidence = fieldConfidence(tags, "visual_dependency");
+    if (visualDependencyConfidence !== "known") {
+      return rejected("画面依赖证据不足，需复审后才能进入无屏幕场景", "visual_dependency_review_required");
+    }
+    if (levelIndex(tags.visualDependency) > levelIndex(preferences.maximum_visual_dependency ?? "very_high")) {
+      return rejected("画面依赖高于无屏幕场景上限", "visual_dependency_above_maximum");
+    }
+  }
+  return { eligible: true, reason: null, code: null, policy_version: eligibilityMode };
 }
 
 export function calculateQualityScore(video) {
@@ -149,7 +218,11 @@ export function scoreVideoForScene(video, scene, userProfile = DEFAULT_USER_PROF
   assertProfileState(state, profile.profile_id);
   const tags = normalizeTags(video.ai_tags);
   const feedbackContext = options.feedbackContext ?? buildFeedbackContext(state, scene.scene_id);
-  const eligibility = evaluateEligibility(video, scene, profile, state, { normalized: true, tags });
+  const eligibility = evaluateEligibility(video, scene, profile, state, {
+    normalized: true,
+    tags,
+    eligibilityMode: options.eligibilityMode
+  });
 
   if (!eligibility.eligible) {
     return {
@@ -158,7 +231,7 @@ export function scoreVideoForScene(video, scene, userProfile = DEFAULT_USER_PROF
       score: 0,
       reason: eligibility.reason,
       effective_status: effectiveStatus(video, state.videos[video.video_id]),
-      breakdown: { filteredBy: eligibility.reason }
+      breakdown: { filteredBy: eligibility.reason, filterCode: eligibility.code }
     };
   }
 
@@ -807,11 +880,27 @@ function hasOverlap(left, right) {
   return left.some((value) => rightSet.has(value));
 }
 
+function hasValidDurationRange(value) {
+  return Number.isFinite(value?.min)
+    && Number.isFinite(value?.max)
+    && value.min >= 0
+    && value.max >= value.min;
+}
+
+function normalizeEligibilityMode(value = DEFAULT_ELIGIBILITY_MODE) {
+  if (!Object.values(ELIGIBILITY_MODES).includes(value)) {
+    throw new Error(`不支持的资格策略：${String(value)}`);
+  }
+  return value;
+}
+
 function increment(record, key) {
   record[key] = (record[key] ?? 0) + 1;
 }
 
-function rejected(reason) { return { eligible: false, reason }; }
+function rejected(reason, code = "ineligible") {
+  return { eligible: false, reason, code };
+}
 function average(values) { return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0; }
 function mapRounded(value) { return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, round(item)])); }
 function clamp01(value) { return clamp(value, 0, 1); }

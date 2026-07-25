@@ -12,7 +12,7 @@
 
 ## 目标架构 vNext
 
-vNext 在现有确定性工具之上增加 Hermes 语义层。它是渐进式迁移目标，不表示下列节点已经全部实现：
+vNext 在现有确定性工具之上增加 Hermes 语义层。TASK-012 已完成下列节点的代码、契约、自动化 QA 和受控 Hermes 实机验收；TASK-013～016 负责把它们接入真实数据、生产状态和可安装 Skill，不能把“节点已实现”表述成“已经生产部署”：
 
 ```mermaid
 flowchart TB
@@ -56,6 +56,44 @@ flowchart TB
 
 同一个 Hermes 可以承担四个角色，但每个角色必须使用独立的输入边界、提示词、输出 Schema、版本号和评价集，避免一次判断未经校验地扩散到后续阶段。
 
+### Hermes 节点契约
+
+TASK-012 阶段 2 已交付 `src/hermes-contracts/`。契约 Schema `1.0` 包含 `ContentAnalysisPatch`、`ProfilePatch`、`SceneSpec`、`FinalSelection` 和共享 `RecommendationState`；JSON Schema、运行时语义校验和确定性降级使用同一组公开入口。阶段 3 已接入场景编译角色，阶段 4 已接入内容分析角色，阶段 5 已接入不写正式画像的画像策展影子链路，阶段 6 已接入联合召回与终选 JSON 边界，阶段 7 已用 LangGraph 薄编排这些稳定边界。生产 adapter、真实画像/内容写入和 Hermes Skill 分别由 TASK-013、TASK-014 和 TASK-015 接入，TASK-016 负责灰度发布。
+
+所有契约统一记录角色、runtime、提示词版本、证据引用、字段置信度、生成时间、有效期、降级原因和复审原因。外部 Hermes 输出必须声明 `runtime: hermes`，调用方可绑定预期提示词版本；仓库内部无副作用降级才允许使用 `runtime: deterministic`。
+
+节点校验不只检查 JSON 形状：内容和画像字段复用规范词表；画像兴趣变化受 `0.09` 限幅；SceneSpec 检查时长、软硬偏好冲突和排名权重；FinalSelection 必须绑定权威候选快照且最多选择三个；RecommendationState 不保存完整画像或观看历史。非法结果分别降级为保留现有内容标签、保持画像不变、固定 Scene Card/请求补充、候选集内确定性回退/不推荐，以及新的最小安全状态。详细规格见 `docs/specs/hermes-node-contracts.md`。
+
+### 场景编译器
+
+TASK-012 阶段 3 已交付 `src/scene-compiler/` 和 JSON CLI。请求只包含本轮简单描述、最小化画像摘要、固定场景模板和合法词表，并绑定 SceneSpec Schema、证据、提示词版本和最长 30 分钟有效期；仓库不调用模型，由真实 Hermes 在会话层消费请求并返回结构化结果。
+
+Node.js 会再次校验临时场景类型、ID、时间、证据和十个关键字段。用户未说明屏幕条件时只允许 `none` 或 `occasional`，且必须在 `assumptions` 中引用本轮用户描述；明确无屏幕或偶尔看时，Hermes 不能生成更宽松条件。合法 SceneSpec 经适配后直接进入现有 Scene Card 和 `realtime-hard-v2` 接口，临时结果固定 `persist_to_profile:false`。Hermes 不可用时只允许显式固定场景回退或请求用户补充。详细规格见 `docs/specs/scene-compiler.md`。
+
+### 内容分析与可听性复审
+
+TASK-012 阶段 4 已交付 `src/content-review/` 和 JSON CLI。请求把公开视频版本、提示词版本、证据版本、合法场景和最长 30 分钟响应窗口绑定到阶段 2 `ContentAnalysisPatch`；Node.js 不抓取媒体、不调用或模拟 Hermes，真实 Hermes 在会话层消费请求并返回结构化补丁。
+
+元数据复审不能仅凭标题或简介把可听性和画面依赖标为 `known`。深度复审至少需要一项调用方已经合法取得的公开字幕、音频或章节摘要，且关键字段的 `known` 必须逐字段引用该深度证据。合法补丁使用 `hermes-v1` 标记，但仍需通过 VideoItem Schema 和 `realtime-hard-v2`；Hermes 无权把“必须看画面”的内容放进严格无屏幕候选。
+
+深度复审路由只覆盖高价值、关键字段低置信度、严格无屏幕场景待复审的内容，默认每轮最多 20 条。结果缓存键绑定视频内容、提示词和证据版本，最长有效 30 天；当前模块只返回缓存条目，不默认持久化。证据不可用、预算耗尽、超时、非法输出或缓存失效时保留原标签，且始终不阻塞总内容池发布。详细规格见 `docs/specs/content-review.md`。
+
+### 画像策展影子链路
+
+TASK-012 阶段 5 已交付 `src/profile-curator/` 和 JSON CLI。请求只包含 Profile v3 最小摘要、手动覆盖、明确回避和最多 12 项聚合证据；不读取或转发完整观看历史。Hermes 只能提出阶段 2 `ProfilePatch`，输出绑定画像版本、提示词、全部证据、合法场景/创作者和最长 7 天有效期。
+
+确定性合并器执行 `0.09` 兴趣变化限幅、taxonomy、手动覆盖优先、场景/全局偏好隔离和明确负向证据要求。补丁以结构化路径记录前后值，支持幂等、撤销和相同基础版本重放；画像在补丁后发生变化时拒绝旧撤销，避免覆盖新状态。Hermes 不可用或输出非法时保留现有画像。
+
+阶段 5 现有实现仍固定为影子模式：CLI 只返回画像副本与审计预览，`writes_formal_profile` 始终为 `false`。原 TASK-011 研究型采用路线已取消；TASK-014 将按新的产品决定接入“规则精选行为证据 → Hermes 分析 → 确定性校验 → 用户确认初始画像 → 版本化维护”的真实链路。正式写入仍须经过快照、人工覆盖保护和可撤销校验，不能直接绕过阶段 5 守卫。详细规格见 `docs/specs/profile-curator.md`。
+
+### 联合召回与 Hermes 终选
+
+TASK-012 阶段 6 已交付 `src/joint-curation/` 和 JSON CLI。六个召回通道——当前场景、长期兴趣、近期变化、创作者亲和、适度探索和用户明确要求——都只消费唯一 `realtime-hard-v2` eligible snapshot；通道结果去重后保留全部来源理由。初始目标允许 20～30 条，默认 24 条，合法候选不足时不靠违规内容补齐。
+
+`FinalSelection` 在阶段 2 Schema 之外继续绑定 request ID、提示词版本、候选快照哈希、场景/画像/候选证据和最长 30 分钟时效。Hermes 默认选一个、最多三个；候选越界、证据缺失、请求超时、输入版本或候选快照漂移都会被拒绝。
+
+确定性回退不复用旧请求的候选，而是使用 resolve 时重新计算的当前合法快照：仍有合法候选时选择当前确定性首选，没有时明确不推荐。运行记录覆盖候选覆盖率、接受、换一个、播放、延迟、成本和回退，但阶段 6 不默认写正式反馈状态或 TASK-008 账本。阶段 7 已交付进程内薄状态图，正式持久化仍需单独批准。详细规格见 `docs/specs/joint-curation.md`。
+
 ### 确定性底座保持不变
 
 以下职责继续由仓库代码承担：
@@ -72,9 +110,15 @@ flowchart TB
 
 场景候选池是根据 `SceneSpec`、画像和反馈从总池生成的可重建视图，可以缓存但不能成为唯一内容真相。固定场景和自定义场景使用同一套结构与过滤接口。
 
+TASK-012 阶段 1 已落实该边界：`content-pool-builder.mjs` 在通用清洗、去重、保留期和容量控制后发布完整结构化总池；构建期 `candidatesByScene` 只作为不落盘的可重建缓存，不能再反向决定 `pool.items`。`multi-scene-pre-filter.mjs` 为旧漏斗兼容模块，不再参与正式总池发布。
+
 ### LangGraph 的边界
 
 LangGraph 仅作为薄编排层，负责共享运行状态、节点顺序、条件路由、暂停恢复、超时重试和降级。现有 Node.js 模块继续作为可独立测试的确定性节点。Schema 和节点契约稳定前，不先用框架重写业务逻辑。
+
+TASK-012 阶段 7 已使用固定版本 `@langchain/langgraph@1.4.8` 交付 `src/orchestration/`。图按场景编译、画像策展影子、实时硬过滤、条件内容复审、联合召回和终选运行；终选前可用真实 `interrupt`/`Command` 暂停恢复。每个节点记录版本、状态、尝试次数、耗时、可选成本、降级和错误码，业务 adapter 仍由现有模块独立提供。
+
+当前 checkpoint 使用进程内 `MemorySaver`，只承诺同一进程中的恢复；不声称支持重启或跨进程恢复。图不持久化请求和指标，也不写正式画像、反馈、总内容池或 TASK-008 账本。七类固定评价、同评价集版本门槛和同 `realtime-hard-v2` 输入快照影子比较由 `loop-engineering.mjs` 提供；未过门槛或未获批准时只返回上一版本选择，不隐式修改生产配置。详细规格见 `docs/specs/orchestration-loop.md`。
 
 ## 核心模块
 
@@ -119,7 +163,7 @@ LangGraph 仅作为薄编排层，负责共享运行状态、节点顺序、条�
 - `taxonomy.mjs`：topics、content_types、creator_styles 的单一规范词表，供 Prompt、schema、画像工具和测试共用。
 - `llm-client.mjs`：OpenAI 端点使用 Responses strict JSON Schema 并设置 `store: false`；兼容端点可使用 Chat Completions JSON 输出。模型由 `OPENAI_MODEL` 配置，默认 `gpt-5.6-terra`；DeepSeek 批处理显式关闭思考模式并使用确定性温度，避免推理内容挤占结构化输出。
 - `llm-enricher.mjs`：默认 15 条/批、4 并发，按视频 ID + 标题复用 7 天缓存；词表或 schema 不合格时逐条退回 rule-v1，并受调用次数、Token 和 2 美元成本硬预算约束。
-- `content-pool-builder.mjs`：采集热门 100 条和画像/场景分区约 200 条，过滤短视频/广告、按 BVID 去重、合并 7 天内旧内容，再对最终 300–350 条候选批量增强。
+- `content-pool-builder.mjs`：采集热门 100 条和画像/场景分区约 200 条，过滤短视频/广告、按 BVID 去重、合并 7 天内旧内容，再对最终 300–350 条总池内容批量增强；场景候选视图不再裁剪正式池。
 - `update-content-pool.mjs`：提供 dry-run、单画像、备份、原子写入、回归验证和自动回滚；回归子进程不继承真实模型配置，确保测试离线且不会产生额外费用。
 - `generate-user-profile.mjs`：读取用户手动导出的关注与收藏，显式确认后生成 `profile_real_user`；LLM 失败时使用本地保守规则，avoidance 只来自用户明确输入。
 - `evaluate-video-tags.mjs`：使用带固定公开输入快照的 30 条黄金集按字段评分；配置模型时实时标注，rule-v1 基线为 49.3%，LLM 发布门槛为 >80%。
@@ -149,7 +193,7 @@ CLI 可从当前进程或项目根目录 `.env` 读取三个 LLM 白名单配置
 
 - 真实关注/收藏的长期更新频率，以及是否需要本地化模型替代外部 API。
 - 后续是否把当前 JSON 文件存储替换为简单数据库；Profile v3 不依赖 Mem0。
-- Hermes 四类角色的具体运行接口、成本预算和版本发布方式。
+- TASK-013～016 的生产运行接口、成本预算、Skill 版本发布和回滚方式。
 - 字幕、音频与章节信息的合规获取方式，以及无媒体数据时的复审降级。
 - 较宽候选集的默认规模；先以 20～30 条作为实验范围，最终由延迟、成本和接受率决定。
 
@@ -159,12 +203,14 @@ CLI 可从当前进程或项目根目录 `.env` 读取三个 LLM 白名单配置
 
 `prepare → 唯一资格判断 → 同一 eligible snapshot → Path B 简化 Top-10 → 真实 Hermes 终选 → record-selection → record-delivery(shown) → record-feedback；异常时使用同一请求中的 Path A baseline 回退`
 
-- `recommender.mjs`：Path A 保留原五维加权行为作为故障回退；`evaluateEligibility` 是 A/B 唯一运行时资格真相源，quality、freshness、scene fit 子分导出供 Path B 复用。
+- `recommender.mjs`：Path A 保留原五维加权行为作为故障回退；`evaluateEligibility` 是场景缓存、Path A、Path B、Hermes 候选和回退的唯一运行时资格真相源。默认 `realtime-hard-v2` 在原有可用性、广告、屏蔽和反馈状态之外，执行场景时长、排除主题/类型、最低质量，以及无屏幕场景的可听性、画面依赖和字段置信度门槛。
 - `path-b-pipeline.mjs`：只对共享 eligible snapshot 按 `scene_fit×0.60 + quality×0.30 + freshness×0.10` 排序；不包含 LLM 调用，不注入 Path A Top-1。
-- `harness-service.mjs`：生成 200～400 字画像摘要、独立 Path B Top-10、Path A Top-1/Top-5、eligible hash、版本与降级信息。
+- `harness-service.mjs`：生成 200～400 字画像摘要、独立 Path B Top-10、Path A Top-1/Top-5、eligible hash、资格策略版本与降级信息。
 - `request-ledger.mjs`：请求以 `wx`/0600 一次创建，后续 selection、delivery、feedback 以 JSONL 追加；按 event_id 幂等，不实现跨进程锁。
 - `event-service.mjs`：负责候选合法性、匿名甲乙映射和状态边界；blind choice 与 shown 都不等于 accepted。
 - `experiment-report.mjs`：生成不含 request_id、标题和画像摘要的汇总报告，执行 20 轮低分歧暂停、40 轮/4 周停止和批准后的 30 天清理门槛。
 - `tools/harness-cli.mjs`：唯一 Hermes 集成入口；stdout 只输出 JSON，诊断写 stderr。现有 `update-pool` 保持独立，不重复实现。
 
 2026-07-23 产品负责人选定 Path B 为默认路线，Path A 保留 3 个月作为故障回退；这是一项投入产出裁决，不代表完成统计证明。profile visualizer、scheduler 和 weekly refresh 均继续保留。仓库不在 Node.js 内模拟 Hermes；具体接入见 `docs/HERMES_SKILL_INTEGRATION.md`。
+
+TASK-012 阶段 1 另保留 `legacy-v1` 资格策略，用于迁移期间显式运行旧 Path B。该模式不会执行新增场景硬约束，输出会带警告和策略版本，不能用于证明严格场景合规。当前真实池在严格模式下尚不足以支撑三个无屏幕固定场景；需先完成阶段 4 实机验收，再在取得合法真实证据并改善供给后另行评估兼容开关，不能因复审工具代码就绪就直接取消。

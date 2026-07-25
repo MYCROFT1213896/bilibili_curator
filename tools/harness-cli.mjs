@@ -52,6 +52,7 @@ async function runPrepare(args) {
   const sceneId = sceneAliases.get(args.scene ?? "commute") ?? args.scene ?? "scene_commute";
   const profileId = profileAliases.get(args.profile ?? "tech") ?? args.profile ?? "profile_tech_analyst";
   const experimentMode = args.mode ?? "technical-shadow";
+  const eligibilityMode = args["eligibility-mode"] ?? process.env.BILIBILI_CURATOR_ELIGIBILITY_MODE;
   if (args.now !== undefined) throw new Error("prepare 不接受外部 --now；请求时间由工具内部生成");
   const gateWarning = await enforceExperimentGate(experimentMode, args["continue-paused"] === "true");
   const [sceneCards, contentPool, profileLoad] = await Promise.all([
@@ -70,6 +71,7 @@ async function runPrepare(args) {
     userProfile: profileLoad.profile,
     feedbackState: feedbackLoad.state,
     experimentMode,
+    ...(eligibilityMode ? { eligibilityMode } : {}),
     gitCommit: await readGitCommit(),
     warnings,
     degraded: { profile: profileLoad.degraded, feedbackState: feedbackLoad.degraded }
@@ -279,7 +281,7 @@ function helpOutput() {
   return {
     ok: true,
     commands: {
-      prepare: "harness prepare --profile <id|alias> --scene <id|alias> --mode <technical-shadow|blind-choice|production> [--continue-paused true]",
+      prepare: "harness prepare --profile <id|alias> --scene <id|alias> --mode <technical-shadow|blind-choice|production> [--eligibility-mode <realtime-hard-v2|legacy-v1>] [--continue-paused true]",
       "record-selection": "JSON stdin: request_id,event_id,video_id,reason,latency_ms",
       "record-delivery": "JSON stdin: request_id,event_id,video_id 或 blind_choice",
       "record-feedback": "JSON stdin: request_id,event_id,action,video_id(可选)",

@@ -51,25 +51,29 @@ test("内容池构建器批量接入 LLM 并输出质量与成本报告", async 
   assert.ok(result.pool.items.every((video) => video.ai_tags.tagging_metadata.source === "llm-v1"));
 });
 
-test("漏斗在 LLM 前减少至少 25% 候选并返回多场景候选池", async () => {
+test("场景候选池只是可重建视图，不再裁剪或减少总内容池的标注输入", async () => {
   const client = durationMixClient((index) => index % 2 === 0 ? 120 : 600);
   const result = await buildIntelligentPool(profiles, { client, sceneCards, now });
-  assert.ok(result.funnelStats.cost_reduction >= 0.25);
-  assert.equal(result.funnelStats.layer1_bypassed, false);
+  assert.equal(result.funnelStats.cost_reduction, 0);
+  assert.equal(result.funnelStats.layer1_bypassed, true);
+  assert.equal(result.funnelStats.layer1.bypass_reason, "total_pool_boundary");
+  assert.equal(result.funnelStats.pool_boundary, "total-pool-v1");
+  assert.equal(result.pool.collection_summary.pool_boundary_version, "total-pool-v1");
+  assert.equal(result.pool.collection_summary.tagging_quality.total_videos, result.pool.items.length);
   assert.ok(result.candidatesByScene instanceof Map);
   assert.deepEqual(result.pool.collection_summary.funnel_stats, result.funnelStats);
   const unionIds = new Set([...result.candidatesByScene.values()].flat().map((video) => video.video_id));
-  assert.deepEqual(new Set(result.pool.items.map((video) => video.video_id)), unionIds);
+  assert.ok(result.pool.items.some((video) => !unionIds.has(video.video_id)));
 });
 
-test("第一层少于 100 条时自动绕过并保留全量 LLM 输入", async () => {
-  let seen = 0;
-  const client = durationMixClient(() => seen++ < 50 ? 600 : 120);
+test("不适合任何固定场景的视频仍保留在总内容池", async () => {
+  const client = durationMixClient(() => 120);
   const result = await buildIntelligentPool(profiles, { client, sceneCards, now });
   assert.equal(result.funnelStats.layer1_bypassed, true);
   assert.equal(result.funnelStats.cost_reduction, 0);
   assert.equal(result.pool.collection_summary.tagging_quality.total_videos, 300);
-  assert.ok(result.warnings.some((warning) => warning.includes("低于保护阈值 100")));
+  assert.equal(result.pool.items.length, 300);
+  assert.ok([...result.candidatesByScene.values()].every((videos) => videos.length === 0));
 });
 
 test("特定科技画像只采集计划允许的分区", async () => {

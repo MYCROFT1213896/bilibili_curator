@@ -9,6 +9,7 @@ import {
   calculateFreshnessScore,
   calculateQualityScore,
   calculateSceneFitScore,
+  ELIGIBILITY_MODES,
   recordRecommendation
 } from "../src/recommendation-core/recommender.mjs";
 import { prepareRecommendation } from "../src/harness/harness-service.mjs";
@@ -43,7 +44,7 @@ test("画像摘要对三种真实画像均为 200～400 字且保留高权重主
 });
 
 test("prepare 的 A/B 使用同一 eligible snapshot，Path B 子分复用 Path A 函数与同一时间", () => {
-  const prepared = prepareRecommendation({
+  const prepared = prepareLegacyRecommendation({
     sceneCards,
     contentPool,
     sceneId: radioScene.scene_id,
@@ -71,7 +72,7 @@ test("prepare 的 A/B 使用同一 eligible snapshot，Path B 子分复用 Path 
 });
 
 test("Path B Top-10 独立生成，不强制注入 Path A Top-1，并记录自然覆盖率", () => {
-  const prepared = prepareRecommendation({
+  const prepared = prepareLegacyRecommendation({
     sceneCards,
     contentPool,
     sceneId: "scene_radio_talk",
@@ -96,7 +97,7 @@ test("Path B 排序不使用固定新鲜度", () => {
 test("请求账本使用 wx/0600、JSONL 追加、event_id 幂等并拒绝冲突终态", async () => {
   const directory = await mkdtemp(join(tmpdir(), "task008-ledger-"));
   const ledger = new RequestLedger(directory);
-  const prepared = prepareRecommendation({
+  const prepared = prepareLegacyRecommendation({
     sceneCards,
     contentPool,
     sceneId: "scene_radio_talk",
@@ -169,7 +170,7 @@ test("请求账本使用 wx/0600、JSONL 追加、event_id 幂等并拒绝冲突
 test("非法选择后的 Path A 回退必须真实 delivery 才计成功，展示后不能补写合法终选", async () => {
   const directory = await mkdtemp(join(tmpdir(), "task008-fallback-"));
   const ledger = new RequestLedger(directory);
-  const prepared = prepareRecommendation({
+  const prepared = prepareLegacyRecommendation({
     sceneCards, contentPool, sceneId: "scene_focus", userProfile: techProfile,
     experimentMode: "technical-shadow", createdAt: "2026-07-22T10:00:00.000Z", requestId: "req_fallback-test"
   });
@@ -343,7 +344,7 @@ test("退役建议必须同时满足 B1、四场景样本、故障注入、延�
 test("沉默满 24 小时后才能记录 unknown，且 unknown 不等于 accepted", async () => {
   const directory = await mkdtemp(join(tmpdir(), "task008-unknown-"));
   const ledger = new RequestLedger(directory);
-  const prepared = prepareRecommendation({
+  const prepared = prepareLegacyRecommendation({
     sceneCards, contentPool, sceneId: "scene_focus", userProfile: techProfile,
     experimentMode: "production", createdAt: "2026-07-22T10:00:00.000Z", requestId: "req_unknown-test"
   });
@@ -372,7 +373,7 @@ test("沉默满 24 小时后才能记录 unknown，且 unknown 不等于 accepte
 test("cleanup 只在最终裁决 30 天后删除原始账本，去标识报告仍保留", async () => {
   const directory = await mkdtemp(join(tmpdir(), "task008-cleanup-"));
   const ledger = new RequestLedger(directory);
-  const prepared = prepareRecommendation({
+  const prepared = prepareLegacyRecommendation({
     sceneCards, contentPool, sceneId: "scene_focus", userProfile: techProfile,
     createdAt: "2026-07-01T00:00:00.000Z", requestId: "req_cleanup-test"
   });
@@ -401,6 +402,7 @@ test("CLI stdout 仅 JSON；prepare/selection/delivery/feedback 状态边界正�
   await copyFile(resolve("data/user-profiles.json"), profileCopy);
   const environment = {
     ...process.env,
+    BILIBILI_CURATOR_ELIGIBILITY_MODE: ELIGIBILITY_MODES.LEGACY,
     BILIBILI_CURATOR_STATE_DIR: stateDirectory,
     BILIBILI_CURATOR_HARNESS_DIR: harnessDirectory,
     BILIBILI_CURATOR_PROFILE_PATH: profileCopy
@@ -511,6 +513,10 @@ function round(value) {
 
 async function readJson(path) {
   return JSON.parse(await readFile(new URL(`../${path}`, import.meta.url), "utf8"));
+}
+
+function prepareLegacyRecommendation(input) {
+  return prepareRecommendation({ ...input, eligibilityMode: ELIGIBILITY_MODES.LEGACY });
 }
 
 async function appendSyntheticRound(ledger, input) {

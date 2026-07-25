@@ -19,6 +19,18 @@ test("帮助信息包含场景、画像和反馈说明", async () => {
   assert.match(stdout, /真实 B站内容池/);
   assert.match(stdout, /commute \/ scene_commute/);
   assert.match(stdout, /like\s+喜欢/);
+  assert.match(stdout, /eligibility-mode/);
+});
+
+test("CLI 可显式启用 TASK-012 严格资格策略", async () => {
+  const stateDir = await makeStateDirectory();
+  const { stdout } = await runCli([
+    "--profile", "tech",
+    "--scene", "commute",
+    "--eligibility-mode", "realtime-hard-v2"
+  ], stateDir);
+  assert.match(stdout, /推荐：.+/);
+  assert.match(stdout, /候选：1[0-9] 条/);
 });
 
 test("三种用户画像与四种场景的 12 种组合均返回 Top 1 和 20 条候选", async () => {
@@ -94,7 +106,7 @@ async function makeStateDirectory() {
 }
 
 function runCli(args, stateDir = undefined, profilePath = undefined) {
-  const env = { ...process.env };
+  const env = { ...process.env, BILIBILI_CURATOR_ELIGIBILITY_MODE: "legacy-v1" };
   if (stateDir) env.BILIBILI_CURATOR_STATE_DIR = stateDir;
   if (profilePath) env.BILIBILI_CURATOR_PROFILE_PATH = profilePath;
   return execFileAsync(process.execPath, [cliPath, ...args], {

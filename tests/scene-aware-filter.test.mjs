@@ -12,11 +12,11 @@ test("每个场景独立执行等级和排除类型硬约束", () => {
   const high = makeVideo("high", { listenability: "high" });
   const game = makeVideo("game", { content_types: ["游戏实况"] });
   const result = applySceneAwareFilter([high, game], [focus, commute], { sceneFitThreshold: 0, minimumCandidates: 0 });
-  assert.ok(result.rejectedByScene.get("focus").find((item) => item.video.video_id === "high").reasons.includes("listenability_too_low"));
-  assert.ok(result.rejectedByScene.get("commute").find((item) => item.video.video_id === "game").reasons.includes("excluded_content_types"));
+  assert.ok(result.rejectedByScene.get("focus").find((item) => item.video.video_id === "high").reasons.includes("listenability_below_minimum"));
+  assert.ok(result.rejectedByScene.get("commute").find((item) => item.video.video_id === "game").reasons.includes("scene_excluded_content_type"));
 });
 
-test("unknown 不触发硬淘汰，low_confidence 将等级边界放宽一级", () => {
+test("无屏幕场景对 unknown 和 low_confidence 均要求先复审", () => {
   const strict = makeScene("strict", {
     minimum_listenability: "very_high",
     maximum_visual_dependency: "very_low"
@@ -28,7 +28,8 @@ test("unknown 不触发硬淘汰，low_confidence 将等级边界放宽一级", 
     listenability: "low_confidence", visual_dependency: "low_confidence"
   });
   const result = applySceneAwareFilter([unknown, relaxed], [strict], { sceneFitThreshold: 0, minimumCandidates: 0 });
-  assert.deepEqual(result.candidatesByScene.get("strict").map((video) => video.video_id), ["unknown", "relaxed"]);
+  assert.deepEqual(result.candidatesByScene.get("strict"), []);
+  assert.ok(result.rejectedByScene.get("strict").every((item) => item.reasons.includes("listenability_review_required")));
 });
 
 test("场景匹配分低于 0.4 时淘汰，并对少于 6 条候选发出告警", () => {
@@ -41,9 +42,9 @@ test("场景匹配分低于 0.4 时淘汰，并对少于 6 条候选发出告警
   const mismatch = makeVideo("mismatch", {
     topics: ["科技"], content_types: ["教程"], creator_styles: ["严谨理性"],
     information_density: "high", listenability: "very_high", visual_dependency: "very_low",
-    emotional_intensity: "low", pace: "fast", suitable_scenes: []
+    emotional_intensity: "very_high", pace: "fast", suitable_scenes: []
   });
-  mismatch.duration_seconds = 60;
+  mismatch.duration_seconds = 45 * 60;
   const score = calculateSceneFitScore(mismatch, scene).score;
   assert.ok(score < 0.4, `受控样本分数应低于 0.4，实际为 ${score}`);
   const result = applySceneAwareFilter([mismatch], [scene]);
@@ -69,6 +70,7 @@ test("150 条 LLM 标签按四张场景卡过滤后每个场景保留 6-50 条",
 function makeScene(sceneId, preferences = {}, hardConstraints = {}) {
   return {
     scene_id: sceneId,
+    context: { screen_availability: "none" },
     preferences: {
       topics: {}, content_types: {}, creator_styles: {}, duration_minutes: { min: 1, max: 300 },
       information_density: "medium", minimum_listenability: "very_low",
@@ -83,6 +85,8 @@ function makeVideo(videoId, overrides = {}, confidence = {}) {
   return {
     video_id: videoId,
     duration_seconds: 40 * 60,
+    quality_score: 0.9,
+    availability: "available",
     ai_tags: {
       topics: ["故事"], content_types: ["故事叙述"], creator_styles: ["温和陪伴"],
       information_density: "low", listenability: "very_high", visual_dependency: "very_low",

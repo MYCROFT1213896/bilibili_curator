@@ -6,6 +6,7 @@ import {
   createEmptyFeedbackState,
   deriveSceneFeedbackSummary,
   deriveUserFeedbackSignals,
+  ELIGIBILITY_MODES,
   normalizeContentPool,
   normalizeFeedbackState,
   recommendForScene,
@@ -31,6 +32,7 @@ const visualProfile = userProfiles.find((profile) => profile.profile_id === "pro
 const commuteScene = sceneCards.find((scene) => scene.scene_id === "scene_commute");
 const focusScene = sceneCards.find((scene) => scene.scene_id === "scene_focus");
 const sleepScene = sceneCards.find((scene) => scene.scene_id === "scene_sleep");
+const legacyEligibility = { eligibilityMode: ELIGIBILITY_MODES.LEGACY };
 
 test("真实内容池包含 300-350 条可推荐且不重复的 B站视频", () => {
   assert.equal(contentPool.schema_version, "4.0");
@@ -84,7 +86,7 @@ test("三种用户画像和四张 Scene Card 只使用五级枚举", () => {
 test("每种用户和场景组合返回规则 Top 1、Top 20 和清洗诊断", () => {
   for (const profile of userProfiles) {
     for (const scene of sceneCards) {
-      const result = recommendForScene(sceneCards, contentPool, scene.scene_id, profile);
+      const result = recommendForScene(sceneCards, contentPool, scene.scene_id, profile, null, legacyEligibility);
       assert.ok(result.top?.video.title);
       assert.ok(result.top?.reason);
       assert.equal(result.candidates.length, 20);
@@ -99,18 +101,21 @@ test("每种用户和场景组合返回规则 Top 1、Top 20 和清洗诊断", (
 test("传入 candidatesByScene 时只从该场景候选池推荐，未传入时保持旧逻辑", () => {
   const sceneItems = items.slice(0, 3);
   const candidatesByScene = new Map([["scene_focus", sceneItems]]);
-  const scoped = recommendForScene(sceneCards, contentPool, "scene_focus", techProfile, null, { candidatesByScene });
+  const scoped = recommendForScene(sceneCards, contentPool, "scene_focus", techProfile, null, {
+    candidatesByScene,
+    ...legacyEligibility
+  });
   assert.ok(scoped.candidates.every((candidate) => sceneItems.some((video) => video.video_id === candidate.video.video_id)));
   assert.equal(scoped.diagnostics.poolSize, 3);
   assert.equal(scoped.diagnostics.fullPoolSize, items.length);
 
-  const legacy = recommendForScene(sceneCards, contentPool, "scene_focus", techProfile);
+  const legacy = recommendForScene(sceneCards, contentPool, "scene_focus", techProfile, null, legacyEligibility);
   assert.equal(legacy.diagnostics.poolSize, items.length);
   assert.equal(legacy.diagnostics.fullPoolSize, items.length);
 });
 
 test("真实池的专注工作 Top 3 不再包含高信息科技内容", () => {
-  const result = recommendForScene(sceneCards, contentPool, "scene_focus", techProfile);
+  const result = recommendForScene(sceneCards, contentPool, "scene_focus", techProfile, null, legacyEligibility);
   const topThree = result.candidates.slice(0, 3).map((candidate) => candidate.video.ai_tags);
   assert.equal(topThree.length, 3);
   assert.ok(topThree.every((tags) => !tags.topics.some((topic) => ["AI", "科技"].includes(topic))));
@@ -127,8 +132,8 @@ test("科技用户对同一 AI 视频的用户匹配分高于温和人声用户"
     visual_dependency: "low",
     emotional_intensity: "low"
   });
-  const tech = scoreVideoForScene(video, focusScene, techProfile).breakdown.raw.userProfile;
-  const calm = scoreVideoForScene(video, focusScene, calmProfile).breakdown.raw.userProfile;
+  const tech = scoreVideoForScene(video, focusScene, techProfile, null, legacyEligibility).breakdown.raw.userProfile;
+  const calm = scoreVideoForScene(video, focusScene, calmProfile, null, legacyEligibility).breakdown.raw.userProfile;
   assert.ok(tech > calm + 0.3, `${tech} 应明显高于 ${calm}`);
 });
 
@@ -152,23 +157,23 @@ test("父类继承进入强兴趣召回，交叉口味对最终推荐分产生�
     ...structuredClone(baseProfile),
     taste_profiles: [{ taste_id: "serious_learning", label: "严肃学习", weight: 1 }]
   };
-  const base = scoreVideoForScene(video, focusScene, baseProfile);
-  const enhanced = scoreVideoForScene(video, focusScene, withTaste);
+  const base = scoreVideoForScene(video, focusScene, baseProfile, null, legacyEligibility);
+  const enhanced = scoreVideoForScene(video, focusScene, withTaste, null, legacyEligibility);
   assert.deepEqual(base.breakdown.matches.userInheritedTopics, ["AI"]);
   assert.equal(base.recall.strongInterest, true);
   assert.ok(enhanced.score > base.score);
   assert.deepEqual(enhanced.breakdown.matches.userTastes, ["严肃学习"]);
 
   const radioScene = sceneCards.find((scene) => scene.scene_id === "scene_radio_talk");
-  const commuteBase = scoreVideoForScene(video, commuteScene, baseProfile);
-  const commuteEnhanced = scoreVideoForScene(video, commuteScene, withTaste);
-  const radioBase = scoreVideoForScene(video, radioScene, baseProfile);
-  const radioEnhanced = scoreVideoForScene(video, radioScene, withTaste);
+  const commuteBase = scoreVideoForScene(video, commuteScene, baseProfile, null, legacyEligibility);
+  const commuteEnhanced = scoreVideoForScene(video, commuteScene, withTaste, null, legacyEligibility);
+  const radioBase = scoreVideoForScene(video, radioScene, baseProfile, null, legacyEligibility);
+  const radioEnhanced = scoreVideoForScene(video, radioScene, withTaste, null, legacyEligibility);
   assert.ok(commuteEnhanced.score - commuteBase.score > radioEnhanced.score - radioBase.score,
     "严肃学习口味在偏知识的通勤场景影响应高于轻松电台场景");
 });
 
-test("睡前场景稳定惩罚高画面依赖和高情绪内容", () => {
+test("睡前无屏幕场景硬拒绝高画面依赖内容", () => {
   const lowStimulus = makeVideo("sleep-low", {
     topics: ["人文", "故事"], content_types: ["故事叙述"], creator_styles: ["温和陪伴"],
     information_density: "low", listenability: "very_high", visual_dependency: "very_low", emotional_intensity: "low", pace: "relaxed"
@@ -180,8 +185,9 @@ test("睡前场景稳定惩罚高画面依赖和高情绪内容", () => {
   const calmState = createEmptyFeedbackState(calmProfile.profile_id);
   const low = scoreVideoForScene(lowStimulus, sleepScene, calmProfile, calmState);
   const high = scoreVideoForScene(highStimulus, sleepScene, calmProfile, calmState);
-  assert.ok(low.breakdown.raw.sceneFit > high.breakdown.raw.sceneFit + 0.1);
-  assert.ok(low.score > high.score);
+  assert.equal(low.eligible, true);
+  assert.equal(high.eligible, false);
+  assert.equal(high.breakdown.filterCode, "visual_dependency_above_maximum");
 });
 
 test("重复喜欢十次与喜欢一次完全相同", () => {
@@ -240,10 +246,10 @@ test("skip 只抑制后续三轮，之后自动恢复", () => {
     profileId: techProfile.profile_id, sceneId: "scene_focus", video: skippedVideo, action: "skip"
   });
   for (let round = 0; round < 3; round += 1) {
-    assert.equal(scoreVideoForScene(skippedVideo, focusScene, techProfile, state).eligible, false);
+    assert.equal(scoreVideoForScene(skippedVideo, focusScene, techProfile, state, legacyEligibility).eligible, false);
     state = recordRecommendation(state, { profileId: techProfile.profile_id, sceneId: "scene_focus", video: otherVideo });
   }
-  assert.equal(scoreVideoForScene(skippedVideo, focusScene, techProfile, state).eligible, true);
+  assert.equal(scoreVideoForScene(skippedVideo, focusScene, techProfile, state, legacyEligibility).eligible, true);
   assert.equal(state.videos[skippedVideo.video_id].delivery_status, "available");
 });
 
@@ -251,21 +257,21 @@ test("later 暂停推荐，resume 后恢复", () => {
   const video = makeVideo("later-resume");
   const base = createEmptyFeedbackState(techProfile.profile_id);
   const saved = applyFeedback(base, { profileId: techProfile.profile_id, sceneId: "scene_focus", video, action: "later" });
-  assert.equal(scoreVideoForScene(video, focusScene, techProfile, saved).eligible, false);
+  assert.equal(scoreVideoForScene(video, focusScene, techProfile, saved, legacyEligibility).eligible, false);
   const resumed = applyFeedback(saved, { profileId: techProfile.profile_id, sceneId: "scene_focus", video, action: "resume" });
-  assert.equal(scoreVideoForScene(video, focusScene, techProfile, resumed).eligible, true);
+  assert.equal(scoreVideoForScene(video, focusScene, techProfile, resumed, legacyEligibility).eligible, true);
 });
 
 test("已推荐和已播放内容具有稳定重复惩罚", () => {
   const video = makeVideo("repeat-penalty");
   const base = createEmptyFeedbackState(techProfile.profile_id);
-  const initial = scoreVideoForScene(video, focusScene, techProfile, base).score;
+  const initial = scoreVideoForScene(video, focusScene, techProfile, base, legacyEligibility).score;
   const recommendedState = recordRecommendation(base, { profileId: techProfile.profile_id, sceneId: "scene_focus", video });
-  const recommended = scoreVideoForScene(video, focusScene, techProfile, recommendedState).score;
+  const recommended = scoreVideoForScene(video, focusScene, techProfile, recommendedState, legacyEligibility).score;
   const playedState = recordPlayback(recommendedState, { profileId: techProfile.profile_id, video });
-  const played = scoreVideoForScene(video, focusScene, techProfile, playedState).score;
+  const played = scoreVideoForScene(video, focusScene, techProfile, playedState, legacyEligibility).score;
   const recommendedAgain = recordRecommendation(playedState, { profileId: techProfile.profile_id, sceneId: "scene_focus", video });
-  const playedAfterRecommendation = scoreVideoForScene(video, focusScene, techProfile, recommendedAgain).score;
+  const playedAfterRecommendation = scoreVideoForScene(video, focusScene, techProfile, recommendedAgain, legacyEligibility).score;
   assert.equal(round(initial - recommended), 0.12);
   assert.equal(round(initial - played), 0.3);
   assert.equal(round(initial - playedAfterRecommendation), 0.3);
@@ -307,8 +313,8 @@ test("同一受控池中用户和场景得到语义符合预期的排序", () =>
   const controlledPool = poolOf([techVideo, ambientVideo, calmVideo, visualVideo]);
   const techFocus = recommendForScene(sceneCards, controlledPool, "scene_focus", techProfile).top.video;
   const calmSleep = recommendForScene(sceneCards, controlledPool, "scene_sleep", calmProfile).top.video;
-  const visualMatch = scoreVideoForScene(visualVideo, focusScene, visualProfile).breakdown.raw.userProfile;
-  const visualToTechMatch = scoreVideoForScene(techVideo, focusScene, visualProfile).breakdown.raw.userProfile;
+  const visualMatch = scoreVideoForScene(visualVideo, focusScene, visualProfile, null, legacyEligibility).breakdown.raw.userProfile;
+  const visualToTechMatch = scoreVideoForScene(techVideo, focusScene, visualProfile, null, legacyEligibility).breakdown.raw.userProfile;
   assert.equal(techFocus.video_id, ambientVideo.video_id);
   assert.equal(calmSleep.video_id, calmVideo.video_id);
   assert.ok(visualMatch > visualToTechMatch);
@@ -319,7 +325,7 @@ test("连续多轮推荐会利用推荐惩罚产生候选轮换", () => {
   let state = createEmptyFeedbackState(techProfile.profile_id);
   const ids = [];
   for (let round = 0; round < 5; round += 1) {
-    const top = recommendForScene(sceneCards, contentPool, "scene_focus", techProfile, state).top;
+    const top = recommendForScene(sceneCards, contentPool, "scene_focus", techProfile, state, legacyEligibility).top;
     ids.push(top.video.video_id);
     state = recordRecommendation(state, { profileId: techProfile.profile_id, sceneId: "scene_focus", video: top.video });
   }

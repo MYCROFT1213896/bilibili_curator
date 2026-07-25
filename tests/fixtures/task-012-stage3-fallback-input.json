@@ -1,0 +1,8 @@
+{
+  "user_description": "通勤路上想听一些科技和商业内容",
+  "profile_summary": "偏好理性讲解，通常接受中高信息密度。",
+  "profile_id": "profile_stage3_acceptance",
+  "profile_summary_version": "profile-summary-acceptance-v1",
+  "fallback_scene_id": "scene_commute",
+  "request_id": "req_stage3_fallback_acceptance"
+}

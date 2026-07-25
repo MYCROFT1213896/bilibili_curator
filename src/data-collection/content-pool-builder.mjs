@@ -2,7 +2,6 @@ import { BilibiliApiClient } from "./bilibili-api-client.mjs";
 import { planForProfilesAndScenes } from "./profile-based-planner.mjs";
 import { isAdvertisement, tagVideo } from "./rule-based-tagger.mjs";
 import { enrichVideos } from "./llm-enricher.mjs";
-import { applyMultiScenePreFilter } from "./multi-scene-pre-filter.mjs";
 import { applySceneAwareFilter } from "./scene-aware-filter.mjs";
 import { validateVideoItem } from "../recommendation-core/schema.mjs";
 
@@ -87,29 +86,9 @@ export async function buildIntelligentPool(userProfiles, options = {}) {
   }
 
   const sceneCards = options.sceneCards ?? [];
-  const baselineRuleItems = selectCapacity(mergedItems, settings.maximumItems, settings.popularTarget);
-  let layer1Items = mergedItems;
-  let layer1Stats = disabledLayerStats(mergedItems.length, "no_scene_configs");
-  if (settings.enableFunnelFilter && sceneCards.length > 0) {
-    try {
-      const layer1 = applyMultiScenePreFilter(mergedItems, sceneCards);
-      layer1Stats = layer1.stats;
-      if (layer1.accepted.length < settings.funnelLayer1MinOutput) {
-        layer1Stats = { ...layer1Stats, bypassed: true, bypass_reason: "minimum_output_protection" };
-        log(`第一层仅剩 ${layer1.accepted.length} 条，低于保护阈值 ${settings.funnelLayer1MinOutput}，已跳过预过滤`);
-      } else {
-        layer1Items = layer1.accepted;
-        layer1Stats = { ...layer1Stats, bypassed: false, bypass_reason: null };
-      }
-    } catch (error) {
-      layer1Stats = disabledLayerStats(mergedItems.length, "filter_error");
-      log(`第一层预过滤失败，已降级使用全量候选：${safeError(error)}`);
-    }
-  } else if (!settings.enableFunnelFilter) {
-    layer1Stats = disabledLayerStats(mergedItems.length, "disabled");
-  }
-
-  const selectedRuleItems = selectCapacity(layer1Items, settings.maximumItems, settings.popularTarget);
+  // 总内容池只能执行通用清洗和容量控制。场景集合不得决定哪些视频能成为长期内容真相。
+  const selectedRuleItems = selectCapacity(mergedItems, settings.maximumItems, settings.popularTarget);
+  const layer1Stats = disabledLayerStats(selectedRuleItems.length, "total_pool_boundary");
   const enrichment = await enrichVideos(selectedRuleItems, {
     client: options.llmClient,
     clientOptions: options.llmClientOptions,
@@ -120,7 +99,6 @@ export async function buildIntelligentPool(userProfiles, options = {}) {
     ...(options.enrichmentOptions ?? {})
   });
   const enrichedItems = enrichment.videos;
-  let selected = enrichedItems;
   let candidatesByScene = new Map();
   let rejectedByScene = new Map();
   let layer3Stats = { input_count: enrichedItems.length, by_scene: {}, bypassed: true, bypass_reason: "no_scene_configs" };
@@ -134,7 +112,6 @@ export async function buildIntelligentPool(userProfiles, options = {}) {
       rejectedByScene = layer3.rejectedByScene;
       layer3Stats = { ...layer3.stats, bypassed: false, bypass_reason: null };
       for (const warning of layer3.warnings) log(warning);
-      selected = unionSceneCandidates(candidatesByScene);
     } catch (error) {
       candidatesByScene = new Map(sceneCards.map((scene) => [scene.scene_id, enrichedItems]));
       layer3Stats = { input_count: enrichedItems.length, by_scene: {}, bypassed: true, bypass_reason: "filter_error" };
@@ -143,10 +120,12 @@ export async function buildIntelligentPool(userProfiles, options = {}) {
   } else if (!settings.enableFunnelFilter) {
     layer3Stats = { input_count: enrichedItems.length, by_scene: {}, bypassed: true, bypass_reason: "disabled" };
   }
-  const costReduction = ratio(baselineRuleItems.length - selectedRuleItems.length, baselineRuleItems.length);
+  const selected = enrichedItems;
   const funnelStats = {
     enabled: settings.enableFunnelFilter,
-    baseline_llm_input: baselineRuleItems.length,
+    pool_boundary: "total-pool-v1",
+    candidate_view_only: true,
+    baseline_llm_input: selectedRuleItems.length,
     layer1_input: layer1Stats.input_count,
     layer1_output: layer1Stats.output_count,
     layer1_rejection_rate: layer1Stats.rejection_rate,
@@ -155,11 +134,8 @@ export async function buildIntelligentPool(userProfiles, options = {}) {
     layer3_input: enrichedItems.length,
     layer3_output_by_scene: Object.fromEntries([...candidatesByScene].map(([sceneId, videos]) => [sceneId, videos.length])),
     layer3: layer3Stats,
-    cost_reduction: costReduction
+    cost_reduction: 0
   };
-  if (settings.enableFunnelFilter && sceneCards.length > 0 && costReduction < 0.25) {
-    log(`漏斗预计成本节省率 ${(costReduction * 100).toFixed(1)}%，低于目标 25%`);
-  }
   const collectedNewCount = selected.filter((video) => video.last_collected_at === now.toISOString()).length;
   const validationErrors = selected
     .map((video) => ({ video_id: video.video_id, errors: validateVideoItem(video) }))
@@ -181,6 +157,7 @@ export async function buildIntelligentPool(userProfiles, options = {}) {
     item_count: selected.length,
     collection_summary: {
       strategy: "popular-plus-dynamic-profile-scene-demand-v3",
+      pool_boundary_version: "total-pool-v1",
       profile_ids: userProfiles.map((profile) => profile.profile_id),
       scene_ids: sceneCards.map((scene) => scene.scene_id),
       demand_sources: demandSources,
@@ -355,10 +332,6 @@ function round(value) {
   return Math.round(value * 1000) / 1000;
 }
 
-function ratio(numerator, denominator) {
-  return denominator === 0 ? 0 : round(numerator / denominator);
-}
-
 function disabledLayerStats(count, reason) {
   return {
     input_count: count,
@@ -369,12 +342,4 @@ function disabledLayerStats(count, reason) {
     bypassed: true,
     bypass_reason: reason
   };
-}
-
-function unionSceneCandidates(candidatesByScene) {
-  const byId = new Map();
-  for (const videos of candidatesByScene.values()) {
-    for (const video of videos) if (!byId.has(video.video_id)) byId.set(video.video_id, video);
-  }
-  return [...byId.values()];
 }

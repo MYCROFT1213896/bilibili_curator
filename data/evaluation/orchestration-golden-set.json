@@ -1,0 +1,90 @@
+{
+  "schema_version": "1.0",
+  "evaluation_set_id": "task-012-stage7-controlled-v1",
+  "cases": [
+    {
+      "case_id": "happy",
+      "description": "正常路径完成，低置信度复审节点应跳过。",
+      "expected": {
+        "status": "completed",
+        "minimum_selected_count": 1,
+        "review_routed": false,
+        "resumed": false,
+        "fallback_used": false,
+        "hard_constraint_violation_count": 0
+      }
+    },
+    {
+      "case_id": "review",
+      "description": "存在低置信度候选时，先进入内容复审再召回。",
+      "expected": {
+        "status": "completed",
+        "minimum_selected_count": 1,
+        "review_routed": true,
+        "resumed": false,
+        "fallback_used": false,
+        "hard_constraint_violation_count": 0
+      }
+    },
+    {
+      "case_id": "retry",
+      "description": "瞬时节点失败后按预算重试并成功。",
+      "expected": {
+        "status": "completed",
+        "minimum_selected_count": 1,
+        "review_routed": false,
+        "fallback_used": false,
+        "minimum_retry_count": 1,
+        "hard_constraint_violation_count": 0
+      }
+    },
+    {
+      "case_id": "content_timeout",
+      "description": "内容复审超时后使用无副作用降级继续完成。",
+      "expected": {
+        "status": "completed",
+        "minimum_selected_count": 1,
+        "review_routed": true,
+        "fallback_used": true,
+        "fallback_succeeded": true,
+        "hard_constraint_violation_count": 0
+      }
+    },
+    {
+      "case_id": "final_failure",
+      "description": "终选失败后仅在本轮合法候选内确定性回退。",
+      "expected": {
+        "status": "completed",
+        "minimum_selected_count": 1,
+        "review_routed": false,
+        "fallback_used": true,
+        "fallback_succeeded": true,
+        "hard_constraint_violation_count": 0
+      }
+    },
+    {
+      "case_id": "hard_failure",
+      "description": "实时硬过滤不可用时安全终止且不输出选择。",
+      "expected": {
+        "status": "degraded",
+        "selected_count": 0,
+        "review_routed": false,
+        "fallback_used": true,
+        "fallback_succeeded": true,
+        "hard_constraint_violation_count": 0
+      }
+    },
+    {
+      "case_id": "pause_resume",
+      "description": "终选前由真实 LangGraph interrupt 暂停，批准后从检查点恢复。",
+      "expected": {
+        "status": "completed",
+        "minimum_selected_count": 1,
+        "review_routed": false,
+        "resumed": true,
+        "fallback_used": false,
+        "hard_constraint_violation_count": 0
+      }
+    }
+  ]
+}

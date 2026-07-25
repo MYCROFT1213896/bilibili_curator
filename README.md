@@ -6,7 +6,7 @@
 
 ## 当前可运行版本
 
-TASK-005/006 已完成；TASK-008 的 Hermes 挽具已通过阶段 A 代码 QA，正在进行真实 Hermes 实验。系统可从用户主动导出的观看历史构建 Profile v3，区分长期/短期兴趣，并让反馈和手动修正即时生效。系统不登录 B站，也不读取 Cookie、Token 或浏览器登录数据。
+TASK-005/006 已完成；TASK-008 的 Hermes 挽具已通过阶段 A 代码 QA。TASK-012 阶段 1～7 的代码、自动化 QA 和 Hermes 实机验收均已通过，核心架构已经完成，但尚未安装为可日常使用的 vNext Hermes Skill。后续部署路线为 TASK-013～016：生产接线 → 真实画像与内容供给 → Skill 安装 → 实机灰度发布。系统可从用户主动授权的数据构建 Profile v3；目标架构由规则先清洗有价值的行为证据，再由 Hermes 分析和长期维护画像。系统不登录 B站，也不读取 Cookie、Token 或浏览器登录数据。
 
 环境要求：Node.js 20 或更高版本。
 
@@ -14,17 +14,45 @@ TASK-005/006 已完成；TASK-008 的 Hermes 挽具已通过阶段 A 代码 QA�
 # 查看帮助
 node demo/cli.mjs --help
 
-# 获取一条推荐（同时保留 Top 20 候选）
-node demo/cli.mjs --profile calm --scene sleep
+# 迁移期间按 TASK-008 兼容资格获取一条推荐（同时保留 Top 20 候选）
+node demo/cli.mjs --profile calm --scene sleep --eligibility-mode legacy-v1
 
-# 对上一次推荐反馈；支持 like/dislike/skip/not_fit_scene/later/played
-node demo/cli.mjs --profile calm --scene sleep --feedback like
+# 验证 TASK-012 严格实时硬约束；当前无屏幕场景可能因待复审而没有候选
+node demo/cli.mjs --profile tech --scene commute --eligibility-mode realtime-hard-v2
+
+# 对上一次推荐反馈；资格策略必须与产生推荐时一致
+node demo/cli.mjs --profile calm --scene sleep --eligibility-mode legacy-v1 --feedback like
 
 # 清空该画像的本地反馈状态
 node demo/cli.mjs --profile calm --reset
 
 # 运行全部单元测试和 CLI 集成测试
 npm test
+
+# TASK-012 阶段 2：安全冒烟与节点契约专项测试
+npm run smoke:task012-stage2
+npm run test:task012-stage2
+
+# TASK-012 阶段 3：场景编译器安全冒烟与专项测试
+npm run smoke:task012-stage3
+npm run test:task012-stage3
+
+# TASK-012 阶段 4：内容分析、可听性复审与固定反例评价
+npm run smoke:task012-stage4
+npm run test:task012-stage4
+
+# TASK-012 阶段 5：画像策展影子预览、撤销与采用闸门
+npm run smoke:task012-stage5
+npm run test:task012-stage5
+
+# TASK-012 阶段 6：六路联合召回、终选边界与当前快照回退
+npm run smoke:task012-stage6
+npm run test:task012-stage6
+
+# TASK-012 阶段 7：LangGraph 薄编排、暂停恢复、固定评价与版本回退
+npm run smoke:task012-stage7
+npm run test:task012-stage7
+node tools/orchestration-cli.mjs acceptance
 
 # 先采集并校验，不修改当前内容池
 npm run update-pool:dry-run
@@ -37,6 +65,8 @@ npm run evaluate-tags
 ```
 
 反馈状态按画像保存在 `data/.feedback-state.<profile>.json`，不会提交到 Git。状态损坏或不可读时，CLI 会使用空状态继续推荐并显示警告。
+
+推荐资格默认使用 `realtime-hard-v2`。它在唯一资格函数中执行可用性、广告、屏蔽、反馈状态、场景时长、排除项、最低质量，以及无屏幕场景的可听性和画面依赖门槛。`legacy-v1` 只用于迁移兼容，会跳过新增场景硬约束；不能把它的推荐当作严格听觉场景已经合规。
 
 内容池更新失败、有效视频不足 300 条、schema 校验失败或回归测试失败时，旧池保持可用；回归失败会自动回滚。更新前备份位于 `data/.content-pool.backup.json`，运行日志位于 `logs/pool-updates/`，两者均不会提交到 Git。
 

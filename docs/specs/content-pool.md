@@ -6,6 +6,10 @@
 
 采集处理顺序为：用户画像与全部运行时 Scene Card 形成动态分区计划、热门/分区采集、过滤小于 30 秒和广告内容、rule-v1 粗标签、按 BVID 去重、合并 7 天内旧池、llm-v1 批量增强、schema 校验。发布门槛为 300 条，上限 350 条，热门内容约占 30%。重复项合并采集来源，优先保留热门版本，再比较采集时间和质量分。
 
+Scene Card 只影响供给规划和可重建的场景候选视图，不参与正式总池的成员裁决。不适合任何当前固定场景的视频仍可进入总池；`candidatesByScene` 不落入 `pool.items` 的真相边界，也不能替代请求时的实时资格检查。旧 `applyMultiScenePreFilter` 不再用于减少正式池或 LLM 标注输入。
+
+新构建结果在 `collection_summary.pool_boundary_version` 记录 `total-pool-v1`；`funnel_stats.candidate_view_only` 为 `true`。旧池没有该元数据时仍可读取，但下一次构建会补齐。
+
 ## 状态边界
 
 - 视频内在状态 `availability`：`available`、`expired`、`invalid`。
@@ -44,6 +48,7 @@ very_low, low, medium, high, very_high
 
 - `rule-v1`：粗标签，`needs_llm_enrichment: true`。
 - `llm-v1`：通过 strict JSON Schema、规范词表和 VideoItem 校验的增强标签，`needs_llm_enrichment: false`，包含按字段置信度、短理由和增强时间。
+- `hermes-v1`：通过 `ContentAnalysisPatch`、公开视频/证据版本绑定和运行时语义校验的复审标签，`needs_llm_enrichment: false`；深度复审的关键字段 `known` 必须引用公开摘要证据。
 
 LLM 调用失败、输出不合法或预算用尽时，单条视频保留 rule-v1；不会因为一条失败而丢弃整个内容池。
 

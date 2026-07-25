@@ -5,7 +5,7 @@ export const ORDINAL_LEVELS = Object.freeze(["very_low", "low", "medium", "high"
 export const INTRINSIC_STATUSES = Object.freeze(["available", "expired", "invalid"]);
 export const TAG_CONFIDENCE_STATUSES = Object.freeze(["known", "low_confidence", "unknown"]);
 export const DURATION_BUCKETS = Object.freeze(["short", "medium", "long", "extra_long", "unknown"]);
-export const TAGGING_SOURCES = Object.freeze(["rule-v1", "llm-v1"]);
+export const TAGGING_SOURCES = Object.freeze(["rule-v1", "llm-v1", "hermes-v1"]);
 
 const REQUIRED_TAG_FIELDS = [
   "topics",
@@ -254,7 +254,7 @@ function validateBilibiliFields(video, errors) {
   if (typeof metadata.version !== "string" || !metadata.version) {
     errors.push({ code: "missing_tagging_version", field: "ai_tags.tagging_metadata.version" });
   }
-  const expectedEnrichmentFlag = metadata.source === "llm-v1" ? false : true;
+  const expectedEnrichmentFlag = ["llm-v1", "hermes-v1"].includes(metadata.source) ? false : true;
   if (metadata.needs_llm_enrichment !== expectedEnrichmentFlag) {
     errors.push({ code: "invalid_enrichment_flag", field: "ai_tags.tagging_metadata.needs_llm_enrichment" });
   }

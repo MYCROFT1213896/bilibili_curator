@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import {
   createEmptyFeedbackState,
+  ELIGIBILITY_MODES,
   recommendForScene,
   scoreVideoForScene
 } from "../src/recommendation-core/recommender.mjs";
@@ -48,7 +49,11 @@ const EXPECTED_TOP_20_HASH = {
 test("TASK-008 冻结 Path A 的 12 组 Top-20、Top-5、分数和 eligible 数量", () => {
   for (const userProfile of userProfiles) {
     for (const scene of sceneCards) {
-      const result = recommendForScene(sceneCards, contentPool, scene.scene_id, userProfile, null, { now: REFERENCE_TIME, includeEligibleSnapshot: true });
+      const result = recommendForScene(sceneCards, contentPool, scene.scene_id, userProfile, null, {
+        now: REFERENCE_TIME,
+        includeEligibleSnapshot: true,
+        eligibilityMode: ELIGIBILITY_MODES.LEGACY
+      });
       const key = `${userProfile.profile_id}/${scene.scene_id}`;
       assert.equal(result.diagnostics.eligibleCount, 350, key);
       assert.equal(createHash("sha256").update(result.eligibleSnapshot.map((item) => item.video.video_id).join("\n")).digest("hex"), "4bea9d4136d03af2456acf4816c6e31ba8921e74b7f62dc7cf6554baedf7c0a5", key);
@@ -75,12 +80,18 @@ test("TASK-008 冻结 Path A 的七类资格拒绝及正常通过行为", () => 
     const patchedProfile = structuredClone(profile);
     if (statePatch.blockedCreator) patchedProfile.avoidance.blocked_creators = [video.up_name];
     else if (Object.keys(statePatch).length) state.videos[video.video_id] = { ...emptyVideoState(), ...statePatch };
-    const result = scoreVideoForScene(video, focusScene, patchedProfile, state, { referenceTime: REFERENCE_TIME });
+    const result = scoreVideoForScene(video, focusScene, patchedProfile, state, {
+      referenceTime: REFERENCE_TIME,
+      eligibilityMode: ELIGIBILITY_MODES.LEGACY
+    });
     assert.equal(result.eligible, false, id);
     assert.equal(result.reason, reason, id);
   }
 
-  assert.equal(scoreVideoForScene(makeVideo("normal"), focusScene, profile, createEmptyFeedbackState(profile.profile_id), { referenceTime: REFERENCE_TIME }).eligible, true);
+  assert.equal(scoreVideoForScene(makeVideo("normal"), focusScene, profile, createEmptyFeedbackState(profile.profile_id), {
+    referenceTime: REFERENCE_TIME,
+    eligibilityMode: ELIGIBILITY_MODES.LEGACY
+  }).eligible, true);
 });
 
 function makeVideo(id, patch = {}) {

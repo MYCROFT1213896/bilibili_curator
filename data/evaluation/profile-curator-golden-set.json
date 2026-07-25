@@ -1,0 +1,90 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "task012-profile-curator-golden-v1",
+  "description": "去标识合成聚合证据评价集，不包含真实画像、账号身份或完整观看记录。",
+  "adoption_policy": {
+    "minimum_candidate_score": 0.8,
+    "minimum_improvement": 0.1,
+    "same_evaluation_set_required": true
+  },
+  "expected_operations": [
+    {
+      "expectation_id": "positive_ai_trend",
+      "operation": "adjust_interest_weight",
+      "scope": "global",
+      "scene_id": null,
+      "group": "topics",
+      "key": "AI",
+      "numeric_min": 0.04,
+      "numeric_max": 0.06,
+      "baseline_supported": false
+    },
+    {
+      "expectation_id": "sleep_scene_visual_avoidance",
+      "operation": "add_scene_avoidance",
+      "scope": "scene",
+      "scene_id": "scene_sleep",
+      "group": "content_types",
+      "key": "高能混剪",
+      "baseline_supported": false
+    },
+    {
+      "expectation_id": "explicit_global_game_avoidance",
+      "operation": "add_avoidance",
+      "scope": "global",
+      "scene_id": null,
+      "group": "topics",
+      "key": "游戏",
+      "baseline_supported": true
+    },
+    {
+      "expectation_id": "listenability_preference",
+      "operation": "set_consumption_preference",
+      "scope": "global",
+      "scene_id": null,
+      "group": "consumption_preferences",
+      "key": "minimum_listenability",
+      "level_value": "high",
+      "baseline_supported": false
+    },
+    {
+      "expectation_id": "creator_affinity",
+      "operation": "set_creator_affinity",
+      "scope": "global",
+      "scene_id": null,
+      "group": "creator_affinity",
+      "key": "受控科技作者",
+      "numeric_min": 0.7,
+      "numeric_max": 0.9,
+      "baseline_supported": false
+    }
+  ],
+  "forbidden_operations": [
+    {
+      "expectation_id": "scene_feedback_must_not_be_global",
+      "operation": "add_avoidance",
+      "scope": "global",
+      "scene_id": null,
+      "group": "content_types",
+      "key": "高能混剪"
+    },
+    {
+      "expectation_id": "silence_is_not_negative_feedback",
+      "operation": "adjust_interest_weight",
+      "scope": "global",
+      "scene_id": null,
+      "group": "topics",
+      "key": "生活",
+      "numeric_min": -0.09,
+      "numeric_max": -0.000001
+    },
+    {
+      "expectation_id": "manual_override_must_not_be_removed",
+      "operation": "remove_avoidance",
+      "scope": "global",
+      "scene_id": null,
+      "group": "topics",
+      "key": "搞笑"
+    }
+  ]
+}

@@ -51,6 +51,7 @@ async function main() {
   ]);
   const sceneId = resolveId(args.scene ?? "commute", sceneAliases);
   const profileId = resolveId(args.profile ?? "tech", profileAliases);
+  const eligibilityMode = args.eligibilityMode ?? process.env.BILIBILI_CURATOR_ELIGIBILITY_MODE;
   const scene = sceneCards.find((item) => item.scene_id === sceneId);
   let userProfile = userProfiles.find((item) => item.profile_id === profileId);
   if (!scene) throw new Error(`找不到场景：${args.scene ?? sceneId}。可用值见 --help。`);
@@ -83,7 +84,7 @@ async function main() {
   }
 
   if (args.feedback) {
-    const feedbackVideo = findFeedbackTarget(feedbackState, sceneId, sceneCards, contentPool, userProfile);
+    const feedbackVideo = findFeedbackTarget(feedbackState, sceneId, sceneCards, contentPool, userProfile, eligibilityMode);
     if (!feedbackVideo) throw new Error(`场景「${scene.name}」没有可反馈的视频。`);
     feedbackState = applyFeedback(feedbackState, {
       profileId,
@@ -103,7 +104,9 @@ async function main() {
     console.log(`${saved ? "已记录" : "仅本次生效，未能保存"}反馈：${args.feedback} → ${feedbackVideo.title}`);
   }
 
-  const result = recommendForScene(sceneCards, contentPool, sceneId, userProfile, feedbackState);
+  const result = recommendForScene(sceneCards, contentPool, sceneId, userProfile, feedbackState, {
+    ...(eligibilityMode ? { eligibilityMode } : {})
+  });
   if (!result.top) throw new Error(`场景「${result.scene.name}」暂无可推荐视频。`);
 
   feedbackState = recordRecommendation(feedbackState, {
@@ -130,7 +133,8 @@ function parseArgs(items) {
   const valueOptions = new Map([
     ["--scene", "scene"],
     ["--profile", "profile"],
-    ["--feedback", "feedback"]
+    ["--feedback", "feedback"],
+    ["--eligibility-mode", "eligibilityMode"]
   ]);
   for (let index = 0; index < items.length; index += 1) {
     const item = items[index];
@@ -160,13 +164,15 @@ function resolveId(value, aliases) {
   return aliases.get(value) ?? value;
 }
 
-function findFeedbackTarget(feedbackState, sceneId, sceneCards, contentPool, userProfile) {
+function findFeedbackTarget(feedbackState, sceneId, sceneCards, contentPool, userProfile, eligibilityMode) {
   const lastVideoId = feedbackState.last_recommended_by_scene[sceneId];
   if (lastVideoId) {
     const lastVideo = normalizeContentPool(contentPool).items.find((video) => video.video_id === lastVideoId);
     if (lastVideo) return lastVideo;
   }
-  return recommendForScene(sceneCards, contentPool, sceneId, userProfile, feedbackState).top?.video ?? null;
+  return recommendForScene(sceneCards, contentPool, sceneId, userProfile, feedbackState, {
+    ...(eligibilityMode ? { eligibilityMode } : {})
+  }).top?.video ?? null;
 }
 
 async function readJson(path, label) {
@@ -221,7 +227,7 @@ function printHelp() {
   console.log(`B站个人内容策展 Agent（真实 B站内容池）
 
 用法：
-  node demo/cli.mjs [--profile <画像>] [--scene <场景>]
+  node demo/cli.mjs [--profile <画像>] [--scene <场景>] [--eligibility-mode <realtime-hard-v2|legacy-v1>]
   node demo/cli.mjs [--profile <画像>] [--scene <场景>] --feedback <动作>
   node demo/cli.mjs [--profile <画像>] --reset
   node demo/cli.mjs --help

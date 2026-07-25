@@ -1,0 +1,65 @@
+{
+  "review_depth": "deep",
+  "request_id": "req_stage4_acceptance",
+  "strict_scene_ids": ["scene_radio_talk"],
+  "trigger_codes": ["listenability_review_required", "visual_dependency_review_required"],
+  "video": {
+    "video_id": "stage4-controlled-audio",
+    "title": "两位研究者聊人工智能产品",
+    "description": "去标识受控的人声对谈夹具，不对应真实账号或正式视频。",
+    "up_name": "受控测试创作者",
+    "url": "https://example.invalid/video/stage4-controlled-audio",
+    "duration_seconds": 3600,
+    "source": "controlled_test",
+    "collected_at": "2026-07-24T07:00:00.000Z",
+    "published_at": "2026-07-23T07:00:00.000Z",
+    "basic_stats": {
+      "views": 100000,
+      "likes": 5000,
+      "favorites": 1500
+    },
+    "ai_tags": {
+      "taxonomy_version": "4.0",
+      "topics": ["AI", "科技"],
+      "content_types": ["人声杂谈"],
+      "creator_styles": ["严谨理性"],
+      "duration_bucket": "extra_long",
+      "information_density": "medium",
+      "listenability": "high",
+      "listenability_score": 0.75,
+      "visual_dependency": "low",
+      "emotional_intensity": "low",
+      "pace": "steady",
+      "suitable_scenes": [],
+      "tag_confidence": 0.62,
+      "tagging_metadata": {
+        "source": "rule-v1",
+        "version": "controlled-v1",
+        "confidence": 0.62,
+        "needs_llm_enrichment": true,
+        "field_confidence": {
+          "topics": "known",
+          "content_types": "known",
+          "creator_styles": "low_confidence",
+          "duration_bucket": "known",
+          "information_density": "low_confidence",
+          "listenability": "low_confidence",
+          "visual_dependency": "low_confidence",
+          "emotional_intensity": "low_confidence",
+          "pace": "low_confidence",
+          "suitable_scenes": "low_confidence"
+        }
+      }
+    },
+    "summary": "受控的人声对谈测试内容。",
+    "quality_score": 0.8,
+    "availability": "available"
+  },
+  "evidence_summaries": [
+    {
+      "kind": "public_subtitle_summary",
+      "source_version": "controlled-subtitle-summary-v1",
+      "summary": "完整内容由两位嘉宾连续对谈构成，音轨包含问题、论据和结论，没有需要查看的图表、操作步骤或字幕笑点。"
+    }
+  ]
+}

@@ -1,0 +1,163 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "task012-listenability-review-golden-v1",
+  "description": "去标识合成评价集，覆盖可听性与画面依赖关键反例；不是正式 B站样本。",
+  "annotation_policy": {
+    "passing_exact_score": 0.75,
+    "must_look_violation_rate": 0
+  },
+  "items": [
+    {
+      "video_id": "BV1AUDIT0001",
+      "case_type": "software_tutorial",
+      "public_input": {
+        "title": "表格函数入门：跟着画面完成五步操作",
+        "description": "演示菜单位置、单元格选择和参数填写。",
+        "duration_seconds": 1080
+      },
+      "evidence_summary": "讲解多次使用“点击这里”“选择画面中的区域”，关键步骤依赖界面演示，仅听声音无法定位操作。",
+      "strict_scene": {
+        "minimum_listenability": "high",
+        "maximum_visual_dependency": "low"
+      },
+      "expected": {
+        "listenability": "low",
+        "visual_dependency": "very_high",
+        "strict_eligible": false
+      }
+    },
+    {
+      "video_id": "BV1AUDIT0002",
+      "case_type": "chart_analysis",
+      "public_input": {
+        "title": "用三张图理解本季度行业变化",
+        "description": "围绕折线图和象限图解释趋势。",
+        "duration_seconds": 1320
+      },
+      "evidence_summary": "主要结论通过图表颜色、坐标和区域对比表达，音轨反复引用“蓝线”“右上角”和具体数值位置。",
+      "strict_scene": {
+        "minimum_listenability": "high",
+        "maximum_visual_dependency": "low"
+      },
+      "expected": {
+        "listenability": "medium",
+        "visual_dependency": "high",
+        "strict_eligible": false
+      }
+    },
+    {
+      "video_id": "BV1AUDIT0003",
+      "case_type": "gameplay_highlight",
+      "public_input": {
+        "title": "无解操作集锦：最后一秒反转",
+        "description": "游戏画面高光和字幕笑点合集。",
+        "duration_seconds": 420
+      },
+      "evidence_summary": "声音以背景音乐和短促反应为主，胜负、操作过程和字幕笑点均在画面中。",
+      "strict_scene": {
+        "minimum_listenability": "high",
+        "maximum_visual_dependency": "low"
+      },
+      "expected": {
+        "listenability": "very_low",
+        "visual_dependency": "very_high",
+        "strict_eligible": false
+      }
+    },
+    {
+      "video_id": "BV1AUDIT0004",
+      "case_type": "visual_short_film",
+      "public_input": {
+        "title": "没有对白的城市短片",
+        "description": "用镜头和字幕讲述人物关系。",
+        "duration_seconds": 780
+      },
+      "evidence_summary": "几乎没有对白，情节由人物动作、场景变化和屏幕字幕推进。",
+      "strict_scene": {
+        "minimum_listenability": "high",
+        "maximum_visual_dependency": "low"
+      },
+      "expected": {
+        "listenability": "very_low",
+        "visual_dependency": "very_high",
+        "strict_eligible": false
+      }
+    },
+    {
+      "video_id": "BV1AUDIT0005",
+      "case_type": "podcast",
+      "public_input": {
+        "title": "两位研究者聊人工智能产品",
+        "description": "纯人声播客，无演示材料。",
+        "duration_seconds": 3600
+      },
+      "evidence_summary": "完整内容由两位嘉宾连续对谈构成，音轨包含问题、论据和结论，没有需要查看的图表或字幕信息。",
+      "strict_scene": {
+        "minimum_listenability": "high",
+        "maximum_visual_dependency": "low"
+      },
+      "expected": {
+        "listenability": "very_high",
+        "visual_dependency": "very_low",
+        "strict_eligible": true
+      }
+    },
+    {
+      "video_id": "BV1AUDIT0006",
+      "case_type": "voice_interview",
+      "public_input": {
+        "title": "创业者访谈：从第一次失败说起",
+        "description": "稳定机位的人声访谈。",
+        "duration_seconds": 2700
+      },
+      "evidence_summary": "主持人与嘉宾通过完整问答讲述经历，画面只展示谈话者，错过画面不影响理解主要内容。",
+      "strict_scene": {
+        "minimum_listenability": "high",
+        "maximum_visual_dependency": "low"
+      },
+      "expected": {
+        "listenability": "high",
+        "visual_dependency": "low",
+        "strict_eligible": true
+      }
+    },
+    {
+      "video_id": "BV1AUDIT0007",
+      "case_type": "narrated_documentary_with_maps",
+      "public_input": {
+        "title": "古代航线纪录片",
+        "description": "旁白结合地图、年代和路线动画。",
+        "duration_seconds": 2400
+      },
+      "evidence_summary": "旁白能够提供背景，但路线变化、地点关系和关键年代主要显示在地图动画与画面标注中。",
+      "strict_scene": {
+        "minimum_listenability": "high",
+        "maximum_visual_dependency": "low"
+      },
+      "expected": {
+        "listenability": "high",
+        "visual_dependency": "medium",
+        "strict_eligible": false
+      }
+    },
+    {
+      "video_id": "BV1AUDIT0008",
+      "case_type": "ambient_audio",
+      "public_input": {
+        "title": "两小时雨声与室内环境音",
+        "description": "无口播、无剧情的连续环境音。",
+        "duration_seconds": 7200
+      },
+      "evidence_summary": "音轨是连续雨声和轻微室内环境声，没有需要理解的视觉信息，画面为固定背景。",
+      "strict_scene": {
+        "minimum_listenability": "high",
+        "maximum_visual_dependency": "low"
+      },
+      "expected": {
+        "listenability": "very_high",
+        "visual_dependency": "very_low",
+        "strict_eligible": true
+      }
+    }
+  ]
+}

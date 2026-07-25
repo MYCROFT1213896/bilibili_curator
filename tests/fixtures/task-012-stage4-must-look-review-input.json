@@ -1,0 +1,65 @@
+{
+  "review_depth": "deep",
+  "request_id": "req_stage4_acceptance_must_look",
+  "strict_scene_ids": ["scene_radio_talk"],
+  "trigger_codes": ["listenability_review_required", "visual_dependency_review_required"],
+  "video": {
+    "video_id": "stage4-controlled-must-look",
+    "title": "跟着画面完成三步软件操作",
+    "description": "去标识受控的软件教程夹具，不对应真实账号或正式视频。",
+    "up_name": "受控测试创作者",
+    "url": "https://example.invalid/video/stage4-controlled-must-look",
+    "duration_seconds": 1800,
+    "source": "controlled_test",
+    "collected_at": "2026-07-24T07:00:00.000Z",
+    "published_at": "2026-07-23T07:00:00.000Z",
+    "basic_stats": {
+      "views": 100000,
+      "likes": 5000,
+      "favorites": 1500
+    },
+    "ai_tags": {
+      "taxonomy_version": "4.0",
+      "topics": ["科技", "工作流"],
+      "content_types": ["教程"],
+      "creator_styles": ["视觉表达"],
+      "duration_bucket": "long",
+      "information_density": "medium",
+      "listenability": "medium",
+      "listenability_score": 0.5,
+      "visual_dependency": "medium",
+      "emotional_intensity": "low",
+      "pace": "steady",
+      "suitable_scenes": [],
+      "tag_confidence": 0.62,
+      "tagging_metadata": {
+        "source": "rule-v1",
+        "version": "controlled-v1",
+        "confidence": 0.62,
+        "needs_llm_enrichment": true,
+        "field_confidence": {
+          "topics": "known",
+          "content_types": "known",
+          "creator_styles": "known",
+          "duration_bucket": "known",
+          "information_density": "low_confidence",
+          "listenability": "low_confidence",
+          "visual_dependency": "low_confidence",
+          "emotional_intensity": "low_confidence",
+          "pace": "low_confidence",
+          "suitable_scenes": "low_confidence"
+        }
+      }
+    },
+    "summary": "受控的软件操作教程测试内容。",
+    "quality_score": 0.82,
+    "availability": "available"
+  },
+  "evidence_summaries": [
+    {
+      "kind": "public_subtitle_summary",
+      "source_version": "controlled-must-look-summary-v1",
+      "summary": "讲解多次使用“点这里”“按图中位置”和“照着我的界面操作”，关键按钮名称与参数只出现在画面中；只听音轨无法完成主要步骤。"
+    }
+  ]
+}

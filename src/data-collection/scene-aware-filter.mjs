@@ -1,14 +1,19 @@
-import { calculateSceneFitScore } from "../recommendation-core/recommender.mjs";
-import { ORDINAL_LEVELS } from "../recommendation-core/schema.mjs";
+import {
+  calculateSceneFitScore,
+  DEFAULT_ELIGIBILITY_MODE,
+  DEFAULT_USER_PROFILE,
+  evaluateEligibility
+} from "../recommendation-core/recommender.mjs";
 
 export const DEFAULT_SCENE_FILTER_OPTIONS = Object.freeze({
   sceneFitThreshold: 0.4,
-  minimumCandidates: 6
+  minimumCandidates: 6,
+  eligibilityMode: DEFAULT_ELIGIBILITY_MODE
 });
 
 /**
- * 第三层场景化淘汰过滤器。
- * 每个场景独立过滤；未知字段不参与硬淘汰，低置信度的等级约束放宽一级。
+ * 构建可重建的场景候选缓存。
+ * 硬约束完全复用实时资格函数；场景匹配阈值只负责缩小缓存，不是实时资格真相源。
  */
 export function applySceneAwareFilter(videos, sceneConfigs, options = {}) {
   assertInputs(videos, sceneConfigs);
@@ -25,9 +30,16 @@ export function applySceneAwareFilter(videos, sceneConfigs, options = {}) {
     const rejected = [];
     const reasonCounts = {};
     for (const video of videos) {
-      const reasons = hardConstraintReasons(video, scene);
+      const eligibility = evaluateEligibility(
+        video,
+        scene,
+        options.userProfile ?? DEFAULT_USER_PROFILE,
+        options.feedbackState ?? null,
+        { eligibilityMode: settings.eligibilityMode }
+      );
+      const reasons = eligibility.eligible ? [] : [eligibility.code];
       const sceneFitScore = calculateSceneFitScore(video, scene).score;
-      if (sceneFitScore < settings.sceneFitThreshold) reasons.push("scene_fit_score_low");
+      if (eligibility.eligible && sceneFitScore < settings.sceneFitThreshold) reasons.push("scene_fit_score_low");
       const uniqueReasons = [...new Set(reasons)];
       if (uniqueReasons.length === 0) accepted.push(video);
       else {
@@ -56,62 +68,11 @@ export function applySceneAwareFilter(videos, sceneConfigs, options = {}) {
       input_count: videos.length,
       scene_fit_threshold: settings.sceneFitThreshold,
       minimum_candidates: settings.minimumCandidates,
+      eligibility_mode: settings.eligibilityMode,
       by_scene: byScene
     },
     warnings
   };
-}
-
-function hardConstraintReasons(video, scene) {
-  const tags = video?.ai_tags ?? {};
-  const prefs = scene.preferences ?? {};
-  const hard = scene.hard_constraints ?? {};
-  const reasons = [];
-  if (violatesMinimum(tags.listenability, prefs.minimum_listenability, confidence(tags, "listenability"))) {
-    reasons.push("listenability_too_low");
-  }
-  if (violatesMaximum(tags.visual_dependency, prefs.maximum_visual_dependency, confidence(tags, "visual_dependency"))) {
-    reasons.push("visual_dependency_too_high");
-  }
-  if (violatesMaximum(tags.emotional_intensity, prefs.maximum_emotional_intensity, confidence(tags, "emotional_intensity"))) {
-    reasons.push("emotional_intensity_too_high");
-  }
-  if (confidence(tags, "topics") !== "unknown" && hasOverlap(tags.topics, hard.excluded_topics)) {
-    reasons.push("excluded_topics");
-  }
-  if (confidence(tags, "content_types") !== "unknown" && hasOverlap(tags.content_types, hard.excluded_content_types)) {
-    reasons.push("excluded_content_types");
-  }
-  return reasons;
-}
-
-function violatesMinimum(actual, required, fieldConfidence) {
-  if (!required || fieldConfidence === "unknown") return false;
-  const actualIndex = ORDINAL_LEVELS.indexOf(actual);
-  const requiredIndex = ORDINAL_LEVELS.indexOf(required);
-  if (actualIndex < 0 || requiredIndex < 0) return false;
-  const relaxedRequired = fieldConfidence === "low_confidence" ? Math.max(0, requiredIndex - 1) : requiredIndex;
-  return actualIndex < relaxedRequired;
-}
-
-function violatesMaximum(actual, maximum, fieldConfidence) {
-  if (!maximum || fieldConfidence === "unknown") return false;
-  const actualIndex = ORDINAL_LEVELS.indexOf(actual);
-  const maximumIndex = ORDINAL_LEVELS.indexOf(maximum);
-  if (actualIndex < 0 || maximumIndex < 0) return false;
-  const relaxedMaximum = fieldConfidence === "low_confidence"
-    ? Math.min(ORDINAL_LEVELS.length - 1, maximumIndex + 1)
-    : maximumIndex;
-  return actualIndex > relaxedMaximum;
-}
-
-function confidence(tags, field) {
-  return tags?.tagging_metadata?.field_confidence?.[field] ?? "known";
-}
-
-function hasOverlap(values, excluded) {
-  const excludedSet = new Set(Array.isArray(excluded) ? excluded : []);
-  return Array.isArray(values) && values.some((value) => excludedSet.has(value));
 }
 
 function ratio(numerator, denominator) {

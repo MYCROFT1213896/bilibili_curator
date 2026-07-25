@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
   createEmptyFeedbackState,
+  DEFAULT_ELIGIBILITY_MODE,
+  ELIGIBILITY_MODES,
   normalizeContentPool,
   normalizeFeedbackState,
   normalizeUserProfile,
@@ -9,8 +11,8 @@ import {
 import { PATH_B_ALGORITHM_VERSION, rankPathB } from "../shadow-comparison/path-b-pipeline.mjs";
 import { generateProfileSummary } from "./profile-summary.mjs";
 
-export const HARNESS_SCHEMA_VERSION = "1.0";
-export const HARNESS_ALGORITHM_VERSION = "task-008-harness-v1";
+export const HARNESS_SCHEMA_VERSION = "1.1";
+export const HARNESS_ALGORITHM_VERSION = "task-012-stage1-harness-v2";
 export const EXPERIMENT_MODES = new Set(["technical-shadow", "blind-choice", "production"]);
 
 export function prepareRecommendation(input) {
@@ -21,6 +23,13 @@ export function prepareRecommendation(input) {
   if (!scene) throw new Error(`找不到 Scene Card: ${input.sceneId}`);
 
   const profile = normalizeUserProfile(input.userProfile);
+  const eligibilityMode = input.eligibilityMode ?? DEFAULT_ELIGIBILITY_MODE;
+  if (!Object.values(ELIGIBILITY_MODES).includes(eligibilityMode)) {
+    throw new Error(`不支持的资格策略：${String(eligibilityMode)}`);
+  }
+  if (eligibilityMode === ELIGIBILITY_MODES.LEGACY) {
+    warnings.push("正在使用 legacy-v1 资格策略；该兼容模式不会执行 TASK-012 实时场景硬约束。");
+  }
   const state = input.feedbackState
     ? normalizeFeedbackState(input.feedbackState, profile.profile_id)
     : createEmptyFeedbackState(profile.profile_id);
@@ -32,7 +41,7 @@ export function prepareRecommendation(input) {
     scene.scene_id,
     profile,
     state,
-    { now: referenceTime, includeEligibleSnapshot: true }
+    { now: referenceTime, includeEligibleSnapshot: true, eligibilityMode }
   );
   const sharedEligibleSnapshot = pathA.eligibleSnapshot ?? [];
   const pathB = rankPathB(sharedEligibleSnapshot, pathA.scene, { referenceTime, limit: 10 });
@@ -63,7 +72,8 @@ export function prepareRecommendation(input) {
     profile_summary: profileSummary,
     shared_eligible: {
       count: sharedEligibleSnapshot.length,
-      hash: hashEligibleSnapshot(sharedEligibleSnapshot)
+      hash: hashEligibleSnapshot(sharedEligibleSnapshot),
+      policy_version: eligibilityMode
     },
     path_b: {
       algorithm_version: PATH_B_ALGORITHM_VERSION,
@@ -81,6 +91,7 @@ export function prepareRecommendation(input) {
       feedback_state: versionDescriptor(state, ["schema_version", "profile_id", "recommendation_round"]),
       scene_card: versionDescriptor(pathA.scene, ["schema_version", "scene_id", "updated_at"]),
       algorithm: HARNESS_ALGORITHM_VERSION,
+      eligibility_policy: eligibilityMode,
       git_commit: input.gitCommit ?? "unknown",
       reference_time: referenceTime
     },

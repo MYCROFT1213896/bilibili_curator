@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { buildIntelligentPool } from "../src/data-collection/content-pool-builder.mjs";
 import { createDailyCronEntry, DAILY_UPDATE_CRON, DAILY_UPDATE_TIMEZONE } from "../src/data-collection/scheduler.mjs";
-import { recommendForScene } from "../src/recommendation-core/recommender.mjs";
+import { ELIGIBILITY_MODES, recommendForScene } from "../src/recommendation-core/recommender.mjs";
 import { inspectContentPool } from "../src/recommendation-core/schema.mjs";
 import { FakeBilibiliClient } from "./helpers/fake-bilibili.mjs";
 
@@ -18,7 +18,9 @@ test("公开 API → 画像计划 → 标签 → 内容池 → 推荐完整数�
   });
   const report = inspectContentPool(pool);
   assert.equal(report.recommendableCount, 300);
-  const result = recommendForScene(scenes, pool, "scene_focus", tech);
+  const result = recommendForScene(scenes, pool, "scene_focus", tech, null, {
+    eligibilityMode: ELIGIBILITY_MODES.LEGACY
+  });
   assert.ok(result.top);
   assert.match(result.top.video.url, /^https:\/\/www\.bilibili\.com\/video\/BV/);
   assert.equal(result.candidates.length, 20);
