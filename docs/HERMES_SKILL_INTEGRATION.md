@@ -1063,7 +1063,7 @@ jq '{
 }' "$task013_runtime_dir/doctor.json"
 ```
 
-预期 `passed:true`；`ready_for_task015:false` 是因为旧 Skill 尚未由 TASK-015 替换。通勤有严格候选，睡前、专注和电台当前为零候选的警告必须如实出现。
+TASK-013 验收当时预期 `passed:true` 且 `ready_for_task015:false`，因为旧 Skill 尚未处理。TASK-014/015 启动后，`doctor` 已增加 `ready_for_task016`：只有数据授权有效、vNext Skill 正确安装、旧冲突消失且两项 Hermes cron 就绪时才为 `true`。通勤有严格候选，睡前、专注和电台当前为零候选的警告必须继续如实出现。
 
 用真实格式数据启动自然语言 shadow 运行：
 
@@ -1124,3 +1124,47 @@ printf '%s\n' '{"run_id":"替换","event_id":"event_task013_play","action":"play
 最后新建一条固定通勤 shadow 运行，在 `final_curator` 动作提交 `"output":null`。预期状态为 `degraded`、`source:"deterministic_fallback"`，且回退视频仍属于重新计算后的当前合法候选。
 
 验收完成前不要执行 `gate configure`、`profile commit`、`content commit`，不要编辑 crontab，也不要修改 `/Users/mac/.hermes/skills/`。完整规格和已知边界见 `docs/specs/production-runtime.md` 与 `tasks/TASK-013-QA-REPORT.md`。
+
+## TASK-014：真实数据启动前检查
+
+当前只允许执行只读命令：
+
+```bash
+npm run data-readiness -- authorization status
+npm run data-readiness -- authorization template
+```
+
+预期状态为 `not_configured`。只有产品负责人确认画像 ID、数据来源、Hermes 字段、保留期和公开视频证据权限后，才配置授权并生成第一批 `BehaviorEvidenceBatch`。详细边界见 `docs/specs/data-readiness.md`。
+
+Hermes 获得的是规则精选后的逐条公开证据，不是完整原始导出。请重点验证：
+
+1. 证据含公开标题、UP 主、分区、完成度分档、明确互动、粗粒度新旧和入选原因；
+2. 不含精确观看时间、精确进度、链接、Cookie、Token、UID 或无关账号数据；
+3. 低完成度和沉默没有被解释为不喜欢；
+4. ProfilePatch 的每项操作都引用当前请求允许的证据；
+5. 初始画像只生成预览，产品负责人确认前不提交正式画像。
+
+## TASK-015：vNext Skill 预安装检查
+
+只读检查：
+
+```bash
+npm run hermes-skill -- package check
+npm run hermes-skill -- install plan
+npm run hermes-skill -- cron plan
+```
+
+仓库已用 `.runtime/hermes-isolated` 临时 `HERMES_HOME` 验证 `bilibili-curator-vnext` 能被 Hermes 0.19.0 识别为 `local / enabled`。这不等于默认 profile 已安装。
+
+真实安装必须等产品负责人单独批准。安装后 Hermes 实机至少验证：
+
+1. “我还有 30 分钟通勤，帮我选一个”默认只返回一个；
+2. “睡前想听点轻松的”在空供给时明确说明，不切换宽松规则；
+3. “这个需要一直看屏幕吗？”只根据合法内容证据回答；
+4. “换一个”“这个不错”“不喜欢”“不适合现在”写入正确反馈语义；
+5. 旧 Skill 不再抢占同一触发语句；
+6. 非法角色输出被生产门面拒绝并确定性降级；
+7. 两项 cron 可手动触发；
+8. 按安装回执完成一次回滚并恢复。
+
+完整安装与回滚规格见 `docs/specs/hermes-skill-vnext.md`。

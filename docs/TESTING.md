@@ -92,6 +92,37 @@ git diff --check
 
 `doctor` 的真实供给警告和旧 Skill 冲突属于 TASK-014/015 已知阻塞，不等于 TASK-013 代码失败；版本不匹配、数据不可读、状态权限错误、状态损坏或硬约束违规属于阻塞错误。
 
+## TASK-014 数据准备专项
+
+```bash
+npm run test:task014
+```
+
+覆盖：
+
+- 授权确认、撤销、来源和字段越权；
+- 原始源文件零复制；
+- 强/中/弱/异常信号及真实完成度分布校准；
+- 弱信号不转为负向；
+- BehaviorEvidenceBatch 隐私、Schema、`0600` 存储和确认删除；
+- 逐条精选证据进入 Profile Curator；
+- 画像和来源授权范围。
+
+专项通过只说明工程边界有效，不代表用户已授权或画像质量已通过真实验收。
+
+## TASK-015 Skill 预安装专项
+
+```bash
+npm run test:task015
+npm run hermes-skill -- package check
+npm run hermes-skill -- install plan
+npm run hermes-skill -- cron plan
+```
+
+覆盖包结构、四角色引用、危险凭据提取反例、精确冲突目录、隔离安装、升级备份、失败恢复、回滚、真实 profile 双重批准，以及 cron 时间/绑定/幂等/定向移除。
+
+默认 Hermes profile 的真实安装、消息触发和 cron 手动运行必须另行验收，不能用临时文件系统测试替代。
+
 ## 完成门槛
 
 任务从 `IN_PROGRESS` 变为 `COMPLETED` 前必须同时满足：

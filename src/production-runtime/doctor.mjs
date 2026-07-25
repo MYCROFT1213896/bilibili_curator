@@ -4,6 +4,11 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { buildJointRecallSnapshot } from "../joint-curation/index.mjs";
+import { loadDataAuthorization } from "../data-readiness/index.mjs";
+import {
+  HERMES_CRON_SPECS,
+  parseHermesCronList
+} from "../hermes-skill/index.mjs";
 import {
   createEmptyFeedbackState,
   normalizeContentPool
@@ -54,6 +59,16 @@ export async function runProductionDoctor(runtime) {
   };
   if (!gateLoad.exists) warnings.push({ code: "FORMAL_WRITE_GATE_NOT_CONFIGURED" });
 
+  const authorizationPath = process.env.BILIBILI_CURATOR_DATA_AUTHORIZATION_PATH
+    ?? join(runtime.stateDirectory, "data-authorization.json");
+  checks.data_authorization = await loadDataAuthorization(authorizationPath);
+  if (!checks.data_authorization.active) {
+    warnings.push({
+      code: "DATA_AUTHORIZATION_NOT_ACTIVE",
+      reason: checks.data_authorization.reason
+    });
+  }
+
   checks.hermes = await inspectHermes();
   if (!checks.hermes.available) warnings.push({ code: "HERMES_COMMAND_UNAVAILABLE" });
 
@@ -61,9 +76,12 @@ export async function runProductionDoctor(runtime) {
   if (checks.hermes_skill.legacy_conflict) {
     warnings.push({
       code: "LEGACY_HERMES_SKILL_CONFLICT",
-      path: checks.hermes_skill.path
+      paths: checks.hermes_skill.legacy_skills
+        .filter((item) => item.installed)
+        .map((item) => item.path)
     });
   }
+  if (!checks.hermes_skill.vnext.ready) warnings.push({ code: "VNEXT_HERMES_SKILL_NOT_READY" });
 
   checks.schedule = await inspectSchedule();
   if (checks.schedule.conflicting_entries.length > 0) {
@@ -86,7 +104,12 @@ export async function runProductionDoctor(runtime) {
     schema_version: "1.0",
     command: "doctor",
     passed: errors.length === 0,
-    ready_for_task015: errors.length === 0 && !checks.hermes_skill.legacy_conflict,
+    ready_for_task015: errors.length === 0,
+    ready_for_task016: errors.length === 0
+      && checks.data_authorization.active
+      && checks.hermes_skill.vnext.ready
+      && !checks.hermes_skill.legacy_conflict
+      && checks.schedule.vnext_jobs_ready,
     checks,
     errors,
     warnings
@@ -220,49 +243,65 @@ async function inspectHermes() {
 }
 
 async function inspectHermesSkill() {
-  const path = process.env.BILIBILI_CURATOR_HERMES_SKILL_PATH
-    ?? join(homedir(), ".hermes/skills/bilibili-personal-recommender/SKILL.md");
-  try {
-    const text = await readFile(path, "utf8");
-    const usesProductionFacade = text.includes("curator-runtime-cli.mjs")
-      || text.includes("recommend start");
-    const legacyDirectCalls = [
-      "harness-cli.mjs",
-      "orchestration-cli.mjs",
-      "joint-curation-cli.mjs"
-    ].filter((name) => text.includes(name));
-    return {
-      installed: true,
-      path,
-      uses_production_facade: usesProductionFacade,
-      legacy_direct_calls: legacyDirectCalls,
-      legacy_conflict: !usesProductionFacade || legacyDirectCalls.length > 0
-    };
-  } catch (error) {
-    if (error.code === "ENOENT") {
-      return {
-        installed: false,
-        path,
-        uses_production_facade: false,
-        legacy_direct_calls: [],
-        legacy_conflict: false
-      };
-    }
-    return {
-      installed: null,
-      path,
-      legacy_conflict: true,
-      error_code: error.code ?? "SKILL_INSPECTION_FAILED"
-    };
-  }
+  const skillsRoot = process.env.BILIBILI_CURATOR_HERMES_SKILLS_ROOT
+    ?? join(homedir(), ".hermes/skills");
+  const vnextPath = join(skillsRoot, "bilibili-curator-vnext/SKILL.md");
+  const vnext = await inspectSkillFile(vnextPath, { expectedVersion: "0.1.0" });
+  const legacyPaths = process.env.BILIBILI_CURATOR_HERMES_SKILL_PATH
+    ? [process.env.BILIBILI_CURATOR_HERMES_SKILL_PATH]
+    : [
+        join(skillsRoot, "bilibili-personal-recommender/SKILL.md"),
+        join(skillsRoot, "bilibili-content-pipeline/SKILL.md"),
+        join(skillsRoot, "autonomous-ai-agents/bilibili-curator-qa/SKILL.md")
+      ];
+  const legacySkills = await Promise.all(
+    legacyPaths.map((path) => inspectSkillFile(path))
+  );
+  return {
+    installed: vnext.installed,
+    path: vnext.path,
+    uses_production_facade: vnext.uses_production_facade,
+    legacy_direct_calls: vnext.legacy_direct_calls,
+    vnext: {
+      ...vnext,
+      ready: vnext.installed === true
+        && vnext.uses_production_facade
+        && vnext.version === "0.1.0"
+        && vnext.legacy_direct_calls.length === 0
+        && !vnext.dangerous_extraction
+    },
+    legacy_skills: legacySkills,
+    legacy_conflict: legacySkills.some((item) => item.installed === true)
+  };
 }
 
 async function inspectSchedule() {
+  let hermesJobs = [];
+  let hermesAvailable = true;
+  try {
+    const { stdout } = await execFileAsync("hermes", ["cron", "list", "--all"]);
+    hermesJobs = parseHermesCronList(stdout);
+  } catch {
+    hermesAvailable = false;
+  }
+  const expectedJobs = HERMES_CRON_SPECS.map((spec) => {
+    const installed = hermesJobs.find((job) => job.name === spec.name);
+    return {
+      name: spec.name,
+      expected_schedule: spec.schedule,
+      installed: Boolean(installed),
+      actual_schedule: installed?.schedule ?? null,
+      matches: installed?.schedule === spec.schedule
+    };
+  });
   try {
     const { stdout } = await execFileAsync("crontab", ["-l"]);
     const lines = stdout.split("\n").map((line) => line.trim()).filter(Boolean);
     return {
       available: true,
+      hermes_cron_available: hermesAvailable,
+      vnext_jobs: expectedJobs,
+      vnext_jobs_ready: expectedJobs.every((item) => item.matches),
       total_entries: lines.length,
       conflicting_entries: lines
         .filter((line) => /bilibili|curator|hermes/i.test(line))
@@ -271,9 +310,62 @@ async function inspectSchedule() {
   } catch (error) {
     return {
       available: error.code !== "ENOENT",
+      hermes_cron_available: hermesAvailable,
+      vnext_jobs: expectedJobs,
+      vnext_jobs_ready: expectedJobs.every((item) => item.matches),
       total_entries: 0,
       conflicting_entries: [],
       note: error.code === "ENOENT" ? "crontab_unavailable" : "no_crontab_or_unreadable"
+    };
+  }
+}
+
+async function inspectSkillFile(path, options = {}) {
+  try {
+    const text = await readFile(path, "utf8");
+    const version = text.match(/^version:\s*["']?([^"'\r\n]+)["']?\s*$/m)?.[1]?.trim() ?? null;
+    const usesProductionFacade = text.includes("curator-runtime-cli.mjs")
+      || text.includes("recommend start");
+    const legacyDirectCalls = [
+      "harness-cli.mjs",
+      "orchestration-cli.mjs",
+      "joint-curation-cli.mjs"
+    ].filter((name) => text.includes(name));
+    const dangerousExtraction = [
+      /browser_cookie3/i,
+      /\b(?:DedeUserID|SESSDATA|bili_jct)\b/,
+      /\bcurl\b[^\n]*(?:\s-b\s|\s--cookie(?:\s|=))/i
+    ].some((pattern) => pattern.test(text));
+    return {
+      installed: true,
+      path,
+      version,
+      expected_version: options.expectedVersion ?? null,
+      uses_production_facade: usesProductionFacade,
+      legacy_direct_calls: legacyDirectCalls,
+      dangerous_extraction: dangerousExtraction
+    };
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      return {
+        installed: false,
+        path,
+        version: null,
+        expected_version: options.expectedVersion ?? null,
+        uses_production_facade: false,
+        legacy_direct_calls: [],
+        dangerous_extraction: false
+      };
+    }
+    return {
+      installed: null,
+      path,
+      version: null,
+      expected_version: options.expectedVersion ?? null,
+      uses_production_facade: false,
+      legacy_direct_calls: [],
+      dangerous_extraction: null,
+      error_code: error.code ?? "SKILL_INSPECTION_FAILED"
     };
   }
 }

@@ -1,0 +1,175 @@
+#!/usr/bin/env node
+import { readFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  BehaviorEvidenceStore,
+  buildBehaviorEvidenceBatch,
+  configureDataAuthorization,
+  createAuthorizationTemplate,
+  loadDataAuthorization,
+  revokeDataAuthorization,
+  validateDataAuthorization
+} from "../src/data-readiness/index.mjs";
+
+const rootDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const runtimeDirectory = resolve(
+  process.env.BILIBILI_CURATOR_RUNTIME_DIR
+    ?? join(rootDirectory, ".runtime/production")
+);
+const authorizationPath = resolve(
+  process.env.BILIBILI_CURATOR_DATA_AUTHORIZATION_PATH
+    ?? join(runtimeDirectory, "data-authorization.json")
+);
+const evidenceStore = new BehaviorEvidenceStore(join(runtimeDirectory, "evidence"));
+
+try {
+  const output = await main(process.argv.slice(2));
+  process.stdout.write(`${JSON.stringify({ ok: true, ...output })}\n`);
+} catch (error) {
+  process.stdout.write(`${JSON.stringify({
+    ok: false,
+    error: error.message,
+    code: error.code ?? "DATA_READINESS_ERROR",
+    ...(error.validation_errors ? { validation_errors: error.validation_errors } : {})
+  })}\n`);
+  process.exitCode = error.exitCode ?? 1;
+}
+
+async function main(argv) {
+  const [domain = "help", action, ...rest] = argv;
+  const args = parseArgs(rest);
+  if (["help", "--help", "-h"].includes(domain)) return help();
+  if (domain === "authorization" && action === "template") {
+    return { authorization: createAuthorizationTemplate() };
+  }
+  if (domain === "authorization" && action === "validate") {
+    const value = await readInput(args);
+    const validationErrors = validateDataAuthorization(value);
+    return { valid: validationErrors.length === 0, validation_errors: validationErrors };
+  }
+  if (domain === "authorization" && action === "status") {
+    const loaded = await loadDataAuthorization(authorizationPath);
+    return {
+      configured: loaded.exists,
+      active: loaded.active,
+      reason: loaded.reason,
+      path: loaded.path,
+      receipt: loaded.receipt
+    };
+  }
+  if (domain === "authorization" && action === "configure") {
+    return {
+      receipt: await configureDataAuthorization(
+        authorizationPath,
+        await readInput(args),
+        { confirm: requiredArg(args, "confirm") }
+      )
+    };
+  }
+  if (domain === "authorization" && action === "revoke") {
+    return {
+      receipt: await revokeDataAuthorization(authorizationPath, {
+        confirm: requiredArg(args, "confirm")
+      })
+    };
+  }
+  if (domain === "evidence" && action === "prepare") {
+    const loaded = await loadDataAuthorization(authorizationPath);
+    if (!loaded.active) throw cliError("DATA_AUTHORIZATION_INACTIVE", "没有有效的真实数据授权");
+    const input = await readInput(args);
+    const batch = buildBehaviorEvidenceBatch({
+      profileId: input.profile_id,
+      sources: input.sources,
+      authorization: loaded.receipt
+    });
+    const saved = await evidenceStore.write(batch);
+    return { path: saved.path, batch };
+  }
+  if (domain === "evidence" && action === "inspect") {
+    return { batch: await evidenceStore.read(requiredArg(args, "batch-id")) };
+  }
+  if (domain === "evidence" && action === "list") {
+    return { batches: await evidenceStore.list() };
+  }
+  if (domain === "evidence" && action === "delete-preview") {
+    return evidenceStore.deletionPreview(requiredArg(args, "profile-id"));
+  }
+  if (domain === "evidence" && action === "delete") {
+    return evidenceStore.deleteForProfile(requiredArg(args, "profile-id"), {
+      confirm: requiredArg(args, "confirm")
+    });
+  }
+  throw cliError("UNKNOWN_COMMAND", `不支持的命令：${[domain, action].filter(Boolean).join(" ")}`);
+}
+
+function help() {
+  return {
+    schema_version: "1.0",
+    commands: {
+      "authorization template": "输出待产品负责人填写的数据授权模板",
+      "authorization validate": "从 JSON stdin 或 --input-file 校验授权配置，不写入",
+      "authorization status": "查看当前授权状态",
+      "authorization configure": "写入授权配置，必须带显式确认词",
+      "authorization revoke": "撤销授权，必须带显式确认词",
+      "evidence prepare": "在有效授权下，从 JSON 输入生成并保存精选 BehaviorEvidenceBatch",
+      "evidence inspect": "按 --batch-id 查看证据包",
+      "evidence list": "列出证据包的去标识摘要",
+      "evidence delete-preview": "按 --profile-id 预览将删除的证据包",
+      "evidence delete": "按 --profile-id 删除证据包，必须带显式确认词"
+    },
+    note: "原始输入只在本进程内读取，不复制到项目运行目录。"
+  };
+}
+
+async function readInput(args) {
+  const raw = args["input-file"]
+    ? await readFile(resolve(args["input-file"]), "utf8")
+    : await readStdin();
+  if (!raw.trim()) throw new TypeError("该命令需要 JSON 输入");
+  if (Buffer.byteLength(raw, "utf8") > 8 * 1_048_576) {
+    throw cliError("INPUT_TOO_LARGE", "JSON 输入超过 8 MiB 限制");
+  }
+  try {
+    return JSON.parse(raw);
+  } catch (error) {
+    throw cliError("INVALID_JSON", `输入不是合法 JSON：${error.message}`);
+  }
+}
+
+async function readStdin() {
+  let raw = "";
+  process.stdin.setEncoding("utf8");
+  for await (const chunk of process.stdin) {
+    raw += chunk;
+    if (Buffer.byteLength(raw, "utf8") > 8 * 1_048_576) {
+      throw cliError("INPUT_TOO_LARGE", "JSON 输入超过 8 MiB 限制");
+    }
+  }
+  return raw;
+}
+
+function parseArgs(items) {
+  const output = {};
+  for (let index = 0; index < items.length; index += 2) {
+    const key = items[index];
+    const value = items[index + 1];
+    if (!key?.startsWith("--") || value === undefined || value.startsWith("--")) {
+      throw new TypeError(`参数格式无效：${key ?? "<空>"}`);
+    }
+    output[key.slice(2)] = value;
+  }
+  return output;
+}
+
+function requiredArg(args, key) {
+  const value = String(args[key] ?? "").trim();
+  if (!value) throw new TypeError(`缺少参数：--${key}`);
+  return value;
+}
+
+function cliError(code, message) {
+  const error = new Error(message);
+  error.code = code;
+  return error;
+}

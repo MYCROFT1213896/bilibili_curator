@@ -2,7 +2,7 @@
 
 ## 状态
 
-TASK-013 工程实现已完成，等待 Hermes 实机验收。生产门面已经可用，但尚未安装为 Hermes Skill，也没有开启正式画像或内容写入。
+TASK-013 的工程实现、自动化 QA 与 Hermes 实机验收均已完成。TASK-014 已把生产门面升级到 `task-014-production-runtime-v2` / `task-014-production-adapters-v2`，新增可选 `profile_evidence_batch`；旧摘要输入继续兼容。门面尚未安装到默认 Hermes profile，也没有开启正式画像或内容写入；后两项分别由正在实施的 TASK-015 和 TASK-014 负责。
 
 ## 唯一入口
 
@@ -93,7 +93,7 @@ Hermes 按 `request.instructions` 和 `request.output_schema` 生成输出，再
 5. `recall`：生成唯一联合候选快照和哈希；
 6. `final_curator`：只接受当前快照内选择，漂移时重算当前快照并回退。
 
-生产 adapter 版本为 `task-013-production-adapters-v1`，不引用 TASK-012 controlled fixture adapter。
+TASK-013 完成时的生产 adapter 版本为 `task-013-production-adapters-v1`。TASK-014 增加 BehaviorEvidenceBatch 后，当前版本为 `task-014-production-adapters-v2`，仍不引用 TASK-012 controlled fixture adapter。
 
 ## 投递和反馈
 

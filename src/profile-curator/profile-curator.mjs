@@ -13,9 +13,13 @@ import {
   migrateProfileToV3,
   validateProfileV3
 } from "../user-memory/profile-schema.mjs";
+import {
+  toProfileEvidenceSummary,
+  validateBehaviorEvidenceBatch
+} from "../data-readiness/index.mjs";
 
 export const PROFILE_CURATOR_SCHEMA_VERSION = "1.0";
-export const PROFILE_CURATOR_PROMPT_VERSION = "task-012-profile-curator-v1";
+export const PROFILE_CURATOR_PROMPT_VERSION = "task-014-profile-curator-v2";
 export const PROFILE_CURATOR_REQUEST_TTL_MINUTES = 30;
 export const PROFILE_CURATOR_RESULT_TTL_DAYS = 7;
 export const PROFILE_CURATOR_MAX_EVIDENCE_SUMMARIES = 12;
@@ -60,7 +64,14 @@ export function buildProfileCuratorRequest(input = {}) {
   const resultValidUntil = toIso(input.resultValidUntil
     ?? new Date(Date.parse(now) + PROFILE_CURATOR_RESULT_TTL_DAYS * 86_400_000));
   assertTimeWindow(now, responseDueAt, resultValidUntil);
-  const evidenceSummaries = normalizeEvidenceSummaries(input.evidenceSummaries, now);
+  const behaviorEvidenceBatch = normalizeBehaviorEvidenceBatch(
+    input.behaviorEvidenceBatch,
+    profile.profile_id
+  );
+  const evidenceSummaries = normalizeEvidenceSummaries([
+    ...(input.evidenceSummaries ?? []),
+    ...(behaviorEvidenceBatch ? [toProfileEvidenceSummary(behaviorEvidenceBatch)] : [])
+  ], now);
   if (evidenceSummaries.length === 0) {
     throw new TypeError("画像策展至少需要一项聚合行为、聚合反馈、用户当前请求或确定性规则证据");
   }
@@ -106,6 +117,9 @@ export function buildProfileCuratorRequest(input = {}) {
         kind: item.kind,
         summary: item.summary
       })),
+      ...(behaviorEvidenceBatch
+        ? { behavior_evidence_batch: structuredClone(behaviorEvidenceBatch) }
+        : {}),
       protected_fields: {
         manual_overrides: flattenManualOverrides(profile.manual_overrides),
         user_avoidance: flattenAvoidance(profile.avoidance)
@@ -132,6 +146,7 @@ export function buildProfileCuratorRequest(input = {}) {
       profile,
       baseProfileVersion,
       evidenceRefs,
+      hasBehaviorEvidenceBatch: Boolean(behaviorEvidenceBatch),
       responseDueAt,
       resultValidUntil
     })
@@ -215,6 +230,25 @@ export function validateProfileCuratorRequest(value) {
     }
     if (!cleanText(summary?.summary) || summary.summary.length > 1200) {
       errors.push(error(`hermes_input.evidence_summaries.${index}.summary`, "invalid_summary"));
+    }
+  }
+  if (value?.hermes_input?.behavior_evidence_batch !== undefined) {
+    const batch = value.hermes_input.behavior_evidence_batch;
+    for (const finding of validateBehaviorEvidenceBatch(batch)) {
+      errors.push(prefixSchemaError(finding, "hermes_input.behavior_evidence_batch"));
+    }
+    if (batch?.profile_id !== value?.profile_id) {
+      errors.push(error("hermes_input.behavior_evidence_batch.profile_id", "profile_id_mismatch"));
+    }
+    const summary = (summaries ?? []).find((item) => {
+      const reference = value.evidence_refs.find((entry) => entry?.ref_id === item?.evidence_ref_id);
+      return reference?.source_version === `${batch?.policy_version}:${batch?.batch_id}`;
+    });
+    if (!summary) {
+      errors.push(error(
+        "hermes_input.behavior_evidence_batch",
+        "matching_evidence_summary_required"
+      ));
     }
   }
   for (const finding of validateHermesPayloadSafety(value?.hermes_input)) errors.push(finding);
@@ -674,6 +708,18 @@ function normalizeEvidenceSummaries(value, now) {
   });
 }
 
+function normalizeBehaviorEvidenceBatch(value, profileId) {
+  if (value === undefined || value === null) return null;
+  const errors = validateBehaviorEvidenceBatch(value);
+  if (errors.length > 0) {
+    throw new TypeError(`behaviorEvidenceBatch 无效：${errors[0].path}/${errors[0].code}`);
+  }
+  if (value.profile_id !== profileId) {
+    throw new TypeError("behaviorEvidenceBatch.profile_id 与当前画像不一致");
+  }
+  return structuredClone(value);
+}
+
 function requestMatchesProfile(request, profile) {
   return stableStringify(request?.hermes_input?.current_profile)
     === stableStringify(profileSummary(
@@ -685,7 +731,9 @@ function requestMatchesProfile(request, profile) {
 function profileCuratorInstructions(context) {
   return [
     "你是 B站个人内容策展系统的画像策展员，只输出 ProfilePatch JSON。",
-    "只能依据聚合摘要和最小画像摘要，不得要求或推断完整观看历史、身份、健康、宗教、政治、财务或其他敏感属性。",
+    context.hasBehaviorEvidenceBatch
+      ? "只能依据规则精选的 behavior_evidence_batch、对应摘要和最小画像摘要；不得要求未筛选的完整历史，也不得推断身份、健康、宗教、政治、财务或其他敏感属性。"
+      : "只能依据聚合摘要和最小画像摘要，不得要求或推断完整观看历史、身份、健康、宗教、政治、财务或其他敏感属性。",
     `profile_id 必须为 ${context.profile.profile_id}，base_profile_version 必须为 ${context.baseProfileVersion}。`,
     `generated_by.runtime=hermes、generated_by.role=profile_curator、generated_by.prompt_version=${PROFILE_CURATOR_PROMPT_VERSION}。`,
     `evidence_refs 必须原样复制全部引用：${context.evidenceRefs.map((item) => item.ref_id).join("、")}。`,

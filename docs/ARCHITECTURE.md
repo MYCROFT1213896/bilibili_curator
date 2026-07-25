@@ -68,6 +68,20 @@ TASK-012 阶段 2 已交付 `src/hermes-contracts/`。契约 Schema `1.0` 包含
 
 TASK-013 已在 `src/production-runtime/` 和 `tools/curator-runtime-cli.mjs` 接入六节点真实业务 adapter。Hermes 只需执行 `recommend start`、读取返回的 `next_action`、生成对应结构化输出并调用 `recommend continue`；确定性节点会自动推进，不再由 Skill 拼接六个底层 CLI。
 
+### TASK-014 真实行为证据层
+
+TASK-014 已新增 `src/data-readiness/` 和 `tools/data-readiness-cli.mjs`。数据授权默认不存在；只有产品负责人明确配置画像范围、来源、最小字段、保留期和公开视频证据权限后，规则筛选器才处理对应输入。
+
+规则不会把完整观看历史交给 Hermes，而是输出最多 80 条 `BehaviorEvidenceBatch` 精选记录：公开标题、UP 主、分区、完成度分档、明确互动、粗粒度新旧区间、重复次数、入选原因和规则置信度。原始源文件不复制到运行目录；短暂试播和沉默只被丢弃，不转换为负向偏好。
+
+生产门面 v2 把批次与一个可审计聚合引用交给 Profile Curator。Hermes 负责跨记录语义归纳，确定性层继续负责 Schema、安全字段、证据引用、人工覆盖、限幅、版本漂移、正式闸门和撤销。
+
+### TASK-015 Hermes Skill vNext
+
+仓库内 `hermes-skill/bilibili-curator-vnext/` 是薄交互层，只消费生产门面的 `next_action`，并通过四个最小提示词生成对应 JSON。Skill 不直接编辑业务文件，也不读取登录凭据。
+
+Hermes 0.19.0 不支持从本机目录执行 `skills install`，因此仓库管理器采用“静态检查 → 冲突备份 → 临时复制复验 → 原子切换 → `0600` 回执”的本地策略。真实 `~/.hermes` 需要额外产品批准；隔离 `HERMES_HOME` 已证明包可被 Hermes 识别。每日 15:00 和每周日 15:30 的任务同样通过显式批准的幂等管理器安装。
+
 生产控制器与阶段 7 LangGraph 各有清晰职责：LangGraph 继续用于进程内编排评价和受控 `interrupt`；生产控制器负责跨进程 Agent 回合、`0600` 本机状态、校验和、原子替换、上一快照恢复、幂等 action、正式投递账本和 30 天清理。它们复用相同业务模块，但不把 `MemorySaver` 描述成跨重启 checkpoint。
 
 画像与内容补丁在当前运行中可以作为影子预览影响召回，但只有通用部署闸门、真实证据准备和产品批准同时存在时才可正式提交。闸门默认关闭；手动覆盖、回避、输入版本和唯一 `realtime-hard-v2` 候选快照仍由确定性代码保护。详细规格见 `docs/specs/production-runtime.md`。

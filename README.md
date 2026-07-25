@@ -6,7 +6,7 @@
 
 ## 当前可运行版本
 
-TASK-005/006 已完成；TASK-008 的 Hermes 挽具已通过阶段 A 代码 QA。TASK-012 阶段 1～7 的代码、自动化 QA 和 Hermes 实机验收均已通过，核心架构已经完成，但尚未安装为可日常使用的 vNext Hermes Skill。后续部署路线为 TASK-013～016：生产接线 → 真实画像与内容供给 → Skill 安装 → 实机灰度发布。系统可从用户主动授权的数据构建 Profile v3；目标架构由规则先清洗有价值的行为证据，再由 Hermes 分析和长期维护画像。系统不登录 B站，也不读取 Cookie、Token 或浏览器登录数据。
+TASK-005/006/008/012/013 已完成。TASK-014 与 TASK-015 正在并行实施：真实数据授权和精选行为证据基础已经落地，仓库内 vNext Hermes Skill 也已通过隔离加载；但尚未获得真实数据授权，也没有修改默认 Hermes profile 或 cron。后续还需初始画像、真实内容供给、Skill 正式安装和 TASK-016 灰度发布。系统不登录 B站，也不读取 Cookie、Token 或浏览器登录数据。
 
 环境要求：Node.js 20 或更高版本。
 
@@ -59,6 +59,17 @@ npm run test:task013
 node tools/curator-runtime-cli.mjs doctor
 node tools/curator-runtime-cli.mjs status
 
+# TASK-014：授权与精选行为证据（状态/模板为只读）
+npm run test:task014
+npm run data-readiness -- authorization status
+npm run data-readiness -- authorization template
+
+# TASK-015：Skill 包与安装计划（以下三项均只读）
+npm run test:task015
+npm run hermes-skill -- package check
+npm run hermes-skill -- install plan
+npm run hermes-skill -- cron plan
+
 # 创建 shadow 推荐运行（也可从 stdin 传入自然语言场景）
 printf '%s\n' '{"profile_id":"profile_tech_analyst","scene_id":"scene_commute","mode":"shadow"}' \
   | node tools/curator-runtime-cli.mjs recommend start
@@ -75,7 +86,11 @@ npm run evaluate-tags
 
 反馈状态按画像保存在 `data/.feedback-state.<profile>.json`，不会提交到 Git。状态损坏或不可读时，CLI 会使用空状态继续推荐并显示警告。
 
-TASK-013 生产运行状态保存在 `.runtime/production/`，不会提交到 Git。Hermes 只需消费返回的 `next_action` 并通过 `recommend continue` 交回结构化输出；完整协议见 [`docs/specs/production-runtime.md`](docs/specs/production-runtime.md)。正式画像和内容写入闸门默认关闭，TASK-013 不会安装或修改本机 Hermes Skill、Cookie 流程或 cron。
+生产运行状态保存在 `.runtime/production/`，不会提交到 Git。Hermes 只需消费返回的 `next_action` 并通过 `recommend continue` 交回结构化输出；完整协议见 [`docs/specs/production-runtime.md`](docs/specs/production-runtime.md)。正式画像和内容写入闸门默认关闭。
+
+TASK-014 的真实数据授权也默认不存在。只有产品负责人明确批准画像、来源、字段、保留期和公开视频证据权限后，才允许生成精选证据；详见 [`docs/specs/data-readiness.md`](docs/specs/data-readiness.md)。
+
+TASK-015 的仓库包位于 `hermes-skill/bilibili-curator-vnext/`。只读检查和仓库内隔离加载不修改默认 Hermes；真实 Skill、冲突旧 Skill 和 cron 的变更需要单独批准，详见 [`docs/specs/hermes-skill-vnext.md`](docs/specs/hermes-skill-vnext.md)。
 
 推荐资格默认使用 `realtime-hard-v2`。它在唯一资格函数中执行可用性、广告、屏蔽、反馈状态、场景时长、排除项、最低质量，以及无屏幕场景的可听性和画面依赖门槛。`legacy-v1` 只用于迁移兼容，会跳过新增场景硬约束；不能把它的推荐当作严格听觉场景已经合规。
 
@@ -114,9 +129,9 @@ OPENAI_MODEL=deepseek-v4-flash
 
 分区配额同时来自全部用户画像和运行时读取的全部 Scene Card。Planner 通过规范词表与分区映射反查需求；新增、删除或修改场景的 topics/content_types 后，下次更新自动改变采集计划，无需为某个场景修改代码。
 
-### 生成和维护真实用户画像
+### 旧版手动画像工具（部署迁移期间保留）
 
-先按 [`data/user-data/README.md`](data/user-data/README.md) 手动准备 `follows.json` 和 `favorites.json`。确认其中不含 UID、Cookie、Token、密码和观看历史后运行：
+以下是 TASK-005 遗留的手动画像入口，用于兼容和回退，不是 TASK-014 的默认 Hermes 长期维护链路。新链路必须先完成 `data-readiness` 授权，再由规则精选行为证据。若需使用旧入口，先按 [`data/user-data/README.md`](data/user-data/README.md) 手动准备 `follows.json` 和 `favorites.json`，确认其中不含 UID、Cookie、Token、密码和观看历史后运行：
 
 ```bash
 npm run generate-profile -- --confirm-send

@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0",
+  "profile_ids": [
+    "请填写画像 ID"
+  ],
+  "enabled_sources": [
+    "watch_history",
+    "favorites",
+    "follows",
+    "likes",
+    "project_feedback"
+  ],
+  "hermes_fields": [
+    "evidence_id",
+    "source",
+    "public_content_id",
+    "title",
+    "creator_name",
+    "category",
+    "completion_band",
+    "interaction_signals",
+    "recency_band",
+    "repeat_count",
+    "selection_reasons",
+    "evidence_strength",
+    "rule_confidence"
+  ],
+  "retention_days": {
+    "source_files_copied_by_project": 0,
+    "evidence_batches": 30,
+    "profile_snapshots": 180,
+    "audit_records": 365
+  },
+  "public_media_evidence": {
+    "subtitles": false,
+    "chapters": false,
+    "audio_summaries": false
+  },
+  "granted_at": "请填写 ISO 8601 时间",
+  "expires_at": "请填写 ISO 8601 时间",
+  "purpose": "B站个人内容推荐的真实画像建立、增量维护和严格场景供给复审"
+}

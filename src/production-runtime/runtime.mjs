@@ -42,9 +42,10 @@ import {
 } from "./deployment-gate.mjs";
 import { checksumValue, ProductionStateStore } from "./state-store.mjs";
 import { assertRuntimeCompatibility } from "./versioning.mjs";
+import { validateBehaviorEvidenceBatch } from "../data-readiness/index.mjs";
 
 export const PRODUCTION_RUNTIME_SCHEMA_VERSION = "1.0";
-export const PRODUCTION_RUNTIME_VERSION = "task-013-production-runtime-v1";
+export const PRODUCTION_RUNTIME_VERSION = "task-014-production-runtime-v2";
 export const PRODUCTION_NODE_ORDER = Object.freeze([
   "scene_compiler",
   "profile_curator",
@@ -103,6 +104,9 @@ export class ProductionRuntime {
         fallback_scene_id: cleanText(input.fallback_scene_id),
         explicit_request: normalizeExplicitRequest(input.explicit_request),
         profile_evidence_summaries: structuredClone(input.profile_evidence_summaries ?? []),
+        profile_evidence_batch: input.profile_evidence_batch
+          ? structuredClone(input.profile_evidence_batch)
+          : null,
         content_evidence_by_video: structuredClone(input.content_evidence_by_video ?? {}),
         target_size: normalizeTargetSize(input.target_size),
         max_content_reviews: normalizeReviewLimit(input.max_content_reviews),
@@ -517,7 +521,8 @@ export class ProductionRuntime {
     while (current.status === "running" && !current.pending_action) {
       const now = toIso(this.clock());
       if (current.stage === "profile_curator") {
-        if (current.input.profile_evidence_summaries.length === 0) {
+        if (current.input.profile_evidence_summaries.length === 0
+          && !current.input.profile_evidence_batch) {
           skipNode(current, "profile_curator", now, "evidence_unavailable");
           current.stage = "hard_filter";
           current.updated_at = now;
@@ -528,6 +533,7 @@ export class ProductionRuntime {
         const request = this.adapters.profile_curator.createRequest({
           profile: context.profile,
           evidenceSummaries: current.input.profile_evidence_summaries,
+          behaviorEvidenceBatch: current.input.profile_evidence_batch,
           allowedCreatorKeys: Object.keys(context.profile.creator_affinity ?? {}),
           sceneCards: mergeSceneCards(context.sceneCards, current.scene.scene_card),
           requestId: `${current.request_id}_profile`,
@@ -1073,6 +1079,15 @@ function validateStartInput(input) {
   }
   if (!Array.isArray(input.profile_evidence_summaries ?? [])) {
     throw new TypeError("profile_evidence_summaries 必须是数组");
+  }
+  if (input.profile_evidence_batch !== undefined && input.profile_evidence_batch !== null) {
+    const errors = validateBehaviorEvidenceBatch(input.profile_evidence_batch);
+    if (errors.length > 0) {
+      throw new TypeError(`profile_evidence_batch 无效：${errors[0].path}/${errors[0].code}`);
+    }
+    if (input.profile_evidence_batch.profile_id !== input.profile_id) {
+      throw new TypeError("profile_evidence_batch.profile_id 与 profile_id 不一致");
+    }
   }
   if (!isPlainObject(input.content_evidence_by_video ?? {})) {
     throw new TypeError("content_evidence_by_video 必须是对象");

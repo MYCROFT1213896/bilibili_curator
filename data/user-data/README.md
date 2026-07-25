@@ -2,6 +2,8 @@
 
 这里用于放置你主动导出的 B站观看历史、关注与收藏数据。真实文件默认被 Git 忽略，不会提交到仓库。
 
+> TASK-014 新边界：把文件放入本目录不等于授权系统或 Hermes 使用。默认长期链路必须先通过 `npm run data-readiness -- authorization status/configure` 建立明确授权，再由规则生成精选 `BehaviorEvidenceBatch`。下文 `generate-profile` / `refresh-profile` 是 TASK-005 遗留兼容入口，不是 vNext 默认维护方式。
+
 ## 文件格式
 
 `follows.json`：

@@ -1,10 +1,10 @@
 # TASK-015：Hermes Skill vNext 打包与安装
 
-**状态**：BACKLOG
+**状态**：IN_PROGRESS
 
 **优先级**：P0
 
-**当前负责人**：待 TASK-013 公共入口冻结后由 ChatGPT 负责
+**当前负责人**：ChatGPT
 
 **创建日期**：2026-07-25
 
@@ -123,17 +123,32 @@ Skill 不能复制六个底层模块的全部实现说明，只消费 TASK-013 �
 
 ## 实现清单
 
-- [ ] 仓库内 vNext Skill
-- [ ] 四角色最小提示词与输出约束
-- [ ] 安装/升级/检查/回滚脚本
-- [ ] 冲突 Skill 检测与备份
-- [ ] Hermes cron 安装器
-- [ ] 静态安全测试与集成测试
-- [ ] 隔离 Hermes profile 实机验收
-- [ ] QA 报告
+- [x] 仓库内 vNext Skill
+- [x] 四角色最小提示词与输出约束
+- [x] 安装/升级/检查/回滚脚本
+- [x] 冲突 Skill 检测与备份
+- [x] Hermes cron 安装器
+- [x] 静态安全测试与集成测试
+- [x] 隔离 Hermes profile 加载验收
+- [x] 预安装 QA 报告
+- [ ] 默认 Hermes profile 安装与自然语言/回滚实机验收
+- [ ] 最终 QA 报告
+
+## 预安装工程结果（2026-07-25）
+
+- `hermes-skill/bilibili-curator-vnext/` 已交付 0.1.0 包、四角色最小提示词、版本清单和变更记录。
+- `tools/hermes-skill-manager.mjs` 已支持只读检查/计划、隔离或真实安装、重复安装升级、按回执回滚，以及 cron 计划/幂等安装/定向移除。
+- 安装器会精确备份同名版本和冲突 Skill，复制后再次校验；中途失败自动恢复。真实 `~/.hermes/skills` 和 cron 均有独立产品批准闸门。
+- TASK-015 专项 `9/9` 通过；危险 Cookie/会话提取、错误冲突目录、缺少真实批准、重复 cron 和安装中断均有反例。
+- 已在仓库 `.runtime/hermes-isolated` 临时 `HERMES_HOME` 中安装，Hermes 0.19.0 `skills list` 显示 `bilibili-curator-vnext` 为 `local / enabled`，离线 prompt-size 检查成功。
+- 真实默认 profile 只读检查仍发现 `bilibili-personal-recommender`、`bilibili-content-pipeline`、`bilibili-curator-testing` 和 `bilibili-curator-qa` 四项冲突；没有执行迁移或停用。
+- 规格见 `docs/specs/hermes-skill-vnext.md`，预安装报告见 `tasks/TASK-015-PREINSTALL-QA-REPORT.md`。
+
+**下一闸门**：产品负责人单独批准真实 Hermes 安装后，执行备份和冲突切换，再由 Hermes 跑自然语言推荐/反馈、空候选、非法输出、cron 手动触发和回滚演练。通过前任务保持 `IN_PROGRESS`。
 
 ## 决策记录
 
 | 日期 | 决策者 | 决策 | 原因 |
 |---|---|---|---|
 | 2026-07-25 | 产品负责人 | 最终产品部署在 Hermes，并由 Hermes 承担交互、语义分析和长期维护 | TASK-012 已完成配件，需要正式安装到“马”上 |
+| 2026-07-25 | 产品负责人 | TASK-013 实机验收通过，批准并行进入 TASK-015 | 统一生产门面已冻结，可以开始仓库内打包与隔离验证 |

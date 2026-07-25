@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0",
+  "name": "bilibili-curator-vnext",
+  "version": "0.1.0",
+  "minimum_hermes_version": "0.19.0",
+  "project_root": "/Users/mac/Documents/bilibili-curator-agent-next",
+  "runtime_entrypoint": "tools/curator-runtime-cli.mjs",
+  "data_readiness_entrypoint": "tools/data-readiness-cli.mjs",
+  "role_prompts": {
+    "scene_compiler": "prompts/scene-compiler.md",
+    "profile_curator": "prompts/profile-curator.md",
+    "content_analyst": "prompts/content-analyst.md",
+    "final_curator": "prompts/final-curator.md"
+  },
+  "conflicting_skills": [
+    "bilibili-personal-recommender",
+    "bilibili-content-pipeline",
+    "bilibili-curator-testing",
+    "bilibili-curator-qa"
+  ],
+  "allowed_business_commands": [
+    "node tools/curator-runtime-cli.mjs",
+    "node tools/data-readiness-cli.mjs"
+  ],
+  "cron_jobs": [
+    {
+      "name": "bilibili-curator-vnext-daily-health",
+      "schedule": "0 15 * * *",
+      "purpose": "内容池刷新与候选健康检查"
+    },
+    {
+      "name": "bilibili-curator-vnext-weekly-profile",
+      "schedule": "30 15 * * 0",
+      "purpose": "新增高价值证据的增量画像维护"
+    }
+  ]
+}

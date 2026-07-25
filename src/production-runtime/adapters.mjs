@@ -22,7 +22,7 @@ import {
   resolveSceneCompilation
 } from "../scene-compiler/index.mjs";
 
-export const PRODUCTION_ADAPTER_VERSION = "task-013-production-adapters-v1";
+export const PRODUCTION_ADAPTER_VERSION = "task-014-production-adapters-v2";
 
 export function createProductionAdapters() {
   return Object.freeze({
@@ -54,6 +54,7 @@ export function createProductionAdapters() {
         return buildProfileCuratorRequest({
           profile: input.profile,
           evidenceSummaries: input.evidenceSummaries,
+          behaviorEvidenceBatch: input.behaviorEvidenceBatch,
           allowedSceneIds: input.sceneCards.map((scene) => scene.scene_id),
           allowedCreatorKeys: input.allowedCreatorKeys,
           requestId: input.requestId,

@@ -1,10 +1,10 @@
 # TASK-013：生产运行入口与真实适配器接线
 
-**状态**：IN_PROGRESS
+**状态**：COMPLETED
 
 **优先级**：P0
 
-**当前负责人**：ChatGPT
+**当前负责人**：—
 
 **创建日期**：2026-07-25
 
@@ -125,7 +125,12 @@ Hermes 已有一个稳定“方向盘”，不再需要人工在多个 CLI 之�
 - `doctor` 当前正确识别：TASK-012 基线存在、Hermes 0.19.0、旧 Skill 冲突、正式闸门未配置，以及睡前/专注/电台三个严格场景零候选。
 - QA 报告：`tasks/TASK-013-QA-REPORT.md`；生产协议：`docs/specs/production-runtime.md`。
 
-**剩余完成门槛**：Hermes 必须按 `docs/HERMES_SKILL_INTEGRATION.md` 完成一次真实 `next_action` 受控全链路。通过前本任务保持 `IN_PROGRESS`，不安装 Skill、不修改 cron、不开启正式写入。
+## Hermes 实机验收结果（2026-07-25）
+
+- Hermes 已按 `docs/HERMES_SKILL_INTEGRATION.md` 完成真实 `next_action` 受控全链路验证。
+- 产品负责人确认实机验收通过，TASK-013 的工程、自动化 QA 与真实 Hermes 三层完成门槛均已满足。
+- 验收不改变安全边界：正式画像/内容闸门仍关闭，未安装或修改外部 Hermes Skill，未修改 cron。
+- TASK-014 与 TASK-015 的公共前置已解除，可以并行实施。
 
 ## 决策记录
 
@@ -134,3 +139,4 @@ Hermes 已有一个稳定“方向盘”，不再需要人工在多个 CLI 之�
 | 2026-07-25 | 产品负责人 | 以部署到 Hermes 为目标，从 TASK-012 已完成能力继续，不再以旧 TASK-011 为前置 | 当前主要缺口是生产接线而不是继续论证架构 |
 | 2026-07-25 | 产品负责人 | 批准从 TASK-013 开始实施 | 进入 Hermes 最终部署路线的生产接线阶段 |
 | 2026-07-25 | ChatGPT | 工程实现与自动化 QA 完成，任务保持 IN_PROGRESS 等待 Hermes 实机验收 | 项目规则要求真实 Hermes 会话通过后才能转 COMPLETED |
+| 2026-07-25 | 产品负责人 | 确认 Hermes 已完成实机验收，TASK-013 标记为 COMPLETED，并进入 TASK-014/015 | 生产门面真实链路已通过，两个后续任务的公共依赖已满足 |

@@ -31,7 +31,7 @@ test("六节点真实 adapter 可跨进程恢复并完成投递、反馈、正�
 
   assert.equal(result.status, "awaiting_hermes");
   assert.equal(result.next_action.role, "profile_curator");
-  assert.equal(result.runtime_version, "task-013-production-runtime-v1");
+  assert.equal(result.runtime_version, "task-014-production-runtime-v2");
 
   const restartedRuntime = createRuntime(fixture);
   const profileRequest = result.next_action.request;
@@ -303,8 +303,8 @@ test("doctor 检查版本、数据、供给、闸门和运行目录", async () =
   ));
 });
 
-test("生产 adapter 版本明确且不等于 TASK-012 受控夹具", () => {
-  assert.equal(PRODUCTION_ADAPTER_VERSION, "task-013-production-adapters-v1");
+test("生产 adapter 已升级为 TASK-014 证据批次版本且不等于 TASK-012 受控夹具", () => {
+  assert.equal(PRODUCTION_ADAPTER_VERSION, "task-014-production-adapters-v2");
   assert.notEqual(PRODUCTION_ADAPTER_VERSION, "task-012-controlled-fixture");
 });
 
