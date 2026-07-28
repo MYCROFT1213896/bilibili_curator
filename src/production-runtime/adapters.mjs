@@ -28,12 +28,13 @@ export function createProductionAdapters() {
   return Object.freeze({
     scene_compiler: {
       createRequest(input) {
+        const presetSceneCards = approvedPresetSceneCards(input.sceneCards);
         return buildSceneCompilationRequest({
           userDescription: input.userDescription,
           profileSummary: generateProfileSummary(input.profile),
           profileId: input.profile.profile_id,
           profileSummaryVersion: input.profileVersion,
-          presetSceneCards: input.sceneCards,
+          presetSceneCards,
           fallbackSceneId: input.fallbackSceneId,
           requestId: input.requestId,
           sceneId: input.temporarySceneId,
@@ -44,7 +45,7 @@ export function createProductionAdapters() {
         return resolveSceneCompilation({
           request: input.request,
           hermesOutput: input.hermesOutput,
-          presetSceneCards: input.sceneCards
+          presetSceneCards: approvedPresetSceneCards(input.sceneCards)
         });
       }
     },
@@ -147,6 +148,10 @@ export function createProductionAdapters() {
       }
     }
   });
+}
+
+function approvedPresetSceneCards(sceneCards) {
+  return (sceneCards ?? []).filter((scene) => scene?.type === "preset");
 }
 
 function jointInput(input) {

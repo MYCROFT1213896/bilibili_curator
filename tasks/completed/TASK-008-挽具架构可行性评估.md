@@ -36,7 +36,7 @@
 具体来说，技术负责人需要：
 
 1. **阅读产品负责人提出的"挽具架构"思路**（见下方背景材料）
-2. **阅读 Hermes 的产品经理（我）写的参考方案**（`docs/HARNESS_ARCHITECTURE.md`）
+2. **阅读 Hermes 的产品经理（我）当时提供的参考方案**（历史正文已于 2026-07-26 清理，关键结论保留在本任务卡）
 3. **带着批判性思维，独立回答以下问题**：
 
    a. 把用户画像从独立 JSON 文件迁到 Hermes memory，是否可行？有哪些硬约束（如容量）？有什么替代方案？
@@ -72,7 +72,7 @@
 
 **产品经理（Hermes）的参考方案**：
 
-详见 `docs/HARNESS_ARCHITECTURE.md`。⚠️ **此方案仅作为参考意见，不代表最终方向。技术负责人应独立评估、批判性思考，不受此方案限制。**
+该历史参考方案仅作为当时的参考意见，不代表最终方向。技术负责人应独立评估、批判性思考，不受参考方案限制；现行结论见 `docs/ARCHITECTURE.md` 和 `docs/DECISIONS.md` 的 ADR-005。
 
 ### 隐私边界
 
@@ -107,7 +107,7 @@
 
 **结论：部分可行，但必须降格处理。**
 
-当前用户画像（`DEFAULT_USER_PROFILE`，见 [recommender.mjs](src/recommendation-core/recommender.mjs#L7)）是一个多维度的精确权重结构：
+当前用户画像（`DEFAULT_USER_PROFILE`，见 [recommender.mjs](../../src/recommendation-core/recommender.mjs#L7)）是一个多维度的精确权重结构：
 - `interest_weights.topics/content_types/creator_styles`：以浮点权重（0.0–1.0）存储每个标签的偏好强度
 - `consumption_preferences`：6 个字段，包括时长范围、信息密度、可听性、画面依赖等等级约束
 - `creator_affinity`：按 UP 主名称存储亲和度分值
@@ -149,7 +149,7 @@
 
 **结论：简单反馈可迁移，复杂状态机不可迁移。**
 
-当前反馈系统（`feedbackState`，见 [recommender.mjs](src/recommendation-core/recommender.mjs#L186)）是一个精密的状态机，每个视频跟踪：
+当前反馈系统（`feedbackState`，见 [recommender.mjs](../../src/recommendation-core/recommender.mjs#L186)）是一个精密的状态机，每个视频跟踪：
 - `content_feedback`: like/dislike（内容本身好坏）
 - `scene_feedback`: 按场景标记"不适合当前场景"（内容好但场景不对）
 - `delivery_status`: available/recommended/played/skipped/saved（投递状态）

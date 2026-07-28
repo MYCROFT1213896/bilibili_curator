@@ -214,6 +214,11 @@ test("自然语言场景通过真实 scene compiler adapter 生成临时 Scene C
   });
   assert.equal(result.next_action.role, "scene_compiler");
   const request = result.next_action.request;
+  assert.deepEqual(
+    request.hermes_input.preset_scenes.map((scene) => scene.scene_id),
+    [fixture.scene.scene_id]
+  );
+  assert.equal(request.hermes_input.preset_scenes.some((scene) => scene.type === "draft"), false);
   result = await runtime.continue({
     run_id: result.run_id,
     action_id: result.next_action.action_id,

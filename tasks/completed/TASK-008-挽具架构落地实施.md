@@ -31,7 +31,7 @@
 
 ### 基线
 
-- 使用共同祖先 `e7eb165` 做三方差异分析，清单见 `docs/TASK-008-MERGE-MANIFEST.md`。
+- 使用共同祖先 `e7eb165` 做三方差异分析；合并结果以版本控制记录和 `docs/TASK-008-IMPLEMENTATION-REPORT.md` 为准。
 - `main` 通过合并提交 `c7036a5` 带入完整 TASK-005/006 和 user-memory。
 - TASK-006 QA 修复合理改变了 Path A 的部分 Top-20，因此旧冻结 `7645cb4` 被替代。
 - 当前冻结点：`93f4b8b`。阶段 B 启动后禁止修改资格、权重和排序。
@@ -90,7 +90,6 @@ prepare
 
 - `TASK-008-QA-REPORT.md`
 - `docs/TASK-008-IMPLEMENTATION-REPORT.md`
-- `docs/HERMES_SKILL_INTEGRATION.md`
 
 ## 阶段 B1：技术影子
 

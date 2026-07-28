@@ -22,11 +22,16 @@ export function normalizeHistoryRow(row, index = 0) {
   const title = text(row.title ?? row.video_title, MAX_TEXT.title);
   const upName = text(row.author_name ?? row.up_name ?? row.author, MAX_TEXT.up_name);
   const category = text(row.tag_name ?? row.category ?? row.tname ?? row.business, MAX_TEXT.category);
-  const watchedAt = normalizeTimestamp(row.view_at ?? row.timestamp ?? row.watched_at ?? row.time);
+  // 画像时间只采用 B 站 view_at（或项目内已规范化的 watched_at/time）。
+  // 不使用导出中的毫秒级 timestamp 猜测更高精度。
+  const watchedAt = normalizeViewTimestamp(row.view_at ?? row.watched_at ?? row.time);
   if (!title) throw parserError("missing_title", "缺少视频标题");
   if (!watchedAt) throw parserError("missing_timestamp", "缺少有效观看时间");
 
-  const videoId = text(row.bvid ?? row.video_id ?? row.id, MAX_TEXT.video_id) || `unknown-${index}`;
+  const videoId = firstNonEmptyText(
+    [row.bvid, row.video_id, row.id, row.cid],
+    MAX_TEXT.video_id
+  ) || `unknown-${index}`;
   const durationSeconds = optionalNonNegative(row.duration ?? row.duration_seconds);
   const watchedSeconds = optionalNonNegative(row.progress ?? row.watched_duration ?? row.watched_duration_seconds);
   return {
@@ -71,17 +76,21 @@ function extractRows(value) {
   throw new TypeError("观看历史 JSON 必须是数组，或包含 data/list/history/items 数组");
 }
 
-function normalizeTimestamp(value) {
+function normalizeViewTimestamp(value) {
   if (typeof value === "number" && Number.isFinite(value)) {
-    const milliseconds = value > 10_000_000_000 ? value : value * 1000;
-    const date = new Date(milliseconds);
+    if (Math.abs(value) > 10_000_000_000) return null;
+    const date = new Date(Math.trunc(value) * 1000);
     return Number.isNaN(date.getTime()) ? null : date.toISOString();
   }
   if (typeof value === "string" && value.trim()) {
     const numeric = Number(value);
-    if (Number.isFinite(numeric) && /^\d+(?:\.\d+)?$/.test(value.trim())) return normalizeTimestamp(numeric);
+    if (Number.isFinite(numeric) && /^\d+(?:\.\d+)?$/.test(value.trim())) {
+      return normalizeViewTimestamp(numeric);
+    }
     const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? null : date.toISOString();
+    if (Number.isNaN(date.getTime())) return null;
+    date.setUTCMilliseconds(0);
+    return date.toISOString();
   }
   return null;
 }
@@ -94,10 +103,18 @@ function text(value, maximum) {
   return typeof value === "string" || typeof value === "number" ? String(value).trim().slice(0, maximum) : "";
 }
 
+function firstNonEmptyText(values, maximum) {
+  for (const value of values) {
+    const normalized = text(value, maximum);
+    if (normalized) return normalized;
+  }
+  return "";
+}
+
 function optionalNonNegative(value) {
   if (value === undefined || value === null || value === "") return null;
   const number = Number(value);
-  return Number.isFinite(number) ? Math.max(0, number) : null;
+  return Number.isFinite(number) && number >= 0 ? number : null;
 }
 
 function optionalBoolean(value) {

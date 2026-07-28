@@ -1,6 +1,9 @@
 # Hermes 画像策展员规格
 
-TASK-012 阶段 5 交付 `src/profile-curator/` 和独立 JSON CLI。当前只运行影子预览：Hermes 可以提出 `ProfilePatch`，确定性代码可以校验、合并、评价、撤销和重放，但任何入口都不会写正式画像。
+`src/profile-curator/` 定义增量 `ProfilePatch` 契约。Hermes 可以提出补丁，
+确定性代码负责校验、合并、评价、撤销和重放。独立
+`tools/profile-curator-cli.mjs` 始终只做影子预览；生产控制器通过真实 adapter
+调用同一模块，并把任何正式提交交给独立写入闸门。
 
 ## 输入边界
 
@@ -17,9 +20,10 @@ TASK-012 阶段 5 交付 `src/profile-curator/` 和独立 JSON CLI。当前只�
 
 ## 输出与证据规则
 
-Hermes 只能输出阶段 2 的 `ProfilePatch`，最多 20 个受控操作：
+Hermes 只能输出当前契约的 `ProfilePatch`，最多 20 个受控操作：
 
-- `adjust_interest_weight`：调整长期兴趣，单次绝对变化不超过 `0.09`；
+- `adjust_interest_weight`：调整长期兴趣，`numeric_value` 必须是 `-1～1` 内的
+  非零值；幅度由 Hermes 结合授权证据判断，本地只做值域和最终 `0～1` 限幅；
 - `add_avoidance` / `remove_avoidance`：增删全局回避；
 - `set_consumption_preference`：设置受控消费偏好；
 - `set_creator_affinity`：设置允许列表内的创作者亲和度；
@@ -59,9 +63,10 @@ Hermes 只能输出阶段 2 的 `ProfilePatch`，最多 20 个受控操作：
 }
 ```
 
-`resolveProfileCuratorReview` 无论质量闸门结果如何都只返回内存预览，并固定 `writes_formal_profile:false`。阶段 5 没有正式画像写入命令。
+`resolveProfileCuratorReview` 无论质量闸门结果如何都只返回内存预览，并固定
+`writes_formal_profile:false`。该模块没有正式画像写入命令。
 
-阶段 5 的受控质量评价只有在以下五项同时满足时才显示 `approved_preview`：
+受控质量评价只有在以下五项同时满足时才显示 `approved_preview`：
 
 1. 当前部署所需的真实授权证据和基线已准备；
 2. 规则基线和候选方案使用同一评价集；
@@ -71,11 +76,13 @@ Hermes 只能输出阶段 2 的 `ProfilePatch`，最多 20 个受控操作：
 
 `data/evaluation/profile-curator-golden-set.json` 是合成聚合证据的工程反例集，只用于验证契约和评价工具。其规则基线 `0.3333` 与受控理想补丁 `1.0` 不能替代真实授权证据、真实画像验收或产品批准。
 
-### 2026-07-25 后续部署决策
+### 当前生产连接
 
-原 TASK-011 已取消，不再研究“是否让 Hermes 参与画像”；Hermes 已被确定为画像语义分析和长期维护的必选角色。TASK-013 已把对外检查名迁移为 `deployment_readiness_ready`，并只对旧调用方兼容读取 `task011RealBaselineReady`。
-
-TASK-014 将以规则筛选后的真实行为证据包替代“只给聚合摘要”的永久产品边界，并增加初始画像人工确认、正式版本快照、增量维护和删除能力。TASK-013 已提供默认关闭的生产写入门面；只有 TASK-014 的证据准备和产品批准进入通用部署闸门后才能提交。阶段 5 独立 CLI 仍固定 `writes_formal_profile:false`。
+TASK-014 Phase E 已负责从授权后的真实行为证据生成完整初始画像；本模块继续
+负责后续增量维护，不替代 Phase E。`ProductionRuntime` 已接入
+`buildProfileCuratorRequest` 和 `resolveProfileCuratorReview`，但独立 CLI 仍固定
+`writes_formal_profile:false`。正式提交必须由生产控制器核对画像基础版本、
+部署闸门、产品批准和私有快照；任一条件不满足都保留现有画像。
 
 ## 失败与降级
 

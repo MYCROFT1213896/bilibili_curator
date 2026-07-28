@@ -82,17 +82,70 @@ test("输出只包含公开字段且带可追踪采集来源", () => {
   assert.equal(JSON.stringify(video).includes("cookie"), false);
 });
 
-test("环境音适配专注场景，高信息科技内容不再误入", () => {
-  const ambient = createAiTags(rawVideo({ title: "雨声白噪音：三小时专注学习环境音", duration: 10_800, tid: 3, collection_tid: 3 }));
+test("规则标签只匹配运行时传入的动态场景，不依赖预设 ID", () => {
+  const dynamicScene = {
+    scene_id: "scene_user_created_background",
+    context: { screen_availability: "none" },
+    preferences: {
+      topics: { 白噪音: 1, 环境音: 1 },
+      content_types: { 环境音: 1 },
+      duration_minutes: { min: 20, max: 180 },
+      minimum_listenability: "very_high",
+      maximum_visual_dependency: "very_low",
+      maximum_emotional_intensity: "low"
+    },
+    hard_constraints: { excluded_topics: ["科技"], excluded_content_types: ["教程"] }
+  };
+  const ambient = createAiTags(
+    rawVideo({ title: "雨声白噪音：三小时专注学习环境音", duration: 10_800, tid: 3, collection_tid: 3 }),
+    undefined,
+    [dynamicScene]
+  );
   assert.ok(ambient.topics.includes("白噪音"));
   assert.ok(ambient.content_types.includes("环境音"));
   assert.equal(ambient.information_density, "very_low");
   assert.equal(ambient.listenability, "very_high");
   assert.equal(ambient.visual_dependency, "very_low");
-  assert.ok(ambient.suitable_scenes.includes("scene_focus"));
+  assert.deepEqual(ambient.suitable_scenes, ["scene_user_created_background"]);
 
-  const tech = createAiTags(rawVideo({ title: "AI 编程深度分析教程", duration: 1200, tid: 188, collection_tid: 188 }));
-  assert.equal(tech.suitable_scenes.includes("scene_focus"), false);
+  const tech = createAiTags(
+    rawVideo({ title: "AI 编程深度分析教程", duration: 1200, tid: 188, collection_tid: 188 }),
+    undefined,
+    [dynamicScene]
+  );
+  assert.deepEqual(tech.suitable_scenes, []);
+  assert.deepEqual(createAiTags(rawVideo()).suitable_scenes, []);
+});
+
+test("明确声明的纯音频元数据可形成严格场景关键字段证据", () => {
+  const ambient = tagVideo(rawVideo({
+    title: "雨声白噪音 90 分钟专注环境音",
+    duration: 5400,
+    source: "strict_supply",
+    supply_scene_id: "scene_user_created_background",
+    supply_keyword: "白噪音"
+  }));
+  assert.equal(ambient.ai_tags.tagging_metadata.field_confidence.listenability, "known");
+  assert.equal(ambient.ai_tags.tagging_metadata.field_confidence.visual_dependency, "known");
+  assert.equal(
+    ambient.ai_tags.tagging_metadata.critical_evidence.policy,
+    "public-metadata-declared-audio-v1"
+  );
+  assert.deepEqual(ambient.collection_sources, ["strict_supply:scene_user_created_background"]);
+  assert.equal(ambient.capture_metadata.source, "bilibili-public-search-api");
+
+  const visualPodcast = createAiTags(rawVideo({
+    title: "播客视频版：现场图解",
+    duration: 3600
+  }));
+  assert.equal(visualPodcast.tagging_metadata.field_confidence.visual_dependency, "low_confidence");
+
+  const incidentalDescription = createAiTags(rawVideo({
+    title: "普通长视频",
+    description: "简介中顺带提到播客和雨声",
+    duration: 3600
+  }));
+  assert.equal(incidentalDescription.tagging_metadata.field_confidence.listenability, "low_confidence");
 });
 
 function rawVideo(overrides = {}) {

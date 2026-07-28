@@ -89,13 +89,17 @@ test("ContentAnalysisPatch 接受词表内部分补丁，拒绝缺字段、词�
   assert.ok(hasCode(validateContentAnalysisPatch(unknown), "unknown_field"));
 });
 
-test("ProfilePatch 只能提出受控操作，拒绝越过 0.09 限幅、词表外和完整画像覆盖", () => {
+test("ProfilePatch 只校验 Schema 值域、词表和受控操作结构，不硬编码偏好增量", () => {
   const valid = makeProfilePatch();
   assert.deepEqual(validateProfilePatch(valid), []);
 
-  const excessive = structuredClone(valid);
-  excessive.operations[0].numeric_value = 0.1;
-  assert.ok(hasCode(validateProfilePatch(excessive), "change_limit_exceeded"));
+  const hermesJudgedDelta = structuredClone(valid);
+  hermesJudgedDelta.operations[0].numeric_value = 0.5;
+  assert.deepEqual(validateProfilePatch(hermesJudgedDelta), []);
+
+  const outsideSchemaRange = structuredClone(valid);
+  outsideSchemaRange.operations[0].numeric_value = 1.1;
+  assert.notDeepEqual(validateProfilePatch(outsideSchemaRange), []);
 
   const outOfTaxonomy = structuredClone(valid);
   outOfTaxonomy.operations[0].key = "不存在的主题";

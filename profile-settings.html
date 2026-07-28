@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>用户画像设置</title>
+  <style>
+    :root{color-scheme:dark;--bg:#101114;--card:#191b20;--line:#30343d;--text:#f2f3f5;--muted:#a7adb8;--accent:#8b7cf6;--ok:#48c78e;--warn:#ffcf70}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 system-ui,-apple-system,sans-serif}
+    main{max-width:900px;margin:auto;padding:32px 20px 80px}h1{margin:0 0 4px;font-size:26px}h2{font-size:18px;margin:0 0 14px}
+    .muted{color:var(--muted)}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;margin-top:18px}
+    .status{display:inline-flex;align-items:center;gap:8px;color:var(--ok);font-weight:700}.status:before{content:"";width:9px;height:9px;border-radius:50%;background:var(--ok)}
+    .privacy{border-left:3px solid var(--warn);padding-left:14px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+    input,textarea,select,button{font:inherit}input,textarea,select{background:#111318;color:var(--text);border:1px solid var(--line);border-radius:9px;padding:10px}
+    input{flex:1;min-width:240px}textarea{width:100%;min-height:68px;resize:vertical}
+    button{border:0;border-radius:9px;padding:10px 16px;background:var(--accent);color:#fff;font-weight:700;cursor:pointer}
+    button.secondary{background:#30343d}button:disabled{opacity:.55;cursor:wait}
+    .chips{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.chip{display:inline-flex;gap:8px;align-items:center;background:#29263f;border:1px solid #4d4779;border-radius:999px;padding:5px 10px}
+    .chip button{background:transparent;padding:0;color:#c8c3ff}.dims{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+    .dim{background:#14161a;border:1px solid var(--line);border-radius:10px;padding:12px}.dim h3{font-size:14px;color:#c8c3ff;margin:0 0 6px}.dim ul{margin:0;padding-left:20px}
+    details>summary{cursor:pointer;font-size:18px;font-weight:800}.claim{border-top:1px solid var(--line);padding:16px 0}.claim:first-of-type{border-top:0}
+    .claim-title{font-weight:750}.claim-explanation{font-size:13px;color:var(--muted);margin:5px 0 10px}.claim-controls{display:grid;grid-template-columns:180px 1fr;gap:10px}
+    .coverage{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:18px}.message{min-height:24px;margin-top:10px}.error{color:#ff7c86}.success{color:var(--ok)}
+    @media(max-width:700px){.claim-controls,.coverage{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<main>
+  <h1>用户画像设置</h1>
+  <p class="muted">自动画像默认可用；只有想进一步纠正时才需要进入高级设置。</p>
+
+  <section class="card">
+    <div class="status" id="status">正在读取画像</div>
+    <p id="summary" class="muted"></p>
+    <div id="dimensions" class="dims"></div>
+  </section>
+
+  <section class="card">
+    <h2>我的自定义偏好标签</h2>
+    <p class="muted">这些是你的明确表达，会立即进入 Hermes 的推荐上下文；本地代码不会把它们换算成数字权重。</p>
+    <div id="chips" class="chips"></div>
+    <div class="row">
+      <input id="preference-input" maxlength="120" placeholder="例如：偏好 AI 影像创作的幕后工作流">
+      <button id="add-preference">添加</button>
+      <button id="save-preferences" class="secondary">保存并立即生效</button>
+    </div>
+    <div id="preference-message" class="message"></div>
+  </section>
+
+  <section class="card privacy">
+    <strong>时间数据说明</strong>
+    <p id="privacy" class="muted">画像分析会把观看发生时间精确到秒发送给 Hermes，用于区分短期连续播放与长期分散兴趣。时间证据保留 30 天；不会发送 Cookie、UID、私信或原始访问链接。</p>
+  </section>
+
+  <details class="card" id="advanced">
+    <summary>高级修正画像（可选）</summary>
+    <p class="muted">只修改你认为有问题的结论。未选择的条目无需逐条标记 accurate。</p>
+    <div id="claims"></div>
+    <div class="coverage">
+      <label>已知核心兴趣<textarea id="known-interests" placeholder="每行一项"></textarea></label>
+      <label>已知使用场景<textarea id="known-scenes" placeholder="每行一项"></textarea></label>
+      <label>画像明显遗漏<textarea id="missing-profile" placeholder="每行一项"></textarea></label>
+    </div>
+    <div class="row" style="margin-top:16px">
+      <button id="submit-corrections">提交选中的修正并让 Hermes 重分析</button>
+    </div>
+    <div id="correction-message" class="message"></div>
+  </details>
+</main>
+<script>
+const token=new URLSearchParams(location.search).get("token");
+const headers={"content-type":"application/json","x-profile-settings-token":token};
+let state=null;
+let preferences=[];
+const dims=[
+  ["stable_interests","稳定兴趣"],["emerging_interests","近期/临时兴趣"],
+  ["content_form_preferences","内容形式"],["scene_preferences","场景偏好"],
+  ["exploration_tendencies","探索倾向"],["creator_observations","创作者观察"]
+];
+const esc=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[char]));
+async function api(path,options={}){
+  const response=await fetch(path,{...options,headers:{...headers,...(options.headers||{})}});
+  const value=await response.json();
+  if(!response.ok||!value.ok)throw new Error(value.error||value.code||"请求失败");
+  return value;
+}
+function labels(items,key="label"){return (items||[]).map(item=>item?.[key]).filter(Boolean)}
+function renderState(){
+  const preview=state.preview;
+  document.getElementById("status").textContent=preview?"画像已自动启用，无需审核":"尚无可用画像";
+  document.getElementById("summary").textContent=preview?.overall_summary||"生成首份合法 Hermes 画像后会在这里显示。";
+  document.getElementById("privacy").textContent=state.privacy_notice;
+  document.getElementById("dimensions").innerHTML=dims.map(([key,name])=>{
+    const keyName=key==="creator_observations"?"creator_name":key==="scene_preferences"?"scene_id":"label";
+    const values=labels(preview?.[key],keyName);
+    return `<div class="dim"><h3>${name}</h3>${values.length?`<ul>${values.map(v=>`<li>${esc(v)}</li>`).join("")}</ul>`:"<span class=muted>暂无</span>"}</div>`;
+  }).join("");
+  preferences=[...(state.settings?.manual_preferences||[])];
+  renderPreferences();
+  renderClaims();
+}
+function renderPreferences(){
+  document.getElementById("chips").innerHTML=preferences.length?preferences.map((label,index)=>
+    `<span class="chip">${esc(label)}<button type="button" data-remove="${index}" aria-label="删除">×</button></span>`
+  ).join(""):"<span class=muted>尚未添加</span>";
+  document.querySelectorAll("[data-remove]").forEach(button=>button.onclick=()=>{
+    preferences.splice(Number(button.dataset.remove),1);renderPreferences();
+  });
+}
+function renderClaims(){
+  const claims=state.review?.claims||[];
+  document.getElementById("claims").innerHTML=claims.length?claims.map((claim,index)=>`
+    <div class="claim" data-index="${index}" data-claim='${esc(JSON.stringify(claim))}'>
+      <div class="claim-title">${esc(claim.label)}</div>
+      <div class="claim-explanation">${esc(claim.explanation)}</div>
+      <div class="claim-controls">
+        <select class="verdict">
+          <option value="">不修改</option><option value="partial">部分准确，需修正</option>
+          <option value="overreach">过度引申</option><option value="wrong-induction">归纳错误</option>
+          <option value="wrong-number">数字错误</option><option value="not-actionable">不应写入画像</option>
+        </select>
+        <input class="comment" maxlength="1000" placeholder="说明哪里不准确，以及希望如何修正">
+      </div>
+    </div>`).join(""):"<p class=muted>暂无可修正结论。</p>";
+}
+document.getElementById("add-preference").onclick=()=>{
+  const input=document.getElementById("preference-input");const value=input.value.trim();
+  if(value&&!preferences.includes(value))preferences.push(value);input.value="";renderPreferences();
+};
+document.getElementById("save-preferences").onclick=async event=>{
+  const message=document.getElementById("preference-message");event.target.disabled=true;
+  try{const value=await api("/api/preferences",{method:"POST",body:JSON.stringify({manual_preferences:preferences})});
+    preferences=[...value.settings.manual_preferences];renderPreferences();message.className="message success";message.textContent="已保存，下次推荐立即使用。";
+  }catch(error){message.className="message error";message.textContent=error.message}finally{event.target.disabled=false}
+};
+document.getElementById("submit-corrections").onclick=async event=>{
+  const message=document.getElementById("correction-message");const verdicts=[];
+  for(const card of document.querySelectorAll(".claim")){
+    const verdict=card.querySelector(".verdict").value;if(!verdict)continue;
+    const comment=card.querySelector(".comment").value.trim();
+    if(["partial","overreach","wrong-induction","wrong-number"].includes(verdict)&&!comment){
+      message.className="message error";message.textContent="选中的修正需要填写原因。";return;
+    }
+    const claim=JSON.parse(card.dataset.claim);verdicts.push({
+      claim_id:claim.claim_id,dimension:claim.dimension,label:claim.label,verdict,comment
+    });
+  }
+  if(!verdicts.length){message.className="message error";message.textContent="请至少选择一条需要修正的结论。";return}
+  event.target.disabled=true;message.className="message";message.textContent="Hermes 正在重新分析，请稍候……";
+  try{
+    await api("/api/adjudication",{method:"POST",body:JSON.stringify({
+      claim_verdicts:verdicts,coverage_check:{
+        known_interests:document.getElementById("known-interests").value,
+        known_scenes:document.getElementById("known-scenes").value,
+        missing_from_profile:document.getElementById("missing-profile").value
+      }
+    })});
+    state=await api("/api/state");renderState();message.className="message success";message.textContent="修正版画像已生成并自动启用。";
+  }catch(error){message.className="message error";message.textContent=`修订失败，上一份画像继续可用：${error.message}`}finally{event.target.disabled=false}
+};
+api("/api/state").then(value=>{state=value;renderState()}).catch(error=>{
+  document.getElementById("status").textContent="设置页读取失败";document.getElementById("summary").textContent=error.message;
+});
+</script>
+</body>
+</html>

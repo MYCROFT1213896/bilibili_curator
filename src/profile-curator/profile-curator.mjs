@@ -162,7 +162,10 @@ export function buildProfileCuratorRequest(input = {}) {
         : {}),
       protected_fields: {
         manual_overrides: flattenManualOverrides(profile.manual_overrides),
-        user_avoidance: flattenAvoidance(profile.avoidance)
+        user_avoidance: flattenAvoidance(profile.avoidance),
+        manual_preferences: uniqueStrings(
+          profile.profile_metadata?.manual_preferences ?? []
+        )
       },
       vocabulary: {
         topics: TOPICS,
@@ -174,9 +177,6 @@ export function buildProfileCuratorRequest(input = {}) {
         creator_keys: allowedCreatorKeys
       },
       adoption_gate: {
-        deployment_readiness_required: true,
-        minimum_candidate_score: 0.8,
-        minimum_improvement: 0.1,
         product_approval_required: true,
         current_mode: "shadow"
       }
@@ -300,25 +300,14 @@ export function validateProfileCuratorOutput(value, request) {
   if (requestErrors.length > 0) {
     return requestErrors.map((item) => ({ ...item, path: `$request.${item.path}` }));
   }
-  const evidenceRefIds = request.evidence_refs.map((item) => item.ref_id);
   const errors = validateProfilePatch(value, {
     expectedRuntime: "hermes",
     expectedPromptVersion: request.prompt_version,
     expectedProfileId: request.profile_id,
     expectedBaseProfileVersion: request.base_profile_version,
-    allowedEvidenceRefIds: evidenceRefIds,
-    requiredEvidenceRefIds: evidenceRefIds,
     allowedSceneIds: request.allowed_scene_ids,
     allowedCreatorKeys: request.allowed_creator_keys
   });
-  const expectedEvidence = new Map(request.evidence_refs.map((item) => [item.ref_id, item]));
-  for (let index = 0; index < (value?.evidence_refs?.length ?? 0); index += 1) {
-    const actual = value.evidence_refs[index];
-    const expected = expectedEvidence.get(actual?.ref_id);
-    if (expected && !sameEvidenceReference(actual, expected)) {
-      errors.push(error(`evidence_refs.${index}`, "evidence_ref_mismatch"));
-    }
-  }
   if (isCanonicalIso(value?.generated_at)) {
     if (Date.parse(value.generated_at) < Date.parse(request.created_at)) {
       errors.push(error("generated_at", "before_request"));
@@ -331,7 +320,6 @@ export function validateProfileCuratorOutput(value, request) {
     && Date.parse(value.valid_until) > Date.parse(request.result_valid_until)) {
     errors.push(error("valid_until", "exceeds_result_validity"));
   }
-  validateOperationEvidence(value, request, errors);
   return uniqueErrors(errors);
 }
 
@@ -401,32 +389,16 @@ export function resolveProfileCuratorReview(input = {}) {
 export function evaluateProfileCuratorAdoptionGate(input = {}) {
   const baselineScore = finiteScore(input.baselineScore);
   const candidateScore = finiteScore(input.candidateScore);
-  const minimumScore = finiteScore(input.minimumScore) ?? 0.8;
-  const minimumImprovement = finiteScore(input.minimumImprovement) ?? 0.1;
-  const deploymentReadinessReady = input.deploymentReadinessReady
-    ?? input.realEvidenceReady
-    ?? input.task011RealBaselineReady;
   const improvement = baselineScore === null || candidateScore === null
     ? null
     : round(candidateScore - baselineScore);
   const checks = {
-    deployment_readiness_ready: deploymentReadinessReady === true,
-    same_evaluation_set: input.sameEvaluationSet === true,
-    candidate_score_passed: candidateScore !== null && candidateScore >= minimumScore,
-    improvement_passed: improvement !== null && improvement >= minimumImprovement,
     product_approved: input.productApproved === true
   };
   return {
     baseline_score: baselineScore,
     candidate_score: candidateScore,
     improvement,
-    minimum_score: minimumScore,
-    minimum_improvement: minimumImprovement,
-    compatibility: {
-      legacy_task011_input_used: input.task011RealBaselineReady !== undefined
-        && input.deploymentReadinessReady === undefined
-        && input.realEvidenceReady === undefined
-    },
     checks,
     formal_refresh_allowed: Object.values(checks).every(Boolean),
     reasons: Object.entries(checks).filter(([, passed]) => !passed).map(([name]) => name)
@@ -618,66 +590,8 @@ function recordArrayMembership(target, path, value, shouldInclude, changes) {
   return recordSet(target, path, next, changes);
 }
 
-function validateOperationEvidence(value, request, errors) {
-  const evidenceKinds = new Map(request.evidence_refs.map((item) => [item.ref_id, item.kind]));
-  const currentAvoidance = request.hermes_input.protected_fields.user_avoidance;
-  const currentCreatorAffinity = new Map(
-    (request.hermes_input.current_profile.creator_affinity ?? [])
-      .map((item) => [item.creator, item.affinity])
-  );
-  for (let index = 0; index < (value?.operations?.length ?? 0); index += 1) {
-    const operation = value.operations[index];
-    const path = `operations.${index}`;
-    const kinds = new Set((operation?.evidence_ref_ids ?? []).map((refId) => evidenceKinds.get(refId)));
-    const hasSubstantiveEvidence = [...kinds].some((kind) => kind && kind !== "profile_summary");
-    if (!hasSubstantiveEvidence) errors.push(error(`${path}.evidence_ref_ids`, "substantive_evidence_required"));
-    if (operation?.numeric_value < 0
-      && !kinds.has("aggregated_feedback")
-      && !kinds.has("user_request")) {
-      errors.push(error(`${path}.numeric_value`, "negative_change_requires_explicit_negative_evidence"));
-    }
-    if (["add_avoidance", "remove_avoidance"].includes(operation?.operation)
-      && !kinds.has("user_request")) {
-      errors.push(error(`${path}.evidence_ref_ids`, "global_avoidance_requires_user_request"));
-    }
-    if (operation?.operation === "add_scene_avoidance"
-      && !kinds.has("aggregated_feedback")
-      && !kinds.has("user_request")) {
-      errors.push(error(`${path}.evidence_ref_ids`, "scene_avoidance_requires_feedback"));
-    }
-    if (operation?.operation === "set_consumption_preference"
-      && !kinds.has("aggregated_behavior")
-      && !kinds.has("user_request")) {
-      errors.push(error(`${path}.evidence_ref_ids`, "consumption_preference_requires_behavior"));
-    }
-    if (operation?.operation === "set_creator_affinity"
-      && !kinds.has("aggregated_behavior")
-      && !kinds.has("aggregated_feedback")
-      && !kinds.has("user_request")) {
-      errors.push(error(`${path}.evidence_ref_ids`, "creator_affinity_requires_evidence"));
-    }
-    if (operation?.operation === "set_creator_affinity"
-      && Number.isFinite(currentCreatorAffinity.get(operation.key))
-      && operation.numeric_value < currentCreatorAffinity.get(operation.key)
-      && !kinds.has("aggregated_feedback")
-      && !kinds.has("user_request")) {
-      errors.push(error(
-        `${path}.numeric_value`,
-        "creator_affinity_decrease_requires_explicit_negative_evidence"
-      ));
-    }
-    if (operation?.operation === "remove_avoidance"
-      && !currentAvoidance.some((item) => item.group === operation.group && item.key === operation.key)) {
-      errors.push(error(path, "avoidance_not_present"));
-    }
-    if (operation?.effective_until
-      && Date.parse(operation.effective_until) > Date.parse(request.result_valid_until)) {
-      errors.push(error(`${path}.effective_until`, "exceeds_result_validity"));
-    }
-  }
-}
-
 function profileSummary(profile, evidenceRefId) {
+  const dossier = profile.profile_metadata?.initial_insight_dossier ?? null;
   return {
     evidence_ref_id: evidenceRefId,
     profile_id: profile.profile_id,
@@ -692,6 +606,20 @@ function profileSummary(profile, evidenceRefId) {
       .slice(0, 20)
       .map(([creator, affinity]) => ({ creator, affinity })),
     avoidance: flattenAvoidance(profile.avoidance),
+    manual_preferences: uniqueStrings(profile.profile_metadata?.manual_preferences ?? []),
+    initial_insight: dossier ? {
+      overall_summary: cleanText(dossier.overall_summary),
+      stable_interests: uniqueStrings(
+        (dossier.stable_interests ?? []).map((item) => item?.label)
+      ),
+      emerging_interests: uniqueStrings(
+        (dossier.emerging_interests ?? []).map((item) => item?.label)
+      ),
+      content_form_preferences: uniqueStrings(
+        (dossier.content_form_preferences ?? []).map((item) => item?.label)
+      ),
+      uncertainty_notes: uniqueStrings(dossier.uncertainty_notes ?? [])
+    } : null,
     data_sources: uniqueStrings(profile.profile_metadata?.data_sources ?? []),
     behavior_sample_count: Math.max(0, Number(profile.profile_metadata?.watch_history_count) || 0)
   };
@@ -772,15 +700,14 @@ function profileCuratorInstructions(context) {
   return [
     "你是 B站个人内容策展系统的画像策展员，只输出 ProfilePatch JSON。",
     context.hasBehaviorEvidenceBatch
-      ? "只能依据规则精选的 behavior_evidence_batch、对应摘要和最小画像摘要；不得要求未筛选的完整历史，也不得推断身份、健康、宗教、政治、财务或其他敏感属性。"
+      ? "请分析 behavior_evidence_batch 中的全部白名单事实、对应摘要和当前画像；没有代码信号分级，也没有代码替你计算产品判断分数。不得推断身份、健康、宗教、政治、财务或其他敏感属性。"
       : "只能依据聚合摘要和最小画像摘要，不得要求或推断完整观看历史、身份、健康、宗教、政治、财务或其他敏感属性。",
     `profile_id 必须为 ${context.profile.profile_id}，base_profile_version 必须为 ${context.baseProfileVersion}。`,
     `generated_by.runtime=hermes、generated_by.role=profile_curator、generated_by.prompt_version=${PROFILE_CURATOR_PROMPT_VERSION}。`,
-    `evidence_refs 必须原样复制全部引用：${context.evidenceRefs.map((item) => item.ref_id).join("、")}。`,
-    "每个 operation 都必须引用至少一项非 profile_summary 的实质证据。",
-    "adjust_interest_weight 是增量而不是目标值，绝对值不得超过 0.09；手动覆盖优先，不能修改 manual_overrides。",
-    "不能从沉默或未观看推断不喜欢。负向权重必须有聚合负反馈或用户明确请求；全局回避增删必须有 user_request。",
-    "场景负反馈只能使用 add_scene_avoidance，不得污染全局回避或长期兴趣。",
+    "引用用于帮助产品负责人复核，不要求复制所有输入引用；不要编造输入中不存在的事实。",
+    "由你结合上下文判断哪些事实足以支持操作，不使用代码预设的信号强弱、证据类别门槛或固定增量。",
+    "关注只代表用户关注了该 UP 主，不自动等于喜欢其全部内容；点赞、收藏也不转换为固定偏好权重。",
+    "手动覆盖优先，不能修改 manual_overrides；manual_preferences 是用户明确写下的自然语言偏好，优先于自动行为推断，不能由观看频次覆盖。",
     "创作者只能使用允许列表，词表字段只能使用给定 taxonomy。",
     "证据不足时不要编造操作；当前只做影子预览，不写正式画像。",
     `generated_at 不得晚于 ${context.responseDueAt}，valid_until 和 operation.effective_until 不得晚于 ${context.resultValidUntil}。`,
@@ -879,14 +806,6 @@ function finiteScore(value) {
   if (value === undefined || value === null) return null;
   const number = Number(value);
   return Number.isFinite(number) && number >= 0 && number <= 1 ? number : null;
-}
-
-function sameEvidenceReference(left, right) {
-  return left?.ref_id === right?.ref_id
-    && left?.kind === right?.kind
-    && left?.source_version === right?.source_version
-    && left?.observed_at === right?.observed_at
-    && Object.keys(left ?? {}).length === Object.keys(right ?? {}).length;
 }
 
 function safeIdentifier(value, field) {

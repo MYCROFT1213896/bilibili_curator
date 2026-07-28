@@ -6,7 +6,8 @@ User Profile 描述跨场景长期偏好；Scene Card 描述当前环境。两�
 
 画像分为四层，避免不同来源互相覆盖：
 
-- `long_term_weights`：全部历史形成的稳定偏好；每周单项最多变化 0.09。
+- `long_term_weights`：可跨场景持续使用的稳定偏好；更新必须有授权证据，并受
+  画像版本、断崖保护和撤销机制约束。
 - `short_term_weights`：最近 30 天偏好，可以快速变化。
 - `feedback_adjustments`：like/dislike 的可撤销、幂等增量。
 - `manual_overrides`：用户明确设置的最终值，优先级最高。

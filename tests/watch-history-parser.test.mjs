@@ -31,10 +31,62 @@ test("坏记录只产生汇总警告，不阻塞其余观看历史", () => {
   assert.match(messages[0], /1 条无法解析/);
 });
 
+test("画像时间只采用 view_at 的秒级精度，不使用毫秒 timestamp 补时间", () => {
+  const result = parseWatchHistory([
+    {
+      title: "view_at 优先",
+      view_at: "2026-07-20T00:00:00.987Z",
+      timestamp: 1_752_970_800_987
+    },
+    {
+      title: "只有 timestamp",
+      timestamp: 1_752_970_800_987
+    }
+  ]);
+  assert.equal(result.parsed, 1);
+  assert.equal(result.skipped, 1);
+  assert.equal(result.events[0].watched_at, "2026-07-20T00:00:00.000Z");
+});
+
 test("缺少观看进度时完成度保持未知而不是误判为零", () => {
   const result = parseWatchHistory([{ title: "有效", view_at: "2026-07-20T00:00:00Z", duration: 600 }]);
   assert.equal(result.events[0].watched_duration_seconds, null);
   assert.equal(result.events[0].completion_ratio, null);
+});
+
+test("负数进度按未知处理，不能伪造成零完成度或快速划走", () => {
+  const result = parseWatchHistory([{
+    bvid: "BV_NEGATIVE_PROGRESS",
+    title: "进度语义未知",
+    view_at: "2026-07-20T00:00:00Z",
+    duration: 600,
+    progress: -1
+  }]);
+  assert.equal(result.events[0].watched_duration_seconds, null);
+  assert.equal(result.events[0].completion_ratio, null);
+});
+
+test("空 bvid 不遮住有效 id/cid，付费课不同分集保持不同内容", () => {
+  const result = parseWatchHistory([
+    {
+      bvid: "",
+      id: 901,
+      cid: 1901,
+      title: "课程第一讲",
+      business: "cheese",
+      view_at: "2026-07-20T00:00:00Z"
+    },
+    {
+      bvid: "",
+      id: "",
+      cid: 1902,
+      title: "课程第二讲",
+      business: "cheese",
+      view_at: "2026-07-20T01:00:00Z"
+    }
+  ]);
+  assert.deepEqual(result.events.map((item) => item.video_id), ["901", "1902"]);
+  assert.equal(new Set(result.events.map((item) => item.video_id)).size, 2);
 });
 
 test("时间衰减严格使用90天、180天边界", () => {

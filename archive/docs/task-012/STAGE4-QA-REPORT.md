@@ -67,7 +67,7 @@ git diff --check
 
 ## 实机验收门槛
 
-Hermes 按 `docs/HERMES_SKILL_INTEGRATION.md` 第 8 节执行：
+本节保留 Hermes 当时执行的验收门槛：
 
 1. 两个受控夹具均能生成符合请求 Schema 的真实 Hermes 输出；
 2. 人声对谈被判为高可听、低画面依赖，并通过严格电台场景；

@@ -18,3 +18,12 @@ test("标注请求包含公开简介与关键反例，并从运行时 Scene Card
   assert.deepEqual(sceneSchema.items.enum, ["scene_dynamic_audio"]);
   assert.equal(sceneSchema.maxItems, 1);
 });
+
+test("未传入 Scene Card 时不会回退到旧预设场景", () => {
+  const video = tagVideo(makeRawVideo(8));
+  const request = buildVideoTaggingRequest([video]);
+  const sceneSchema = request.schema.properties.results.items.properties.suitable_scenes;
+  assert.equal(sceneSchema.maxItems, 0);
+  assert.equal("enum" in sceneSchema.items, false);
+  assert.match(request.instructions, /不得依赖任何内置场景名称或预设 ID/);
+});

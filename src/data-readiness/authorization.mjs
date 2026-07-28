@@ -28,6 +28,43 @@ export const HERMES_BEHAVIOR_FIELDS = Object.freeze([
   "title",
   "creator_name",
   "category",
+  "watched_at",
+  "watched_date",
+  "duration_seconds",
+  "watched_duration_seconds",
+  "completion_ratio",
+  "repeat_count",
+  "explicit_project_feedback",
+  "analysis_timezone",
+  "temporal_distribution",
+  "relationship_id",
+  "relation",
+  "public_titles"
+]);
+const DATE_ONLY_HERMES_BEHAVIOR_FIELDS = Object.freeze([
+  "evidence_id",
+  "source",
+  "public_content_id",
+  "title",
+  "creator_name",
+  "category",
+  "watched_date",
+  "duration_seconds",
+  "watched_duration_seconds",
+  "completion_ratio",
+  "repeat_count",
+  "explicit_project_feedback",
+  "relationship_id",
+  "relation",
+  "public_titles"
+]);
+const LEGACY_HERMES_BEHAVIOR_FIELDS = Object.freeze([
+  "evidence_id",
+  "source",
+  "public_content_id",
+  "title",
+  "creator_name",
+  "category",
   "completion_band",
   "interaction_signals",
   "recency_band",
@@ -68,8 +105,17 @@ export function validateDataAuthorization(value, options = {}) {
   }
   validateUniqueAllowlist(value?.profile_ids, "profile_ids", null, errors);
   validateUniqueAllowlist(value?.enabled_sources, "enabled_sources", DATA_SOURCE_NAMES, errors);
-  validateUniqueAllowlist(value?.hermes_fields, "hermes_fields", HERMES_BEHAVIOR_FIELDS, errors);
-  if ((value?.hermes_fields ?? []).length !== HERMES_BEHAVIOR_FIELDS.length) {
+  const fields = value?.hermes_fields;
+  const supportedFields = [...new Set([
+    ...HERMES_BEHAVIOR_FIELDS,
+    ...DATE_ONLY_HERMES_BEHAVIOR_FIELDS,
+    ...LEGACY_HERMES_BEHAVIOR_FIELDS
+  ])];
+  validateUniqueAllowlist(fields, "hermes_fields", supportedFields, errors);
+  const currentFields = sameStringSet(fields, HERMES_BEHAVIOR_FIELDS);
+  const dateOnlyFields = sameStringSet(fields, DATE_ONLY_HERMES_BEHAVIOR_FIELDS);
+  const legacyFields = sameStringSet(fields, LEGACY_HERMES_BEHAVIOR_FIELDS);
+  if (!currentFields && !dateOnlyFields && !legacyFields) {
     errors.push(finding("hermes_fields", "required_minimized_field_set_mismatch"));
   }
   const retention = value?.retention_days;
@@ -209,6 +255,16 @@ export function assertDataUseAllowed(receipt, input = {}, options = {}) {
       `数据来源不在授权范围内：${forbidden.join(", ")}`
     );
   }
+  const requestedFields = uniqueStrings(input.hermesFields ?? []);
+  const unauthorizedFields = requestedFields.filter((field) =>
+    !(receipt.hermes_fields ?? []).includes(field)
+  );
+  if (unauthorizedFields.length > 0) {
+    throw authorizationError(
+      "FIELD_OUTSIDE_AUTHORIZATION",
+      `Hermes 字段不在授权范围内：${unauthorizedFields.join(", ")}`
+    );
+  }
   return true;
 }
 
@@ -275,6 +331,13 @@ function validateUniqueAllowlist(value, path, allowlist, errors) {
   if (allowlist && value.some((item) => !allowlist.includes(item))) {
     errors.push(finding(path, "value_outside_allowlist"));
   }
+}
+
+function sameStringSet(value, expected) {
+  return Array.isArray(value)
+    && value.length === expected.length
+    && new Set(value).size === value.length
+    && value.every((item) => expected.includes(item));
 }
 
 function uniqueStrings(values) {

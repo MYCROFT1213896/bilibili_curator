@@ -14,6 +14,7 @@ import {
 export const SCENE_COMPILER_SCHEMA_VERSION = "1.0";
 export const SCENE_COMPILER_PROMPT_VERSION = "task-012-scene-compiler-v1";
 export const SCENE_COMPILER_TTL_MINUTES = 30;
+export const SCENE_COMPILER_PROFILE_SUMMARY_MAX_CHARS = 800;
 
 const SCREEN_ASSUMPTION_FIELD = "context.screen_availability";
 const SCREEN_NONE_PATTERNS = [
@@ -45,7 +46,11 @@ const SCREEN_AVAILABLE_PATTERNS = [
 
 export function buildSceneCompilationRequest(input = {}) {
   const userDescription = requiredText(input.userDescription, "userDescription", 280);
-  const profileSummary = requiredText(input.profileSummary, "profileSummary", 400);
+  const profileSummary = requiredText(
+    input.profileSummary,
+    "profileSummary",
+    SCENE_COMPILER_PROFILE_SUMMARY_MAX_CHARS
+  );
   const presetSceneCards = assertPresetSceneCards(input.presetSceneCards);
   const safetyFindings = validateHermesPayloadSafety({
     user_description: userDescription,

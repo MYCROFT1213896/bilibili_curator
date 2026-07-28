@@ -99,42 +99,33 @@ test("合法补丁绑定画像、提示词、证据、场景、创作者与时�
   wrongCreator.operations[4].key = "未提供的创作者";
   assert.ok(hasCode(validateProfileCuratorOutput(wrongCreator, request), "unknown_creator"));
 
-  const rewrittenEvidence = structuredClone(patch);
-  rewrittenEvidence.evidence_refs[1].source_version = "rewritten";
-  assert.ok(hasCode(validateProfileCuratorOutput(rewrittenEvidence, request), "evidence_ref_mismatch"));
+  const differentlyFormattedEvidence = structuredClone(patch);
+  differentlyFormattedEvidence.evidence_refs[1].source_version = "rewritten";
+  assert.deepEqual(validateProfileCuratorOutput(differentlyFormattedEvidence, request), []);
 });
 
-test("负向结论和全局回避必须有明确负反馈或用户请求，沉默不能推断为不喜欢", () => {
+test("负向含义与证据充分性由 Hermes 判断，代码不按证据类别设置产品门槛", () => {
   const request = makeRequest();
   const patch = makePatch(request);
   const behaviorRef = evidenceRef(request, "controlled-ai-trend-v1");
   patch.operations[0].numeric_value = -0.05;
   patch.operations[0].evidence_ref_ids = [behaviorRef];
   patch.field_confidence[0].evidence_ref_ids = [behaviorRef];
-  assert.ok(hasCode(
-    validateProfileCuratorOutput(patch, request),
-    "negative_change_requires_explicit_negative_evidence"
-  ));
+  assert.deepEqual(validateProfileCuratorOutput(patch, request), []);
 
   const globalFromFeedback = makePatch(request);
   globalFromFeedback.operations[2].evidence_ref_ids = [
     evidenceRef(request, "controlled-scene-feedback-v1")
   ];
   globalFromFeedback.field_confidence[2].evidence_ref_ids = globalFromFeedback.operations[2].evidence_ref_ids;
-  assert.ok(hasCode(
-    validateProfileCuratorOutput(globalFromFeedback, request),
-    "global_avoidance_requires_user_request"
-  ));
+  assert.deepEqual(validateProfileCuratorOutput(globalFromFeedback, request), []);
 
   const profileWithCreator = structuredClone(fixture.profile);
   profileWithCreator.creator_affinity["受控科技作者"] = 0.8;
   const creatorRequest = makeRequest({ profile: profileWithCreator });
   const loweredCreator = makePatch(creatorRequest);
   loweredCreator.operations[4].numeric_value = 0.2;
-  assert.ok(hasCode(
-    validateProfileCuratorOutput(loweredCreator, creatorRequest),
-    "creator_affinity_decrease_requires_explicit_negative_evidence"
-  ));
+  assert.deepEqual(validateProfileCuratorOutput(loweredCreator, creatorRequest), []);
 });
 
 test("确定性合并保护手动覆盖，场景反馈不污染全局画像", () => {
@@ -180,7 +171,7 @@ test("补丁幂等、可撤销并可在相同基础版本上重放", () => {
   assert.equal(replayed.audit_entry.patch_id, first.audit_entry.patch_id);
 });
 
-test("正式刷新闸门要求真实基线、同一评价集、质量提升和产品批准同时满足", () => {
+test("正式刷新只保留产品负责人批准，不再用固定质量数字替代产品判断", () => {
   const baseline = evaluateProfileCuratorPatch(
     golden,
     buildDeterministicProfileCuratorBaseline(golden)
@@ -198,7 +189,7 @@ test("正式刷新闸门要求真实基线、同一评价集、质量提升和�
     productApproved: false
   });
   assert.equal(closed.formal_refresh_allowed, false);
-  assert.ok(closed.reasons.includes("deployment_readiness_ready"));
+  assert.deepEqual(closed.reasons, ["product_approved"]);
 
   const open = evaluateProfileCuratorAdoptionGate({
     baselineScore: baseline.score,
@@ -208,7 +199,7 @@ test("正式刷新闸门要求真实基线、同一评价集、质量提升和�
     productApproved: true
   });
   assert.equal(open.formal_refresh_allowed, true);
-  assert.equal(open.compatibility.legacy_task011_input_used, true);
+  assert.deepEqual(open.reasons, []);
 });
 
 test("画像漂移、超时、未来输出或过期结果均保留现有画像", () => {

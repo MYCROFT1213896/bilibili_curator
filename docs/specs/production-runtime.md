@@ -2,7 +2,11 @@
 
 ## 状态
 
-TASK-013 的工程实现、自动化 QA 与 Hermes 实机验收均已完成。TASK-014 已把生产门面升级到 `task-014-production-runtime-v2` / `task-014-production-adapters-v2`，新增可选 `profile_evidence_batch`；旧摘要输入继续兼容。门面尚未安装到默认 Hermes profile，也没有开启正式画像或内容写入；后两项分别由正在实施的 TASK-015 和 TASK-014 负责。
+TASK-013 的工程实现、自动化 QA 与 Hermes 实机验收均已完成。TASK-014 已把
+生产门面升级到 `task-014-production-runtime-v2` /
+`task-014-production-adapters-v2`，新增可选 `profile_evidence_batch`；旧摘要
+输入继续兼容。门面尚未安装到默认 Hermes profile，正式画像和内容写入也仍
+保持关闭；安装与灰度分别由 TASK-015、TASK-016 管理。
 
 ## 唯一入口
 
@@ -56,7 +60,10 @@ node tools/curator-runtime-cli.mjs <业务动作>
 }
 ```
 
-`scene_id` 和 `user_description` 二选一。`mode` 默认为 `shadow`。画像精选证据使用 `profile_evidence_summaries`，内容复审证据使用 `content_evidence_by_video`；两者只接受已经合法取得、规则筛选后的结构化摘要，不接受 Cookie、Token、原始观看历史或原始媒体。
+`scene_id` 和 `user_description` 二选一。`mode` 默认为 `shadow`。画像可以使用
+已授权并通过 Schema 校验的 `profile_evidence_batch`，旧调用方也可继续传
+`profile_evidence_summaries`；内容复审使用 `content_evidence_by_video`。
+这些字段都不接受 Cookie、Token、未经白名单提取的原始历史或原始媒体。
 
 成功结果中的 `next_action` 是 Hermes 唯一需要理解的控制协议：
 
@@ -137,17 +144,17 @@ TASK-013 完成时的生产 adapter 版本为 `task-013-production-adapters-v1`�
 
 `config/production-runtime-version.json` 冻结：
 
-- TASK-012 基线提交 `2baf3d9`；
 - Node.js 最低主版本 20，实测 22.22.3；
 - Hermes 实测 0.19.0；
-- LangGraph 1.4.8；
-- Schema、提示词、生产 adapter 和 `realtime-hard-v2` 版本。
+- 运行时、adapter、契约 Schema、四角色提示词和 `realtime-hard-v2` 版本。
 
-`recommend start` 会阻止 Node、LangGraph、运行时、adapter 或资格策略版本不匹配。`doctor` 额外报告工作树、真实候选供给、旧 Hermes Skill 和 cron 冲突。
+`recommend start` 会阻止 Node、运行时、adapter 或资格策略版本不匹配。
+`doctor` 额外报告工作树、真实候选供给、旧 Hermes Skill 和 cron 冲突。
 
 ## 当前部署边界
 
-- TASK-013 不安装、不修改本机 Hermes Skill 或 cron。
-- 本机旧 `bilibili-personal-recommender` Skill 仍会被 `doctor` 标记为冲突，交由 TASK-015 备份、隔离和替换。
-- 当前真实池只有通勤场景有严格候选，其他三个场景供给不足由 TASK-014 解决。
-- `legacy-v1` 仍存在于旧回退路径，但生产六节点始终使用 `realtime-hard-v2`。
+- 默认 Hermes profile 的旧 `bilibili-personal-recommender` Skill 仍会被
+  `doctor` 标记为冲突，交由 TASK-015 备份、隔离和替换。
+- 当前真实池只有通勤场景有严格候选，其他三个场景仍需补齐供给。
+- Path A 仅作为内部故障回退保留至 2026-10-23；Path B 六节点始终使用
+  `realtime-hard-v2`。

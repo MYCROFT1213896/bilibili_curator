@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { appendFile, copyFile, mkdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { appendFile, chmod, copyFile, mkdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { buildIntelligentPool } from "../src/data-collection/content-pool-builder.mjs";
@@ -13,7 +13,7 @@ const scriptPath = fileURLToPath(import.meta.url);
 const defaultRootDir = resolve(dirname(scriptPath), "..");
 
 export function parseUpdateArgs(argv) {
-  const args = { dryRun: false, noBackup: false, profileId: null, help: false };
+  const args = { dryRun: false, noBackup: false, profileId: null, shadowOutput: null, help: false };
   for (const token of argv) {
     if (token === "--dry-run") args.dryRun = true;
     else if (token === "--no-backup") args.noBackup = true;
@@ -22,10 +22,15 @@ export function parseUpdateArgs(argv) {
       const profileId = token.slice("--profile=".length).trim();
       if (!profileId) throw new Error("--profile 缺少画像 ID");
       args.profileId = profileId;
+    } else if (token.startsWith("--shadow-output=")) {
+      const output = token.slice("--shadow-output=".length).trim();
+      if (!output) throw new Error("--shadow-output 缺少路径");
+      args.shadowOutput = output;
     } else {
       throw new Error(`不支持的参数：${token}`);
     }
   }
+  if (args.shadowOutput && !args.dryRun) throw new Error("--shadow-output 只能与 --dry-run 一起使用");
   return args;
 }
 
@@ -34,6 +39,7 @@ export async function runUpdate(options = {}) {
   const poolPath = resolve(rootDir, "data/content-pool.json");
   const profilePath = resolve(rootDir, "data/user-profiles.json");
   const backupPath = resolve(rootDir, "data/.content-pool.backup.json");
+  const shadowPath = options.shadowOutput ? validateShadowPath(rootDir, options.shadowOutput) : null;
   const now = options.now instanceof Date ? options.now : new Date(options.now ?? Date.now());
   if (Number.isNaN(now.getTime())) throw new TypeError("now 不是有效时间");
 
@@ -65,7 +71,21 @@ export async function runUpdate(options = {}) {
     throw error;
   }
 
-  if (options.dryRun) return { ...result, dryRun: true, poolPath, backupPath, warnings: warningMessages };
+  if (options.dryRun) {
+    if (shadowPath) {
+      await mkdir(dirname(shadowPath), { recursive: true, mode: 0o700 });
+      await atomicWriteJson(shadowPath, result.pool);
+      await chmod(shadowPath, 0o600);
+    }
+    return {
+      ...result,
+      dryRun: true,
+      poolPath,
+      backupPath,
+      shadowPath,
+      warnings: warningMessages
+    };
+  }
 
   await mkdir(dirname(poolPath), { recursive: true });
   if (!options.noBackup) await copyFile(poolPath, backupPath);
@@ -208,10 +228,11 @@ function printHelp() {
   console.log(`更新真实 B站内容池
 
 用法：
-  node scripts/update-content-pool.mjs [--dry-run] [--no-backup] [--profile=profile_id]
+  node scripts/update-content-pool.mjs [--dry-run] [--shadow-output=.runtime/...json] [--no-backup] [--profile=profile_id]
 
 参数：
   --dry-run             采集并校验，但不改写文件
+  --shadow-output=路径   仅 dry-run：把结果写到 .runtime/ 下的私有影子文件
   --no-backup           成功更新时不保留 data/.content-pool.backup.json
   --profile=profile_id  只按指定用户画像规划分区
   --help                显示帮助`);
@@ -226,7 +247,18 @@ async function main() {
   await loadOpenAIEnv(defaultRootDir);
   const result = await runUpdate(args);
   const prefix = result.dryRun ? "Dry-run 完成" : "内容池更新完成";
-  console.log(`${prefix}：${result.pool.item_count} 条，热门 ${result.pool.collection_summary.popular_count} 条，警告 ${result.warnings.length} 条。`);
+  const shadow = result.shadowPath ? `，影子池 ${result.shadowPath}` : "";
+  console.log(`${prefix}：${result.pool.item_count} 条，热门 ${result.pool.collection_summary.popular_count} 条，警告 ${result.warnings.length} 条${shadow}。`);
+}
+
+function validateShadowPath(rootDir, value) {
+  const runtimeRoot = resolve(rootDir, ".runtime");
+  const path = resolve(rootDir, value);
+  const location = relative(runtimeRoot, path);
+  if (!location || location.startsWith("..") || resolve(runtimeRoot, location) !== path) {
+    throw new Error("--shadow-output 必须位于项目 .runtime/ 目录内");
+  }
+  return path;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(scriptPath)) {

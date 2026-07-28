@@ -127,7 +127,7 @@ Hermes 已有一个稳定“方向盘”，不再需要人工在多个 CLI 之�
 
 ## Hermes 实机验收结果（2026-07-25）
 
-- Hermes 已按 `docs/HERMES_SKILL_INTEGRATION.md` 完成真实 `next_action` 受控全链路验证。
+- Hermes 已完成真实 `next_action` 受控全链路验证；步骤与结论保留在本任务卡和 `tasks/TASK-013-QA-REPORT.md`。
 - 产品负责人确认实机验收通过，TASK-013 的工程、自动化 QA 与真实 Hermes 三层完成门槛均已满足。
 - 验收不改变安全边界：正式画像/内容闸门仍关闭，未安装或修改外部 Hermes Skill，未修改 cron。
 - TASK-014 与 TASK-015 的公共前置已解除，可以并行实施。

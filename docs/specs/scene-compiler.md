@@ -1,19 +1,23 @@
 # Hermes 场景编译器规格
 
-TASK-012 阶段 3 把用户对“这一轮想看什么、怎么消费内容”的简单描述编译为临时 `SceneSpec`。Hermes 负责语义理解，Node.js 负责最小化输入、Schema、证据和时效校验、固定场景适配以及确定性降级。
+场景编译器把用户对“这一轮想看什么、怎么消费内容”的简单描述编译为临时
+`SceneSpec`。Hermes 负责语义理解，Node.js 负责最小化输入、Schema、证据和
+时效校验、已批准预设适配以及确定性降级。
 
-阶段 3 不调用仓库内的大模型客户端，不读取完整画像或观看历史，也不写画像、反馈状态或正式账本。真实 Hermes 通过 JSON 文件边界消费请求并提交结构化输出。
+模块不调用仓库内的大模型客户端，不读取完整画像或观看历史，也不写画像或
+反馈状态。生产控制器通过 `next_action` 把最小请求交给真实 Hermes，再校验
+其结构化输出。
 
 ## 输入边界
 
 `buildSceneCompilationRequest()` 只接受并发送：
 
 - 最多 280 字的当前需求描述；
-- 最多 400 字的画像摘要；
-- 四张固定 Scene Card 的结构化模板；
+- 最多 800 字的画像摘要；
+- 运行时标记为 `type=preset` 的已批准 Scene Card 结构化模板；`draft` 卡不会进入；
 - topics、content types、creator styles、五级消费条件和 pace 合法枚举；
 - 本次请求的 ID、证据引用、提示词版本和最长 30 分钟有效期；
-- 阶段 2 的 `SceneSpec` JSON Schema。
+- 当前 `SceneSpec` JSON Schema。
 
 调用方即使额外传入完整画像或观看历史，也不会进入 `hermes_input`。密钥、Cookie、Token 等凭据样式会被隐私闸门直接拒绝。画像摘要仍须由上游按最小化原则生成，不能借“摘要”字段塞入逐条观看记录。
 
@@ -52,7 +56,8 @@ recommendForScene(sceneCards, contentPool, sceneId, profile, feedbackState, {
 });
 ```
 
-因此固定场景和自定义场景不维护第二套过滤逻辑；无屏幕时仍由阶段 1 的唯一资格函数执行可听性和画面依赖硬门槛。
+因此配置场景和自定义场景不维护第二套过滤逻辑；无屏幕时仍由生产唯一资格
+函数执行可听性和画面依赖硬门槛。
 
 ## 临时性与降级
 
@@ -60,9 +65,9 @@ recommendForScene(sceneCards, contentPool, sceneId, profile, feedbackState, {
 
 Hermes 不可用或输出非法时：
 
-1. 请求显式给出合法 `fallback_scene_id`：生成 `preset_fallback`，使用对应固定 Scene Card；
-2. 没有固定回退：返回 `request_user_clarification`，请用户补充“持续看、偶尔看或完全不看”；
-3. 固定模板自身损坏：不复制模板或非法 Hermes 字段，继续请求用户补充。
+1. 请求显式给出合法 `fallback_scene_id`：生成 `preset_fallback`，使用对应已批准预设 Scene Card；
+2. 没有预设回退：返回 `request_user_clarification`，请用户补充“持续看、偶尔看或完全不看”；
+3. 预设模板自身损坏：不复制模板或非法 Hermes 字段，继续请求用户补充。
 
 ## 公开接口
 
@@ -72,4 +77,4 @@ Hermes 不可用或输出非法时：
 - `tools/scene-compiler-cli.mjs resolve --request-file <JSON> --unavailable`：显式模拟 Hermes 不可用；
 - `tools/scene-compiler-smoke.mjs`：无真实数据、无模型调用的八项实机冒烟。
 
-CLI 只向 stdout 输出一行 JSON，错误写入 stderr。它只读传入文件和仓库固定 Scene Card，不修改输入文件或正式状态。
+CLI 只向 stdout 输出一行 JSON，错误写入 stderr。它只读传入文件和运行时已批准预设 Scene Card，不修改输入文件或正式状态。

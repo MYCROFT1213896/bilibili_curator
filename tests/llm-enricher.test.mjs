@@ -112,7 +112,7 @@ function validResult(videoId) {
     visual_dependency: "high",
     emotional_intensity: "low",
     pace: "steady",
-    suitable_scenes: ["scene_commute"],
+    suitable_scenes: [],
     field_confidence: {
       topics: "known", content_types: "known", creator_styles: "low_confidence",
       information_density: "known", listenability: "low_confidence", visual_dependency: "known",

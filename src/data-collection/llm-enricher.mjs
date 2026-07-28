@@ -1,4 +1,4 @@
-import { buildVideoTaggingRequest, DEFAULT_SCENE_VALUES } from "./llm-prompts.mjs";
+import { buildVideoTaggingRequest } from "./llm-prompts.mjs";
 import { estimateOpenAICost, OpenAIResponsesClient } from "./llm-client.mjs";
 import { ORDINAL_LEVELS, TAG_CONFIDENCE_STATUSES, validateVideoItem } from "../recommendation-core/schema.mjs";
 import { TAXONOMY_VERSION, validateTaxonomyTags } from "../recommendation-core/taxonomy.mjs";
@@ -37,7 +37,6 @@ export async function enrichVideos(videos, options = {}) {
   const pending = [];
   const stats = createStats(videos.length);
   const allowedScenes = new Set((options.sceneCards ?? []).map((scene) => scene?.scene_id).filter(Boolean));
-  if (allowedScenes.size === 0) DEFAULT_SCENE_VALUES.forEach((sceneId) => allowedScenes.add(sceneId));
 
   videos.forEach((video, index) => {
     const cached = cache.get(video.video_id);
@@ -109,7 +108,7 @@ export async function enrichVideos(videos, options = {}) {
   return { videos: output, qualityReport: finalizeReport(stats, output, client, settings, budget) };
 }
 
-export function applyLlmResult(video, result, now = new Date(), allowedScenes = new Set(DEFAULT_SCENE_VALUES)) {
+export function applyLlmResult(video, result, now = new Date(), allowedScenes = new Set()) {
   const normalizedResult = normalizeTaxonomyAliases(result);
   const taxonomyErrors = validateTaxonomyTags(normalizedResult);
   if (taxonomyErrors.length > 0) throw validationError("out_of_taxonomy", taxonomyErrors[0]);
@@ -155,10 +154,22 @@ export function applyLlmResult(video, result, now = new Date(), allowedScenes = 
       field_confidence: fieldConfidence
     }
   };
+  preserveDeclaredAudioEvidence(enriched, video);
   enriched.summary = `${video.title}；LLM识别主题：${enriched.ai_tags.topics.slice(0, 3).join("、")}，形式：${enriched.ai_tags.content_types.slice(0, 2).join("、")}。`;
   const errors = validateVideoItem(enriched);
   if (errors.length > 0) throw validationError("schema_invalid", errors[0]);
   return enriched;
+}
+
+function preserveDeclaredAudioEvidence(enriched, ruleVideo) {
+  const evidence = ruleVideo.ai_tags?.tagging_metadata?.critical_evidence;
+  if (evidence?.policy !== "public-metadata-declared-audio-v1") return;
+  enriched.ai_tags.listenability = ruleVideo.ai_tags.listenability;
+  enriched.ai_tags.listenability_score = ruleVideo.ai_tags.listenability_score;
+  enriched.ai_tags.visual_dependency = ruleVideo.ai_tags.visual_dependency;
+  enriched.ai_tags.tagging_metadata.field_confidence.listenability = "known";
+  enriched.ai_tags.tagging_metadata.field_confidence.visual_dependency = "known";
+  enriched.ai_tags.tagging_metadata.critical_evidence = structuredClone(evidence);
 }
 
 export function normalizeTaxonomyAliases(result) {

@@ -329,8 +329,8 @@ function validateProfileOperation(operation, path, contract, errors) {
     case "adjust_interest_weight":
       if (!taxonomyGroup) errors.push(error(`${path}.group`, "invalid_for_operation"));
       if (operation.scope !== "global" || operation.scene_id !== null) errors.push(error(path, "invalid_scope"));
-      if (!Number.isFinite(operation.numeric_value) || operation.numeric_value === 0 || Math.abs(operation.numeric_value) > 0.09) {
-        errors.push(error(`${path}.numeric_value`, "change_limit_exceeded"));
+      if (!Number.isFinite(operation.numeric_value) || operation.numeric_value === 0) {
+        errors.push(error(`${path}.numeric_value`, "invalid_numeric_value"));
       }
       if (operation.level_value !== null) errors.push(error(`${path}.level_value`, "must_be_null"));
       break;

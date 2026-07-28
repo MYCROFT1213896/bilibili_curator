@@ -18,7 +18,8 @@ const fixture = JSON.parse(
 const golden = JSON.parse(
   await readFile(new URL("../data/evaluation/listenability-review-golden-set.json", import.meta.url), "utf8")
 );
-const strictScene = scenes.find((scene) => scene.scene_id === "scene_radio_talk");
+const strictScene = scenes.find((scene) => scene.scene_id === fixture.strict_scene_ids[0]);
+if (!strictScene) throw new TypeError("受控复审样本引用的严格场景不存在");
 const video = structuredClone(fixture.video);
 const request = buildContentAnalysisRequest({
   video,
@@ -133,7 +134,7 @@ function makePatch(reviewRequest, listenability, visualDependency) {
       visual_dependency: visualDependency,
       emotional_intensity: null,
       pace: null,
-      suitable_scenes: ["scene_radio_talk"]
+      suitable_scenes: [strictScene.scene_id]
     },
     change_reason: "公开摘要显示完整人声内容不依赖画面。"
   };
@@ -150,7 +151,7 @@ function makeMetadataPatch(reviewRequest) {
     visual_dependency: "low",
     emotional_intensity: "low",
     pace: "steady",
-    suitable_scenes: ["scene_radio_talk"]
+    suitable_scenes: [strictScene.scene_id]
   };
   return {
     schema_version: "1.0",

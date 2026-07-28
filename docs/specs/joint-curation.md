@@ -1,6 +1,9 @@
 # 联合召回与 Hermes 终选规格
 
-本文定义 TASK-012 阶段 6 的独立 JSON 边界。实现位于 `src/joint-curation/`，命令行入口为 `tools/joint-curation-cli.mjs`。阶段 6 不在 Node.js 内调用或模拟 Hermes，也不接入正式反馈账本；真实 Hermes 读取 prepare 结果并返回 `FinalSelection`。
+实现位于 `src/joint-curation/`，独立命令行入口为
+`tools/joint-curation-cli.mjs`，生产调用方为 `src/production-runtime/`。
+Node.js 不模拟 Hermes；生产控制器构建唯一合法候选快照，通过 `next_action`
+交给真实 Hermes，并校验返回的 `FinalSelection`。反馈由生产请求账本另行记录。
 
 ## 1. 唯一资格入口
 
@@ -12,7 +15,11 @@
 - 场景时长、排除主题、排除内容类型和最低质量；
 - 严格无屏幕场景的最低可听性、最高画面依赖与 `known` 置信度。
 
-联合召回结果固定记录 `eligibility_policy:"realtime-hard-v2"`、完整 eligible ID 顺序派生的 `eligible_snapshot_hash` 和 `hard_constraint_violation_count:0`。如果当前快照不能证明这一点，终选结果不得被接受。完整 eligible ID 列表不进入 Hermes 请求；哈希只用于阶段 7 同快照比较。
+联合召回结果固定记录 `eligibility_policy:"realtime-hard-v2"`、完整 eligible
+ID 顺序派生的 `eligible_snapshot_hash` 和
+`hard_constraint_violation_count:0`。如果当前快照不能证明这一点，终选结果
+不得被接受。完整 eligible ID 列表不进入 Hermes 请求；哈希用于生产控制器的
+同快照校验。
 
 ## 2. 六路联合召回
 
@@ -43,7 +50,7 @@
 
 ## 4. FinalSelection 绑定
 
-Hermes 输出沿用阶段 2 `FinalSelection` Schema，并额外绑定：
+Hermes 输出使用当前 `FinalSelection` Schema，并额外绑定：
 
 - `request_id`；
 - `prompt_version` 和 `runtime:"hermes"`；
@@ -80,7 +87,9 @@ resolve 时必须重新提供当前输入并重算 current snapshot。以下任�
 - 回退使用率和回退成功率；
 - 硬约束违规数。
 
-事件按 `event_id` 幂等。`evaluateJointCurationMetrics()` 只输出去标识聚合指标。阶段 6 的 CLI 只读取显式 JSON 文件并输出 stdout，不默认写正式推荐账本、反馈状态或画像。阶段 7 已交付进程内薄编排，但正式持久化仍需单独批准。
+事件按 `event_id` 幂等。`evaluateJointCurationMetrics()` 只输出去标识聚合指标。
+独立 CLI 只读取显式 JSON 文件并输出 stdout，不默认写正式推荐账本、反馈状态
+或画像。跨进程持久推进由 `ProductionRuntime` 负责；旧的进程内编排已归档。
 
 ## 7. 命令
 

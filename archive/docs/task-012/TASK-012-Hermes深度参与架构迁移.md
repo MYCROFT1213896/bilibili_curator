@@ -333,7 +333,7 @@ Hermes 实机验收：
 6. 固定合成评价集的规则基线为 `0.3333`，受控理想补丁为 `1.0`、禁止操作违规为 `0`；该结果只证明工程评价工具，不是 TASK-011 真实画像基线。
 7. 正式采用闸门要求 TASK-011 真实基线、同一评价集、候选至少 `0.80`、提升至少 `0.10` 和产品批准同时满足。当前闸门关闭，即使全部满足也只返回 `approved_preview`，没有正式写入入口。
 8. 九项安全冒烟、阶段 5 专项 `10/10`、阶段 2 回归 `11/11` 和全量 `252/252` 已通过；总行覆盖率 `94.36%`，画像策展核心函数覆盖率 `93.67%`。
-9. 规格：`docs/specs/profile-curator.md`；代码 QA 报告：`tasks/TASK-012-STAGE5-QA-REPORT.md`；Hermes 实机步骤：`docs/HERMES_SKILL_INTEGRATION.md` 第 9 节。
+9. 规格：`docs/specs/profile-curator.md`；代码与 Hermes 实机验收见 `tasks/TASK-012-STAGE5-QA-REPORT.md`。
 
 Hermes 实机验收：
 
@@ -374,7 +374,7 @@ Hermes 实机验收：
 6. 指标模块记录候选覆盖率、终选数量、shown/accepted/switch_requested/played、延迟、成本、回退与硬约束违规；事件按 ID 幂等，汇总只输出去标识聚合数据。
 7. `tools/joint-curation-cli.mjs` 提供 fixture/prepare/resolve/record-outcome/report JSON 边界；模块和 CLI 均固定不写正式画像、反馈状态或 TASK-008 账本。
 8. `npm run smoke:task012-stage6` 通过；专项 `11/11`、阶段 2 回归 `11/11`、全量 `263/263` 通过。总行覆盖率 `94.36%`，联合召回核心函数覆盖率 `97.73%`。
-9. 规格：`docs/specs/joint-curation.md`；代码 QA 报告：`tasks/TASK-012-STAGE6-QA-REPORT.md`；Hermes 实机步骤：`docs/HERMES_SKILL_INTEGRATION.md` 第 10 节。
+9. 规格：`docs/specs/joint-curation.md`；代码与 Hermes 实机验收见 `tasks/TASK-012-STAGE6-QA-REPORT.md`。
 
 Hermes 实机验收：
 
@@ -416,7 +416,7 @@ Loop Engineering 负责：
 8. `compareRecommendationPaths()` 让旧 `path-b-simple-v1` 和新联合召回只在同一个 `realtime-hard-v2` eligible snapshot 上比较候选数量、覆盖和交集，并固定声明 `quality_claim:"none"`。
 9. 编排状态和 CLI 固定不写正式画像、反馈状态、总内容池或 TASK-008 账本；当前不持久化 checkpoint、请求或指标。生产持久化仍需另行批准目录、权限、保留期和删除机制。
 10. `npm run smoke:task012-stage7`、专项 `20/20`、全量 `283/283` 均通过。总行覆盖率 `94.18%`，workflow 行覆盖率 `90.47%`，Loop Engineering 行覆盖率 `92.12%`。
-11. 规格：`docs/specs/orchestration-loop.md`；代码 QA 报告：`tasks/TASK-012-STAGE7-QA-REPORT.md`；Hermes 实机步骤：`docs/HERMES_SKILL_INTEGRATION.md` 第 11 节。
+11. 规格：`docs/specs/orchestration-loop.md`；代码与 Hermes 实机验收见 `tasks/TASK-012-STAGE7-QA-REPORT.md`。
 
 Hermes 实机验收：
 

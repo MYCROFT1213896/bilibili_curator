@@ -8,7 +8,7 @@
 
 **创建日期**：2026-07-25
 
-**依赖**：TASK-013；可与 TASK-014 并行
+**依赖**：TASK-013、TASK-014（均已完成）
 
 ## 用户问题
 
@@ -47,11 +47,11 @@ Skill 不能复制六个底层模块的全部实现说明，只消费 TASK-013 �
 
 ### 3. Skill 冲突治理
 
-当前本机至少存在：
+当前本机只读检查存在：
 
 - `bilibili-personal-recommender` v2.1.0；
 - `bilibili-content-pipeline`；
-- TASK-012 期间使用的测试 Skill。
+- `autonomous-ai-agents/bilibili-curator-qa`。
 
 安装器必须：
 
@@ -141,7 +141,9 @@ Skill 不能复制六个底层模块的全部实现说明，只消费 TASK-013 �
 - 安装器会精确备份同名版本和冲突 Skill，复制后再次校验；中途失败自动恢复。真实 `~/.hermes/skills` 和 cron 均有独立产品批准闸门。
 - TASK-015 专项 `9/9` 通过；危险 Cookie/会话提取、错误冲突目录、缺少真实批准、重复 cron 和安装中断均有反例。
 - 已在仓库 `.runtime/hermes-isolated` 临时 `HERMES_HOME` 中安装，Hermes 0.19.0 `skills list` 显示 `bilibili-curator-vnext` 为 `local / enabled`，离线 prompt-size 检查成功。
-- 真实默认 profile 只读检查仍发现 `bilibili-personal-recommender`、`bilibili-content-pipeline`、`bilibili-curator-testing` 和 `bilibili-curator-qa` 四项冲突；没有执行迁移或停用。
+- 2026-07-28 的真实默认 profile 只读检查发现
+  `bilibili-personal-recommender`、`bilibili-content-pipeline` 和
+  `autonomous-ai-agents/bilibili-curator-qa` 三项冲突；没有执行迁移或停用。
 - 规格见 `docs/specs/hermes-skill-vnext.md`，预安装报告见 `tasks/TASK-015-PREINSTALL-QA-REPORT.md`。
 
 **下一闸门**：产品负责人单独批准真实 Hermes 安装后，执行备份和冲突切换，再由 Hermes 跑自然语言推荐/反馈、空候选、非法输出、cron 手动触发和回滚演练。通过前任务保持 `IN_PROGRESS`。

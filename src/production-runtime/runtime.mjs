@@ -19,6 +19,7 @@ import {
 import { validateHermesPayloadSafety } from "../hermes-contracts/index.mjs";
 import {
   applyProfileCuratorPatch,
+  createBootstrapProfile,
   deriveProfileVersion,
   revertProfileCuratorPatch
 } from "../profile-curator/index.mjs";
@@ -42,7 +43,12 @@ import {
 } from "./deployment-gate.mjs";
 import { checksumValue, ProductionStateStore } from "./state-store.mjs";
 import { assertRuntimeCompatibility } from "./versioning.mjs";
-import { validateBehaviorEvidenceBatch } from "../data-readiness/index.mjs";
+import {
+  applyReadyInsightOverlay,
+  ProfilePreviewStore,
+  ProfileSettingsStore,
+  validateBehaviorEvidenceBatch
+} from "../data-readiness/index.mjs";
 
 export const PRODUCTION_RUNTIME_SCHEMA_VERSION = "1.0";
 export const PRODUCTION_RUNTIME_VERSION = "task-014-production-runtime-v2";
@@ -64,6 +70,10 @@ export class ProductionRuntime {
     this.scenePath = resolve(options.scenePath ?? join(this.dataDirectory, "scene-cards.json"));
     this.poolPath = resolve(options.poolPath ?? join(this.dataDirectory, "content-pool.json"));
     this.gatePath = resolve(options.gatePath ?? join(this.stateDirectory, "deployment-gate.json"));
+    this.profilePreviewStore = options.profilePreviewStore
+      ?? new ProfilePreviewStore(join(this.stateDirectory, "profile-previews"));
+    this.profileSettingsStore = options.profileSettingsStore
+      ?? new ProfileSettingsStore(join(this.stateDirectory, "profile-settings"));
     this.store = options.store ?? new ProductionStateStore(this.stateDirectory);
     this.ledger = options.ledger ?? new RequestLedger(join(this.stateDirectory, "ledger"));
     this.adapters = options.adapters ?? createProductionAdapters();
@@ -150,7 +160,7 @@ export class ProductionRuntime {
         const sceneCard = context.sceneCards.find((item) => item.scene_id === current.input.scene_id);
         if (!sceneCard) throw runtimeError("SCENE_NOT_FOUND", `找不到 Scene Card：${current.input.scene_id}`);
         current.scene = {
-          source: "preset",
+          source: sceneCard.type === "preset" ? "preset" : "configured_scene",
           scene_card: structuredClone(sceneCard),
           scene_spec: null,
           persist_to_profile: false
@@ -755,18 +765,32 @@ export class ProductionRuntime {
   }
 
   async loadSourceContext(profileId) {
-    const [profiles, sceneCards, contentPool] = await Promise.all([
+    const [profiles, sceneCards, contentPool, readyPreview, profileSettings] = await Promise.all([
       readProfiles(this.profilePath),
       readJson(this.scenePath, "Scene Card"),
-      readJson(this.poolPath, "内容池")
+      readJson(this.poolPath, "内容池"),
+      this.profilePreviewStore.readLatestUsable(profileId),
+      this.profileSettingsStore.read(profileId)
     ]);
-    const profile = profiles.find((item) => item.profile_id === profileId);
-    if (!profile) throw runtimeError("PROFILE_NOT_FOUND", `找不到用户画像：${profileId}`);
+    const storedProfile = profiles.find((item) => item.profile_id === profileId) ?? null;
+    if (!storedProfile && !readyPreview) {
+      throw runtimeError("PROFILE_NOT_FOUND", `找不到用户画像或可用 Hermes 画像：${profileId}`);
+    }
+    const formalProfile = storedProfile ?? createBootstrapProfile(profileId, { now: this.clock() });
+    const profile = applyReadyInsightOverlay(
+      formalProfile,
+      readyPreview,
+      profileSettings,
+      { now: this.clock() }
+    );
     const feedbackLoad = await loadFeedbackState(this.feedbackStatePath(profile.profile_id), profile.profile_id);
     return {
       profiles,
       profile,
-      formalProfile: profile,
+      sourceProfile: profile,
+      formalProfile,
+      readyPreview,
+      profileSettings,
       sceneCards,
       contentPool,
       formalContentPool: contentPool,
@@ -777,7 +801,7 @@ export class ProductionRuntime {
 
   async loadEffectiveContext(state) {
     const source = await this.loadSourceContext(state.profile_id);
-    const profileSourceMatches = checksumValue(source.formalProfile) === state.source_versions.profile;
+    const profileSourceMatches = checksumValue(source.profile) === state.source_versions.profile;
     const poolSourceMatches = checksumValue(source.formalContentPool) === state.source_versions.content_pool;
     const profile = profileSourceMatches && state.profile_preview?.accepted
       ? state.profile_preview.profile
@@ -803,14 +827,14 @@ export class ProductionRuntime {
     const profileSourceMatches = checksumValue(source.profile) === state.source_versions.profile;
     const poolSourceMatches = checksumValue(source.contentPool) === state.source_versions.content_pool;
     const sceneSourceMatches = checksumValue(source.sceneCards) === state.source_versions.scene_cards;
-    const currentPresetScene = source.sceneCards.find((item) =>
+    const currentConfiguredScene = source.sceneCards.find((item) =>
       item.scene_id === state.scene.scene_card.scene_id
     );
     return {
       ...source,
       sceneCard: sceneSourceMatches || state.scene.scene_card.type === "temporary"
         ? state.scene.scene_card
-        : (currentPresetScene ?? {
+        : (currentConfiguredScene ?? {
             ...state.scene.scene_card,
             runtime_metadata: {
               ...(state.scene.scene_card.runtime_metadata ?? {}),
@@ -995,7 +1019,9 @@ function rebaseRuntimeSources(state, context) {
     ]);
   }
   state.source_versions = {
-    profile: checksumValue(context.formalProfile),
+    // sourceProfile 是正式画像叠加最新 ready 卷宗/用户标签后的运行时来源；
+    // context.profile 还可能包含本轮尚未提交的 ProfilePatch，不能拿来重置来源版本。
+    profile: checksumValue(context.sourceProfile),
     content_pool: checksumValue(context.formalContentPool),
     scene_cards: checksumValue(context.sceneCards),
     feedback_state: checksumValue(context.feedbackState)

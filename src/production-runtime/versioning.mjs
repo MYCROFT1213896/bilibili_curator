@@ -13,25 +13,15 @@ export async function inspectRuntimeCompatibility(rootDirectory, runtimeVersion)
   const errors = [];
   const warnings = [];
   let manifest;
-  let packageJson;
-  let installedLangGraphVersion = null;
   try {
     manifest = JSON.parse(await readFile(manifestPath, "utf8"));
   } catch (error) {
     errors.push({ code: "VERSION_MANIFEST_UNAVAILABLE", detail: error.message });
   }
   try {
-    packageJson = JSON.parse(await readFile(packagePath, "utf8"));
+    JSON.parse(await readFile(packagePath, "utf8"));
   } catch (error) {
     errors.push({ code: "PACKAGE_MANIFEST_UNAVAILABLE", detail: error.message });
-  }
-  try {
-    installedLangGraphVersion = JSON.parse(await readFile(
-      join(root, "node_modules/@langchain/langgraph/package.json"),
-      "utf8"
-    )).version;
-  } catch (error) {
-    errors.push({ code: "LANGGRAPH_INSTALLATION_UNAVAILABLE", detail: error.message });
   }
   const nodeVersion = process.versions.node;
   const nodeMajor = Number(nodeVersion.split(".")[0]);
@@ -40,21 +30,6 @@ export async function inspectRuntimeCompatibility(rootDirectory, runtimeVersion)
       code: "NODE_VERSION_UNSUPPORTED",
       expected: `>=${manifest.minimum_node_major}`,
       actual: nodeVersion
-    });
-  }
-  const langGraphVersion = packageJson?.dependencies?.["@langchain/langgraph"] ?? null;
-  if (manifest && langGraphVersion !== manifest.langgraph_version) {
-    errors.push({
-      code: "LANGGRAPH_VERSION_MISMATCH",
-      expected: manifest.langgraph_version,
-      actual: langGraphVersion
-    });
-  }
-  if (manifest && installedLangGraphVersion !== manifest.langgraph_version) {
-    errors.push({
-      code: "LANGGRAPH_INSTALLATION_VERSION_MISMATCH",
-      expected: manifest.langgraph_version,
-      actual: installedLangGraphVersion
     });
   }
   if (manifest && runtimeVersion && manifest.runtime_version !== runtimeVersion) {
@@ -107,8 +82,6 @@ export async function inspectRuntimeCompatibility(rootDirectory, runtimeVersion)
     manifest: manifest ?? null,
     actual: {
       node_version: nodeVersion,
-      langgraph_declared_version: langGraphVersion,
-      langgraph_installed_version: installedLangGraphVersion,
       runtime_version: runtimeVersion,
       adapter_version: PRODUCTION_ADAPTER_VERSION
     },

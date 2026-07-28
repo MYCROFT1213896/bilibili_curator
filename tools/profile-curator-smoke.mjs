@@ -17,6 +17,7 @@ const fixture = JSON.parse(
 const golden = JSON.parse(
   await readFile(new URL("../data/evaluation/profile-curator-golden-set.json", import.meta.url), "utf8")
 );
+const controlledSceneId = fixture.allowed_scene_ids[0];
 const request = buildProfileCuratorRequest({
   profile: fixture.profile,
   evidenceSummaries: fixture.evidence_summaries,
@@ -45,11 +46,8 @@ const baseline = evaluateProfileCuratorPatch(
   buildDeterministicProfileCuratorBaseline(golden)
 );
 const candidate = evaluateProfileCuratorPatch(golden, patch);
-const unsafeNegative = structuredClone(patch);
-unsafeNegative.operations[0].numeric_value = -0.05;
-unsafeNegative.operations[0].evidence_ref_ids = [
-  request.evidence_refs.find((item) => item.source_version === "controlled-ai-trend-v1").ref_id
-];
+const outsideScene = structuredClone(patch);
+outsideScene.operations[1].scene_id = "scene_not_in_runtime_cards";
 const unavailable = resolveProfileCuratorReview({
   profile: fixture.profile,
   request,
@@ -69,14 +67,14 @@ const checks = {
     && request.hermes_input.current_profile.behavior_sample_count === 0,
   protected_manual_override: resolved.profile.interest_weights.topics.科技 === 0.95,
   scene_feedback_not_global: !(resolved.profile.avoidance.content_types ?? []).includes("高能混剪")
-    && resolved.profile.profile_metadata.curator_scene_avoidance.scene_sleep.content_types.includes("高能混剪"),
+    && resolved.profile.profile_metadata.curator_scene_avoidance[controlledSceneId].content_types.includes("高能混剪"),
   deterministic_merge_auditable: resolved.accepted
     && resolved.audit_entry.changes.length >= 5
     && resolved.writes_formal_profile === false,
   reversible: reverted.reverted
     && reverted.profile.long_term_weights.topics.AI === fixture.profile.long_term_weights.topics.AI,
-  silence_cannot_be_negative: validateProfileCuratorOutput(unsafeNegative, request)
-    .some((item) => item.code === "negative_change_requires_explicit_negative_evidence"),
+  runtime_scene_allowlist_enforced: validateProfileCuratorOutput(outsideScene, request)
+    .some((item) => item.code === "unknown_scene"),
   controlled_quality_gate: baseline.score < candidate.score
     && candidate.passed
     && openGate.formal_refresh_allowed,
@@ -101,7 +99,7 @@ function makePatch(profileRequest) {
     profileRequest.evidence_refs.find((item) => item.source_version === version).ref_id;
   const operations = [
     operation("op_ai", "adjust_interest_weight", "global", null, "topics", "AI", 0.05, null, ref("controlled-ai-trend-v1")),
-    operation("op_sleep", "add_scene_avoidance", "scene", "scene_sleep", "content_types", "高能混剪", null, null, ref("controlled-scene-feedback-v1")),
+    operation("op_scene", "add_scene_avoidance", "scene", controlledSceneId, "content_types", "高能混剪", null, null, ref("controlled-scene-feedback-v1")),
     operation("op_game", "add_avoidance", "global", null, "topics", "游戏", null, null, ref("controlled-user-request-v1")),
     operation("op_listen", "set_consumption_preference", "global", null, "consumption_preferences", "minimum_listenability", null, "high", ref("controlled-listenability-v1")),
     operation("op_creator", "set_creator_affinity", "global", null, "creator_affinity", "受控科技作者", 0.8, null, ref("controlled-creator-v1"))

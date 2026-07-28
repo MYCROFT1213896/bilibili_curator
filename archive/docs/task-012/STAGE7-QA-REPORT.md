@@ -58,7 +58,7 @@
 
 ## Hermes 实机入口
 
-按 `docs/HERMES_SKILL_INTEGRATION.md` 第 11 节执行。最低验收项：
+本节保留原 Hermes 实机最低验收项：
 
 1. `smoke`、专项测试和 CLI acceptance 均通过；
 2. 七类固定评价全绿，硬约束违规为 0，降级成功率为 100%；

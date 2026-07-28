@@ -39,12 +39,11 @@ Skill 只允许调用：
 
 ## 当前只读检查
 
-真实 Hermes 0.19.0 当前存在四项明确冲突：
+2026-07-28 的真实 Hermes 0.19.0 只读检查存在三项明确冲突：
 
 - `bilibili-personal-recommender` 2.1.0
 - `bilibili-content-pipeline` 1.0.0
-- `bilibili-curator-testing`
-- `bilibili-curator-qa` 1.0.0
+- `autonomous-ai-agents/bilibili-curator-qa` 1.0.0
 
 旧个人推荐 Skill 包含凭据提取流程，不能与 vNext 同时启用。开发用 `curator-harness-experiments` 不再因为宽泛关键词被误判为自然语言推荐冲突。
 

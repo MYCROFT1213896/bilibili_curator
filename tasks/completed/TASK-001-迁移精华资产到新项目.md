@@ -367,7 +367,7 @@ Hermes 的主观判断（可能不完整或错误）：
 - `demo/cli.mjs`：重写轻量 CLI，支持短名/完整 ID、推荐、六种反馈、重置和帮助信息。
 - `tests/recommender.test.mjs`：迁移原 20 项推荐核心测试，仅调整 import 路径。
 - `tests/cli.test.mjs`：新增 5 项 CLI 集成测试。
-- `docs/specs/`、`docs/TASK-001-MIGRATION.md`：迁移核心数据规格并记录迁移边界与验证证据。
+- `docs/specs/` 与本任务卡：迁移核心数据规格并记录迁移边界与验证证据。
 - `package.json`、`.gitignore`：提供零依赖测试命令并排除本地反馈状态。
 
 ### 修改文件

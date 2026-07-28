@@ -2,7 +2,11 @@ import { resolveVideoCategory } from "./category-mapping.mjs";
 
 const TAXONOMY_VERSION = "4.0";
 const TAGGER_VERSION = "1.0.0";
+const ORDINAL_LEVELS = Object.freeze(["very_low", "low", "medium", "high", "very_high"]);
 const AD_PATTERN = /(?:商业推广|付费推广|本期赞助|广告合作|商单)/i;
+const DECLARED_AMBIENT_AUDIO_PATTERN = /白噪音|环境音|自然声|雨声|海浪|溪流|篝火|壁炉|咖啡馆|氛围音乐|轻音乐|纯音乐|专注音乐/i;
+const DECLARED_SPOKEN_AUDIO_PATTERN = /播客|电台|有声书|有声读物|睡前故事|音频版|音频节目/i;
+const VISUAL_FORMAT_PATTERN = /视频版|VLOG|现场|MV|演示|教程|图解|纪录片/i;
 
 const TOPIC_KEYWORDS = [
   [/\b(?:AI|AIGC|ChatGPT|LLM|Agent)\b|人工智能|大模型/i, "AI"],
@@ -43,11 +47,20 @@ export function tagVideo(rawVideo, options = {}) {
   const collectedAt = toIso(options.collectedAt ?? options.now ?? new Date());
   const categoryTid = Number(rawVideo.collection_tid ?? rawVideo.tid) || null;
   const category = resolveVideoCategory(rawVideo);
-  const tags = createAiTags(rawVideo, category);
+  const tags = createAiTags(rawVideo, category, options.sceneCards ?? []);
   const stats = rawVideo.stat ?? {};
   const publishedAt = rawVideo.pubdate ? new Date(rawVideo.pubdate * 1000).toISOString() : collectedAt;
-  const sourceName = rawVideo.source === "popular" ? "bilibili_popular" : `bilibili_category_${categoryTid ?? "unknown"}`;
-  const sourceToken = rawVideo.source === "popular" ? "popular" : `category:${categoryTid ?? "unknown"}`;
+  const strictSupply = rawVideo.source === "strict_supply";
+  const sourceName = rawVideo.source === "popular"
+    ? "bilibili_popular"
+    : strictSupply
+      ? "bilibili_strict_supply"
+      : `bilibili_category_${categoryTid ?? "unknown"}`;
+  const sourceToken = rawVideo.source === "popular"
+    ? "popular"
+    : strictSupply
+      ? `strict_supply:${rawVideo.supply_scene_id ?? "unknown"}`
+      : `category:${categoryTid ?? "unknown"}`;
   return {
     video_id: rawVideo.bvid,
     title: rawVideo.title.trim(),
@@ -78,15 +91,19 @@ export function tagVideo(rawVideo, options = {}) {
     quality_score: calculateQualityScore(stats),
     availability: "available",
     capture_metadata: {
-      source: "bilibili-public-api",
+      source: strictSupply ? "bilibili-public-search-api" : "bilibili-public-api",
       platform_tid: rawVideo.tid,
       platform_category: rawVideo.tname || null,
+      ...(strictSupply ? {
+        supply_scene_id: rawVideo.supply_scene_id ?? null,
+        supply_keyword: rawVideo.supply_keyword ?? null
+      } : {}),
       field_confidence: { title: "known", up_name: "known", duration: "known" }
     }
   };
 }
 
-export function createAiTags(rawVideo, category = resolveVideoCategory(rawVideo)) {
+export function createAiTags(rawVideo, category = resolveVideoCategory(rawVideo), sceneCards = []) {
   const text = `${rawVideo.title ?? ""} ${rawVideo.description ?? ""}`;
   const topics = unique([
     ...(category?.topics ?? ["综合", "兴趣探索"]),
@@ -102,14 +119,21 @@ export function createAiTags(rawVideo, category = resolveVideoCategory(rawVideo)
   const isPopular = views > 1_000_000;
   const profile = categoryTagProfile(category?.tid);
   const ambient = contentTypes.includes("环境音");
+  const titleText = String(rawVideo.title ?? "");
+  const declaredAmbientAudio = DECLARED_AMBIENT_AUDIO_PATTERN.test(titleText);
+  const declaredSpokenAudio = duration >= 18 * 60
+    && DECLARED_SPOKEN_AUDIO_PATTERN.test(titleText)
+    && !VISUAL_FORMAT_PATTERN.test(titleText);
+  const declaredAudio = declaredAmbientAudio || declaredSpokenAudio;
+  const audioLike = ambient || declaredSpokenAudio;
   const fieldConfidence = {
     topics: isPopular ? "known" : "low_confidence",
     content_types: matchKeywords(text, CONTENT_TYPE_KEYWORDS).length ? "known" : "low_confidence",
     creator_styles: "low_confidence",
     duration_bucket: "known",
     information_density: "low_confidence",
-    listenability: "low_confidence",
-    visual_dependency: "low_confidence",
+    listenability: declaredAudio ? "known" : "low_confidence",
+    visual_dependency: declaredAudio ? "known" : "low_confidence",
     emotional_intensity: "low_confidence",
     pace: "low_confidence",
     suitable_scenes: "low_confidence"
@@ -121,9 +145,9 @@ export function createAiTags(rawVideo, category = resolveVideoCategory(rawVideo)
     creator_styles: creatorStyles,
     duration_bucket: durationBucket(duration),
     information_density: informationDensity(duration, contentTypes),
-    listenability: ambient ? "very_high" : profile.listenability,
-    listenability_score: ordinalScore(ambient ? "very_high" : profile.listenability),
-    visual_dependency: ambient ? "very_low" : profile.visualDependency,
+    listenability: audioLike ? "very_high" : profile.listenability,
+    listenability_score: ordinalScore(audioLike ? "very_high" : profile.listenability),
+    visual_dependency: audioLike ? "very_low" : profile.visualDependency,
     emotional_intensity: ambient ? "low" : profile.emotionalIntensity,
     pace: inferPace(duration, text),
     suitable_scenes: [],
@@ -133,10 +157,17 @@ export function createAiTags(rawVideo, category = resolveVideoCategory(rawVideo)
       version: TAGGER_VERSION,
       confidence: isPopular ? 0.78 : 0.6,
       needs_llm_enrichment: true,
+      ...(declaredAudio ? {
+        critical_evidence: {
+          policy: "public-metadata-declared-audio-v1",
+          fields: ["listenability", "visual_dependency"],
+          basis: declaredAmbientAudio ? "explicit_ambient_audio" : "explicit_spoken_audio"
+        }
+      } : {}),
       field_confidence: fieldConfidence
     }
   };
-  aiTags.suitable_scenes = inferScenes(aiTags);
+  aiTags.suitable_scenes = inferScenes(aiTags, duration, sceneCards);
   return aiTags;
 }
 
@@ -202,19 +233,47 @@ function inferPace(duration, text) {
   return "steady";
 }
 
-function inferScenes(tags) {
-  const scenes = [];
-  if (["high", "very_high"].includes(tags.listenability) && ["very_low", "low"].includes(tags.visual_dependency)) {
-    scenes.push("scene_commute", "scene_radio_talk");
-  }
-  if (["low", "medium"].includes(tags.emotional_intensity) && tags.visual_dependency !== "very_high") scenes.push("scene_sleep");
-  const focusAmbient = tags.content_types.includes("环境音")
-    || tags.topics.some((topic) => ["白噪音", "环境音", "氛围音乐"].includes(topic));
-  if (focusAmbient
-    && ["high", "very_high"].includes(tags.listenability)
-    && ["very_low", "low"].includes(tags.visual_dependency)
-    && ["very_low", "low"].includes(tags.information_density)) scenes.push("scene_focus");
-  return unique(scenes);
+function inferScenes(tags, durationSeconds, sceneCards) {
+  if (!Array.isArray(sceneCards) || sceneCards.length === 0) return [];
+  return unique(sceneCards.filter((scene) => sceneMatchesTags(scene, tags, durationSeconds))
+    .map((scene) => scene.scene_id)
+    .filter(Boolean));
+}
+
+function sceneMatchesTags(scene, tags, durationSeconds) {
+  const preferences = scene?.preferences ?? {};
+  const constraints = scene?.hard_constraints ?? {};
+  const durationMinutes = durationSeconds / 60;
+  const duration = preferences.duration_minutes ?? {};
+  if (Number.isFinite(duration.min) && durationMinutes < duration.min) return false;
+  if (Number.isFinite(duration.max) && durationMinutes > duration.max) return false;
+  if (below(tags.listenability, preferences.minimum_listenability)) return false;
+  if (above(tags.visual_dependency, preferences.maximum_visual_dependency)) return false;
+  if (above(tags.emotional_intensity, preferences.maximum_emotional_intensity)) return false;
+  if (hasOverlap(tags.topics, constraints.excluded_topics)) return false;
+  if (hasOverlap(tags.content_types, constraints.excluded_content_types)) return false;
+  const preferredTopics = positiveKeys(preferences.topics);
+  const preferredContentTypes = positiveKeys(preferences.content_types);
+  return hasOverlap(tags.topics, preferredTopics) || hasOverlap(tags.content_types, preferredContentTypes);
+}
+
+function below(actual, minimum) {
+  if (!minimum) return false;
+  return ORDINAL_LEVELS.indexOf(actual) < ORDINAL_LEVELS.indexOf(minimum);
+}
+
+function above(actual, maximum) {
+  if (!maximum) return false;
+  return ORDINAL_LEVELS.indexOf(actual) > ORDINAL_LEVELS.indexOf(maximum);
+}
+
+function positiveKeys(weights = {}) {
+  return Object.entries(weights).filter(([, weight]) => Number(weight) > 0).map(([value]) => value);
+}
+
+function hasOverlap(left = [], right = []) {
+  const values = new Set(right);
+  return left.some((value) => values.has(value));
 }
 
 function createSummary(title, tags) {

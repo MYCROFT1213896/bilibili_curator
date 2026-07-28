@@ -60,7 +60,7 @@ function 94.15%
 
 ## 阶段 B 原移交要求
 
-Hermes 按 `docs/HERMES_SKILL_INTEGRATION.md`：
+Hermes 当时的阶段 B 原移交要求如下：
 
 1. 用隔离目录完成一次冒烟。
 2. 在正式目录运行 5 次技术影子，覆盖四场景。

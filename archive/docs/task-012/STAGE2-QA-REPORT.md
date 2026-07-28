@@ -78,4 +78,4 @@ node tools/hermes-contract-smoke.mjs
 npm run test:task012-stage2
 ```
 
-冒烟 JSON 的 `passed` 和七项 `checks` 必须全部为 `true`，专项测试必须全部通过。确认命令没有要求真实密钥或个人数据，也没有修改 `data/`、正式反馈状态或正式 Hermes 账本。完整解释见 `docs/HERMES_SKILL_INTEGRATION.md`。
+冒烟 JSON 的 `passed` 和七项 `checks` 必须全部为 `true`，专项测试必须全部通过。确认命令没有要求真实密钥或个人数据，也没有修改 `data/`、正式反馈状态或正式 Hermes 账本。本报告保留该阶段的完整验收边界。

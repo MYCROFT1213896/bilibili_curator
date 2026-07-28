@@ -1,24 +1,30 @@
-# TASK-014 真实数据授权与 BehaviorEvidenceBatch 规格
+# 真实数据授权与画像证据规格
 
-**状态**：阶段 B 已完成真实授权、首批证据和 Hermes 初始画像影子预览；等待产品负责人确认画像内容。
+**状态**：TASK-014 已验收；本文描述当前生产链路。
 
-## 目标
+## 目标与边界
 
-让规则负责数据治理，让 Hermes 负责语义归纳：
+当前画像链路遵循：
 
 ```text
 用户明确授权的本机来源
-→ 进程内解析、去重、异常修复、真实分布校准
-→ 只保存精选 BehaviorEvidenceBatch
-→ Hermes Profile Curator
-→ ProfilePatch 校验、预览、确认、版本化提交与撤销
+→ 本地白名单提取、校验、去重和最小化保存
+→ BehaviorEvidenceBatch
+→ Hermes 并发逐条保守过滤
+→ 私有、可续跑的 FilterLedger
+→ 保留事实的单次画像
+→ InitialProfileInsight 影子预览
 ```
 
-原始导出文件不会复制到 `.runtime`；Hermes 不直接读取未经清洗的完整历史。
+原始导出文件不复制到 `.runtime`，Hermes 不直接读取未经清洗的完整历史。
+规则只处理授权、结构、时区、值域、引用和持久化安全；兴趣、噪声和不确定性
+的语义判断由 Hermes 完成。
 
-## 授权记录
+## 授权
 
-模板位于 `config/data-authorization.template.json`。支持来源：
+模板：`config/data-authorization.template.json`。
+
+允许的来源：
 
 - `watch_history`
 - `favorites`
@@ -26,121 +32,155 @@
 - `likes`
 - `project_feedback`
 
-交给 Hermes 的字段固定为最小白名单：
+允许交给 Hermes 的最小字段包括：匿名证据 ID、公开内容 ID、标题、UP 主、
+分区、观看时间、时长、观看秒数、完成比例、重复次数、项目内显式反馈、
+最小统计和公开关注关系。Cookie、Token、UID、私信、原始链接和敏感属性均
+不在白名单内。
 
-- 匿名证据 ID、来源和公开内容 ID；
-- 公开标题、UP 主、分区；
-- 完成度分档，不提供精确进度；
-- 明确互动、粗粒度新旧区间、重复次数；
-- 入选原因、证据强度和规则置信度。
-
-授权必须包含画像范围、来源、字段、四类保留期、公开视频证据权限、开始/到期时间和目的。任何新增来源或扩大字段都会被校验器拒绝，必须形成新授权。
-
-配置授权需要确认词：
+授权必须绑定画像、来源、字段、目的、开始/到期时间、保留期和公开视频证据
+权限。扩大字段或新增来源必须重新授权。当前真实授权回执位于被 Git 忽略的
+`.runtime/production/data-authorization.json`，权限为 `0600`。
 
 ```bash
+# 校验和配置
+npm run data-readiness -- authorization validate --input-file <授权 JSON>
 npm run data-readiness -- authorization configure \
-  --input-file <填写后的授权 JSON> \
+  --input-file <授权 JSON> \
   --confirm AUTHORIZE_CURATOR_DATA_USE
+
+# 查看或撤销
+npm run data-readiness -- authorization status
+npm run data-readiness -- authorization revoke \
+  --confirm REVOKE_CURATOR_DATA_USE
 ```
 
-产品负责人已于 2026-07-25 批准 `profile_real_user` 的五类来源、0/30/180/365 天保留边界和三类公开视频证据权限。授权回执存放在被 Git 忽略的 `.runtime/production/data-authorization.json`，权限为 `0600`，默认一年后到期并可随时撤销；回执 ID 不写入仓库。
+撤销后立即停止生成新证据。已有证据遵守授权中的保留期，也可先预览后以
+`DELETE_CURATOR_PROFILE_EVIDENCE` 删除指定画像数据。
 
-撤销授权需要确认词 `REVOKE_CURATOR_DATA_USE`。撤销后新证据生成立即停止；已有证据按保留期处理，也可以先预览再用 `DELETE_CURATOR_PROFILE_EVIDENCE` 删除指定画像的证据包。
+## BehaviorEvidenceBatch
 
-## 行为筛选
+本地代码负责：
 
-策略版本为 `task-014-behavior-evidence-v1`。
+- 读取已授权的观看历史和关注列表 JSON；
+- 去重并提取白名单字段；
+- 从 Unix 秒生成 UTC `watched_at`，并按声明时区生成 `watched_date`；
+- 保留未知观看进度，不把未知改造成零；
+- 生成事件数、内容数、观看时长、分区、创作者和每日事件计数；
+- 校验批次、画像 ID、时区和引用一致性。
 
-- 强信号：收藏、点赞、投币、关注、重复消费、高完成度、明确正负反馈或场景反馈。
-- 中等信号：相对个人真实分布属于正常完成、重复但强度不足的记录。
-- 弱信号：短暂试播、无互动且完成度很低、来源含糊的孤立行为。
-- 无效信号：重复事件、缺少公开内容信息、进度明显超过时长等异常记录。
-
-完成度阈值先使用本批观看记录的中位数和上四分位数校准，再限制在保守范围内。低完成度只会被标为弱或中等证据，不会自动转成“不喜欢”。
-
-每批最多给 Hermes 80 条精选证据。逐条记录不包含精确观看时间、精确完成比例、原始链接、Cookie、Token、UID、私信、评论或弹幕。
-
-## CLI
+`watched_at` 的 `.000Z` 只表示 Unix 秒被格式化为 ISO，不代表掌握毫秒精度。
+旧批次可只有 `watched_date`，但不得补造具体时刻。代码不生成峰值标签、
+稳定分数、偏好权重或负面偏好。
 
 ```bash
-# 只读查看授权状态
-npm run data-readiness -- authorization status
-
-# 只校验，不写入
-npm run data-readiness -- authorization validate --input-file <授权 JSON>
-
-# 有效授权后，从本轮 JSON 生成证据包；原始输入不落盘
+# 从单个输入文件准备
 npm run data-readiness -- evidence prepare --input-file <输入 JSON>
 
-# 查看去标识索引或单批内容
+# 或只读本机来源文件
+npm run data-readiness -- evidence prepare \
+  --watch-history-file <观看历史 JSON> \
+  --follows-file <关注列表 JSON> \
+  --profile-id <profile_id>
+
+# 检查和删除
 npm run data-readiness -- evidence list
 npm run data-readiness -- evidence inspect --batch-id <batch_id>
-
-# 删除前预览
 npm run data-readiness -- evidence delete-preview --profile-id <profile_id>
+```
 
-# 用精选证据生成 Hermes 初始画像影子预览
-npm run profile-preview -- run \
+## Phase E 过滤
+
+Stage 0 按观看时间升序切片，默认目标 200 条、硬上限 240 条，并优先使用
+至少 30 分钟的会话间隔。每行使用短 `row_key` 对齐，边界上下文只帮助判断，
+不形成额外决策。
+
+Stage 1 由 Hermes 逐条返回：
+
+| 动作 | 含义 | 下游用途 |
+|---|---|---|
+| `keep_core` | 明确有分析价值 | 可支撑全部画像判断 |
+| `keep_uncertain` | 字段不足或证据冲突 | 保留，不能单独支撑稳定兴趣 |
+| `keep_transient` | 疑似短期关注 | 保留，只作近期或不确定上下文 |
+| `discard_high_confidence` | 可观察字段直接支持低参与 | 不进入画像语义 |
+
+过滤不等于“用户不喜欢”。现有数据没有播放来源、搜索日志、前后台状态或
+助眠场景，因此不得把动作解释成自动播放、搜索、后台播放、助眠或厌恶。
+
+多个切片默认最多 3 路并发，允许 `1–4`。每个成功切片仍经单一提交队列
+原子写入账本；失败后保留已完成切片，重跑只补未完成部分。模型、provider、
+输入哈希、提示版本和切片策略必须完全一致才能续跑。
+
+```bash
+npm run profile-preview -- filter \
   --batch-id <batch_id> \
+  --model <model> \
+  --provider <provider> \
+  --concurrency 3 \
+  --resume true \
   --confirm SEND_CURATOR_EVIDENCE_TO_HERMES
 
-# 查看去原始证据化的画像预览摘要
+npm run profile-preview -- filter-inspect --batch-id <batch_id>
+```
+
+账本位于 `.runtime/production/filter-ledgers/`，目录/文件权限为 `0700/0600`。
+它保存绑定信息、逐条动作、计数、调用耗时和校验摘要，不保存标题、UP 主、
+完整提示或隐藏推理。
+
+## 过滤后单次画像
+
+只有完整账本可进入 Stage 2：
+
+```bash
+npm run profile-preview -- run-filtered \
+  --batch-id <batch_id> \
+  --model <model> \
+  --provider <provider> \
+  --confirm SEND_CURATOR_EVIDENCE_TO_HERMES
+```
+
+输入包含三种严格隔离的统计：
+
+- `source_population_summary`：只证明原始覆盖和时间边界，不支撑兴趣；
+- `population_summary`：`keep_core + keep_uncertain + keep_transient`；
+- `core_population_summary`：只包含 `keep_core`，稳定结论应优先依赖它。
+
+Hermes 输出六维 `InitialProfileInsight` 草案；本地代码校验 Schema、值域、
+结构化引用、时区和已知创作者/场景，再保存为 `ready` 影子预览。失败时继续
+使用上一份有效画像，不能自动切换到另一条画像算法。已淘汰的单次全量实验和
+MapReduce 实验已移出生产入口，退役说明见
+[`archive/code/task-014-map-reduce/`](../../archive/code/task-014-map-reduce/README.md)。
+
+```bash
 npm run profile-preview -- inspect \
   --profile-id <profile_id> \
   --batch-id <batch_id>
 
-# 删除画像预览前先查看范围，再使用专用确认词
 npm run profile-preview -- delete-preview --profile-id <profile_id>
 npm run profile-preview -- delete \
   --profile-id <profile_id> \
   --confirm DELETE_CURATOR_PROFILE_PREVIEWS
 ```
 
-`evidence prepare` 的输入结构：
+## 初始化、设置与生产连接
 
-```json
-{
-  "profile_id": "profile_real_user",
-  "sources": {
-    "watch_history": [],
-    "favorites": [],
-    "follows": [],
-    "likes": [],
-    "project_feedback": []
-  }
-}
+合法 `ready` 预览默认可供推荐上下文使用，但正式写入仍要求部署闸门、旧版本
+快照和撤销能力。画像设置页只监听 `127.0.0.1`：
+
+```bash
+npm run profile-settings -- --profile-id <profile_id>
 ```
 
-只有授权中启用且本次实际非空的来源可以进入处理。
+生产 `recommend start` 可接收合法 `profile_evidence_batch`。生产 adapter
+只挂载已校验的画像摘要；终选优先读取用户手动自然语言偏好和 Hermes 的
+`overall_summary`。详细过滤契约见
+[`profile-pipeline-v2.md`](profile-pipeline-v2.md)，生产门面见
+[`production-runtime.md`](production-runtime.md)。
 
-## 与生产门面的连接
+## 失败与删除
 
-`recommend start` 新增可选字段 `profile_evidence_batch`。生产门面会：
-
-1. 校验批次 Schema、安全字段和画像 ID；
-2. 生成一项可审计的聚合引用；
-3. 把逐条精选证据和最小画像摘要交给 Profile Curator；
-4. 继续沿用原有 ProfilePatch、人工覆盖、限幅、版本漂移、正式闸门和撤销保护。
-
-版本已更新为：
-
-- 生产运行时：`task-014-production-runtime-v2`
-- 生产 adapter：`task-014-production-adapters-v2`
-- Profile Curator 提示词：`task-014-profile-curator-v2`
-
-旧的 `profile_evidence_summaries` 输入继续兼容。
-
-## 阶段 B 实际结果
-
-- 只读使用旧项目附件中的 1278 条真实观看记录，没有修改或复制旧主工作目录文件；当前没有可用的真实收藏、关注、独立点赞或项目反馈导出。
-- 规则按 1199 条可计算完成度记录校准，中位完成度约 `0.097`，高完成阈值为 `0.6`；最终保留 80 条强证据。1024 条弱信号只被排除，不形成负向偏好。
-- Hermes 第一次输出因未来时间戳被拒，第二次因错误使用单条证据 ID 和创作者值类型被拒；第三次产生 8 项合法操作并通过全部契约校验。
-- 合法预览只写入 `.runtime/production/profile-previews/` 的 `0600` 文件，状态为 `awaiting_product_review`，不会写正式 `data/user-profiles.json`。
-- 三次 Hermes 一次性会话均已精确删除；后续预览工具会用本次会话 ID 自动清理 Hermes 会话副本。
-
-## 尚未完成
-
-- 产品负责人尚未确认初始画像预览。
-- 画像正式初始化、增量游标、正式画像撤销和 Hermes memory 投影尚未实机验证。
-- 真实内容复审、复审缓存和四场景各至少 5 条供给尚未完成。
+- 授权无效：不读取来源、不生成证据；
+- 过滤调用或契约失败：保存已完成切片，不生成新画像；
+- 账本损坏或绑定漂移：拒绝续跑或进入 Stage 2；
+- Stage 2 失败：保留上一份有效画像；
+- 正式写入闸门关闭：只生成影子预览；
+- 删除证据：按确认词执行，并级联清理同画像的过滤账本。

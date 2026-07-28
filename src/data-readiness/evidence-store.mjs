@@ -67,7 +67,8 @@ export class BehaviorEvidenceStore {
           batch_id: batch.batch_id,
           profile_id: batch.profile_id,
           generated_at: batch.generated_at,
-          selected_count: batch.summary.selected_count
+          evidence_count: batch.evidence.length,
+          follow_relationship_count: batch.creator_relationships?.length ?? 0
         });
       } catch (error) {
         values.push({ batch_id: name.slice(0, -5), status: "corrupt", error_code: error.code });

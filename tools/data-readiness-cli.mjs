@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   BehaviorEvidenceStore,
+  FilterLedgerStore,
   buildBehaviorEvidenceBatch,
   configureDataAuthorization,
   createAuthorizationTemplate,
@@ -22,6 +23,7 @@ const authorizationPath = resolve(
     ?? join(runtimeDirectory, "data-authorization.json")
 );
 const evidenceStore = new BehaviorEvidenceStore(join(runtimeDirectory, "evidence"));
+const filterLedgerStore = new FilterLedgerStore(join(runtimeDirectory, "filter-ledgers"));
 
 try {
   const output = await main(process.argv.slice(2));
@@ -77,14 +79,42 @@ async function main(argv) {
   if (domain === "evidence" && action === "prepare") {
     const loaded = await loadDataAuthorization(authorizationPath);
     if (!loaded.active) throw cliError("DATA_AUTHORIZATION_INACTIVE", "没有有效的真实数据授权");
-    const input = await readInput(args);
+    const hasLocalSourceFiles = Boolean(
+      args["watch-history-file"] || args["follows-file"]
+    );
+    const input = hasLocalSourceFiles
+      ? {
+          profile_id: requiredArg(args, "profile-id"),
+          sources: {
+            ...(args["watch-history-file"]
+              ? { watch_history: await readJsonFile(args["watch-history-file"], "观看历史") }
+              : {}),
+            ...(args["follows-file"]
+              ? { follows: await readJsonFile(args["follows-file"], "关注列表") }
+              : {})
+          }
+        }
+      : await readInput(args);
     const batch = buildBehaviorEvidenceBatch({
       profileId: input.profile_id,
       sources: input.sources,
       authorization: loaded.receipt
     });
     const saved = await evidenceStore.write(batch);
-    return { path: saved.path, batch };
+    return {
+      path: saved.path,
+      batch_id: batch.batch_id,
+      profile_id: batch.profile_id,
+      summary: {
+        input_count: batch.summary.input_count,
+        valid_event_count: batch.summary.valid_event_count,
+        unique_content_count: batch.summary.population.unique_content_count,
+        known_completion_count: batch.summary.population.known_completion_count,
+        total_watched_hours: batch.summary.population.total_watched_hours,
+        follow_relationship_count: batch.creator_relationships.length,
+        source_counts: batch.summary.source_counts
+      }
+    };
   }
   if (domain === "evidence" && action === "inspect") {
     return { batch: await evidenceStore.read(requiredArg(args, "batch-id")) };
@@ -93,12 +123,24 @@ async function main(argv) {
     return { batches: await evidenceStore.list() };
   }
   if (domain === "evidence" && action === "delete-preview") {
-    return evidenceStore.deletionPreview(requiredArg(args, "profile-id"));
+    const profileId = requiredArg(args, "profile-id");
+    const [evidence, filterLedgers] = await Promise.all([
+      evidenceStore.deletionPreview(profileId),
+      filterLedgerStore.deletionPreview(profileId)
+    ]);
+    return {
+      ...evidence,
+      related_filter_ledgers: filterLedgers
+    };
   }
   if (domain === "evidence" && action === "delete") {
-    return evidenceStore.deleteForProfile(requiredArg(args, "profile-id"), {
-      confirm: requiredArg(args, "confirm")
+    const profileId = requiredArg(args, "profile-id");
+    const confirm = requiredArg(args, "confirm");
+    const filterLedgers = await filterLedgerStore.deleteForProfile(profileId, {
+      confirm
     });
+    const evidence = await evidenceStore.deleteForProfile(profileId, { confirm });
+    return { ...evidence, related_filter_ledgers: filterLedgers };
   }
   throw cliError("UNKNOWN_COMMAND", `不支持的命令：${[domain, action].filter(Boolean).join(" ")}`);
 }
@@ -112,7 +154,7 @@ function help() {
       "authorization status": "查看当前授权状态",
       "authorization configure": "写入授权配置，必须带显式确认词",
       "authorization revoke": "撤销授权，必须带显式确认词",
-      "evidence prepare": "在有效授权下，从 JSON 输入生成并保存精选 BehaviorEvidenceBatch",
+      "evidence prepare": "在有效授权下生成 BehaviorEvidenceBatch；可同时使用 --watch-history-file、--follows-file 与 --profile-id",
       "evidence inspect": "按 --batch-id 查看证据包",
       "evidence list": "列出证据包的去标识摘要",
       "evidence delete-preview": "按 --profile-id 预览将删除的证据包",
@@ -134,6 +176,18 @@ async function readInput(args) {
     return JSON.parse(raw);
   } catch (error) {
     throw cliError("INVALID_JSON", `输入不是合法 JSON：${error.message}`);
+  }
+}
+
+async function readJsonFile(path, label = "本地来源") {
+  const raw = await readFile(resolve(path), "utf8");
+  if (Buffer.byteLength(raw, "utf8") > 32 * 1_048_576) {
+    throw cliError("INPUT_TOO_LARGE", `${label} JSON 超过 32 MiB 限制`);
+  }
+  try {
+    return JSON.parse(raw);
+  } catch (error) {
+    throw cliError("INVALID_JSON", `${label}文件不是合法 JSON：${error.message}`);
   }
 }
 

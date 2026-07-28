@@ -161,7 +161,7 @@ function llmResult(videoId) {
     video_id: videoId,
     topics: ["科技"], content_types: ["知识讲解"], creator_styles: ["平实叙述"],
     information_density: "medium", listenability: "medium", visual_dependency: "medium",
-    emotional_intensity: "low", pace: "steady", suitable_scenes: ["scene_commute"],
+    emotional_intensity: "low", pace: "steady", suitable_scenes: [],
     field_confidence: {
       topics: "known", content_types: "low_confidence", creator_styles: "low_confidence",
       information_density: "low_confidence", listenability: "low_confidence", visual_dependency: "low_confidence",

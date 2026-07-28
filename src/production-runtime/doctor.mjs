@@ -32,9 +32,6 @@ export async function runProductionDoctor(runtime) {
   warnings.push(...checks.version.warnings);
 
   checks.git = await inspectGit(runtime.rootDirectory);
-  if (!checks.git.task012_baseline_present) {
-    errors.push({ code: "TASK012_BASELINE_MISSING" });
-  }
   if (checks.git.dirty) warnings.push({ code: "WORKTREE_DIRTY" });
 
   checks.data = await inspectData(runtime);
@@ -209,20 +206,10 @@ async function inspectGit(rootDirectory) {
   const branch = await execText("git", ["branch", "--show-current"], rootDirectory);
   const commit = await execText("git", ["rev-parse", "HEAD"], rootDirectory);
   const status = await execText("git", ["status", "--short"], rootDirectory);
-  let baselinePresent = true;
-  try {
-    await execFileAsync("git", ["merge-base", "--is-ancestor", "2baf3d9", "HEAD"], {
-      cwd: rootDirectory
-    });
-  } catch {
-    baselinePresent = false;
-  }
   return {
     branch,
     commit,
-    dirty: Boolean(status.trim()),
-    task012_baseline_commit: "2baf3d9",
-    task012_baseline_present: baselinePresent
+    dirty: Boolean(status.trim())
   };
 }
 

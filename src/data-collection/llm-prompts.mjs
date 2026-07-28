@@ -2,7 +2,6 @@ import { CONTENT_TYPES, CREATOR_STYLES, TAXONOMY, TOPICS } from "../recommendati
 import { ORDINAL_LEVELS, TAG_CONFIDENCE_STATUSES } from "../recommendation-core/schema.mjs";
 
 const PACE_VALUES = Object.freeze(["relaxed", "steady", "fast"]);
-export const DEFAULT_SCENE_VALUES = Object.freeze(["scene_commute", "scene_sleep", "scene_focus", "scene_radio_talk"]);
 
 export function buildVideoTaggingRequest(videos, sceneCards = []) {
   if (!Array.isArray(videos) || videos.length === 0) throw new TypeError("videos 必须是非空数组");
@@ -37,7 +36,7 @@ export function buildUserProfileRequest(userData) {
   };
 }
 
-export function videoTaggingSchema(sceneIds = DEFAULT_SCENE_VALUES) {
+export function videoTaggingSchema(sceneIds = []) {
   const confidenceProperties = Object.fromEntries([
     "topics", "content_types", "creator_styles", "information_density", "listenability",
     "visual_dependency", "emotional_intensity", "pace", "suitable_scenes"
@@ -128,21 +127,21 @@ function videoTaggingInstructions(sceneCards) {
     "内容类型规则：微电影/短片是故事叙述而非高能混剪；软件安装修复是教程，涉及解决流程时加方法论；评测/深度体验是深度分析；解释原因、性格或原理是知识讲解；纯音乐/白噪音/ASMR背景声优先环境音。",
     "创作者风格规则：教程/评测/知识内容通常严谨理性，明确数据证据再加数据驱动；纪录片/历史/故事是叙事沉浸；微电影或强画面创作加视觉表达；搞笑吐槽用幽默吐槽，快节奏舞台/游戏可加节奏明快；治愈背景音用温和陪伴。",
     "属性规则：教程、软件操作、烹饪和游戏实况通常依赖画面；短视频不等于低画面依赖或低信息密度。纯背景音应 very_low 信息、very_high 可听、very_low 画面依赖。",
-    "模式规则：ASMR/治愈吃播通常 very_low 信息、high 可听、medium 画面依赖、relaxed、温和陪伴，可适配 scene_sleep；游戏搞笑高光通常游戏实况+幽默吐槽、low 可听、very_high 画面依赖、fast，不适配任何场景。",
+    "模式规则：ASMR/治愈吃播通常 very_low 信息、high 可听、medium 画面依赖、relaxed、温和陪伴；游戏搞笑高光通常游戏实况+幽默吐槽、low 可听、very_high 画面依赖、fast。",
     "模式规则：均线/战法/操作策略属于教程+方法论，图表使画面依赖 high；相机/耳机/芯片等知识或体验属于科技+数码+知识科普/深度分析，通常严谨理性且画面依赖 high。",
     "模式规则：AI COVER/翻唱属于音乐表演+创作；人物冲突并以“不料/没想到/竟然”反转的短剧情通常是影视+娱乐+搞笑、影视解说+幽默吐槽；历史人物名句或事迹优先人物+历史+人文、故事叙述。",
-    "模式规则：[中配]/[熟肉]的自然、历史或军机题材长视频通常是纪录片解说+知识讲解、叙事沉浸；即使依赖部分画面，只要主体是稳定解说仍可适配 scene_commute。",
-    "scene_focus 是工作时的低干扰背景音，只适合白噪音、环境音、氛围音乐等低信息、高可听、低画面依赖内容，不适合教程或科技深度内容。",
-    "scene_sleep 只收低刺激、慢节奏、可闭眼听的内容；scene_commute 要可主要靠听理解；scene_radio_talk 要稳定人声且低画面依赖。证据不足时 suitable_scenes=[]，不要为了覆盖场景而强行匹配。",
+    "模式规则：[中配]/[熟肉]的自然、历史或军机题材长视频通常是纪录片解说+知识讲解、叙事沉浸。",
+    "suitable_scenes 只能从“当前场景定义”逐项判断并返回其中的 scene_id；不得依赖任何内置场景名称或预设 ID。",
+    "必须同时满足场景时长、最低可听性、最高画面依赖、最高情绪强度、排除项与正向语义偏好；证据不足或当前未传入场景时返回 suitable_scenes=[]。",
     "每个字段独立报告 known / low_confidence / unknown；标题证据不足时不得统一报 known。",
     "reasoning 只写可核查的短理由，不输出隐藏思维过程。",
     `当前场景定义：${JSON.stringify(scenes)}`,
-    "示例1：标题“雨声白噪音 3小时专注学习” → topics=[白噪音,环境音]，content_types=[环境音]，scene_focus。",
+    "示例1：标题“雨声白噪音 3小时专注学习” → topics=[白噪音,环境音]，content_types=[环境音]；仅在当前场景定义的偏好和约束匹配时填写其 scene_id。",
     "示例2（黄金集关键反例）：标题“这波躺赢了” → topics=[娱乐,搞笑]，content_types=[幽默吐槽]，creator_styles=[幽默吐槽,节奏明快]，information_density=very_low，listenability=low，visual_dependency=high，emotional_intensity=high，pace=fast，suitable_scenes=[]；不得标科技或工作流。",
-    "示例3：标题“AI Agent 从零入门教程” → topics=[AI,科技]，content_types=[教程]，creator_styles=[严谨理性]，高信息、高画面依赖，不适合 scene_focus。",
+    "示例3：标题“AI Agent 从零入门教程” → topics=[AI,科技]，content_types=[教程]，creator_styles=[严谨理性]，高信息、高画面依赖。",
     "示例4：标题“城市里的最后一班车｜微电影” → topics=[影视,故事]，content_types=[故事叙述]，creator_styles=[叙事沉浸,视觉表达]，very_high 画面依赖，suitable_scenes=[]。",
     "示例5：标题“电脑组件安装失败修复指南” → topics=[科技,工作流]，content_types=[教程,方法论]，creator_styles=[严谨理性]，高画面依赖，suitable_scenes=[]。",
-    "示例6：标题“战斗机如何改变现代空战｜纪录片” → topics=[历史,科技]，content_types=[纪录片解说,知识讲解]，creator_styles=[叙事沉浸,严谨理性]，可适配 scene_commute。"
+    "示例6：标题“战斗机如何改变现代空战｜纪录片” → topics=[历史,科技]，content_types=[纪录片解说,知识讲解]，creator_styles=[叙事沉浸,严谨理性]。"
   ].join("\n");
 }
 
@@ -170,11 +169,12 @@ function sceneValues(sceneCards) {
   const values = sceneCards
     .map((scene) => String(scene?.scene_id ?? "").trim())
     .filter(Boolean);
-  return Object.freeze([...new Set(values.length ? values : DEFAULT_SCENE_VALUES)]);
+  return Object.freeze([...new Set(values)]);
 }
 
 function stringArray(values, minItems, maxItems) {
-  return { type: "array", minItems, maxItems, uniqueItems: true, items: { type: "string", enum: values } };
+  const items = values.length > 0 ? { type: "string", enum: values } : { type: "string" };
+  return { type: "array", minItems, maxItems, uniqueItems: true, items };
 }
 
 function weightedVocabulary(values, minItems, maxItems) {

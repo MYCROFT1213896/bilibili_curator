@@ -10,10 +10,12 @@ import {
   buildSceneCompilationRequest,
   detectExplicitScreenConstraint,
   resolveSceneCompilation,
+  SCENE_COMPILER_PROFILE_SUMMARY_MAX_CHARS,
   sceneSpecToSceneCard,
   validateSceneCompilationOutput,
   validateSceneCompilationRequest
 } from "../src/scene-compiler/index.mjs";
+import { PROFILE_SUMMARY_MAX_CHARS } from "../src/harness/profile-summary.mjs";
 import {
   DEFAULT_USER_PROFILE,
   ELIGIBILITY_MODES,
@@ -62,6 +64,17 @@ test("只把简单描述、最小画像摘要、固定模板和合法词表交�
     () => makeRequest({ userDescription: "帮我通勤时听，Cookie=SESSDATA-secret" }),
     /禁止字段/
   );
+});
+
+test("终选画像摘要上限与装配链路同为 800，超过 400 的摘要可正常编译", () => {
+  assert.equal(PROFILE_SUMMARY_MAX_CHARS, 800);
+  assert.equal(SCENE_COMPILER_PROFILE_SUMMARY_MAX_CHARS, PROFILE_SUMMARY_MAX_CHARS);
+  const profileSummary = "优先推荐可靠的深度内容。".repeat(40);
+  assert.ok(Array.from(profileSummary).length > 400);
+  assert.ok(Array.from(profileSummary).length <= 800);
+  const request = makeRequest({ profileSummary });
+  assert.equal(request.hermes_input.profile_summary.summary, profileSummary);
+  assert.deepEqual(validateSceneCompilationRequest(request), []);
 });
 
 test("屏幕条件只识别明确表述，没有说明时返回 null", () => {

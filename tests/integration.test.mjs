@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { buildIntelligentPool } from "../src/data-collection/content-pool-builder.mjs";
-import { createDailyCronEntry, DAILY_UPDATE_CRON, DAILY_UPDATE_TIMEZONE } from "../src/data-collection/scheduler.mjs";
 import { ELIGIBILITY_MODES, recommendForScene } from "../src/recommendation-core/recommender.mjs";
 import { inspectContentPool } from "../src/recommendation-core/schema.mjs";
 import { FakeBilibiliClient } from "./helpers/fake-bilibili.mjs";
@@ -40,13 +39,4 @@ test("画像 avoidance 会从分区采集计划中排除游戏和娱乐", async 
   assert.ok(!firstPageTids.includes(5));
   assert.ok(!firstPageTids.includes(119));
   assert.ok(pool.collection_summary.plan.every((entry) => ![4, 5, 119].includes(entry.tid)));
-});
-
-test("每日更新安排为北京时间 15:00 且适配带空格路径", () => {
-  assert.equal(DAILY_UPDATE_CRON, "0 15 * * *");
-  assert.equal(DAILY_UPDATE_TIMEZONE, "Asia/Shanghai");
-  const entry = createDailyCronEntry("/tmp/B站 策展");
-  assert.match(entry, /^0 15 \* \* \*/);
-  assert.match(entry, /cd '\/tmp\/B站 策展'/);
-  assert.match(entry, /scripts\/update-content-pool\.mjs/);
 });

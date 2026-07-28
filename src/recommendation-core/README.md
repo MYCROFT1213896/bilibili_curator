@@ -1,6 +1,6 @@
 # 推荐核心
 
-本目录提供无外部依赖的规则推荐实现，当前读取 mock 内容池、User Profile、Scene Card 和 profile 级反馈状态。
+本目录提供无外部依赖的确定性资格、基础打分、反馈状态和故障回退。生产调用方是 `ProductionRuntime` 与 `joint-curation`，不再提供独立 Demo CLI。
 
 ## 当前流程
 
@@ -9,7 +9,7 @@ schema 校验 -> 排除过期/失效 -> 去重 -> 硬约束过滤
 -> 用户与场景评分 -> 生命周期和反馈修正 -> Top 20 -> 规则 Top 1
 ```
 
-当前不调用 LLM，也不读取真实 B 站数据。未来如接入模型或真实采集，必须另立任务评审。
+本目录本身不调用 LLM；它消费上游已经校验的结构化内容池、画像和 Scene Card。
 
 ## 核心接口
 
@@ -20,9 +20,9 @@ recordRecommendation(state, { profileId, sceneId, video })
 recordPlayback(state, { profileId, video })
 ```
 
-`recommendForScene` 返回 Top 1、Top 20、清洗诊断和 `breakdown`。反馈状态的 `profile_id` 必须与画像一致，否则立即报错。
+`recommendForScene` 返回确定性候选、清洗诊断和可选合法快照。反馈状态的 `profile_id` 必须与画像一致，否则立即报错。
 
-资格策略默认使用 `realtime-hard-v2`：场景时长、排除主题/类型、最低质量，以及无屏幕场景的可听性、画面依赖和字段置信度都由 `evaluateEligibility` 一次性执行。迁移期可在 `options.eligibilityMode` 传入 `legacy-v1` 复现 TASK-008 旧资格行为；该模式只用于兼容和回滚，不代表满足新硬约束。
+生产资格固定使用 `realtime-hard-v2`：场景时长、排除主题/类型、最低质量，以及无屏幕场景的可听性、画面依赖和字段置信度都由 `evaluateEligibility` 一次性执行。`legacy-v1` 只保留为代码兼容枚举，生产门面和 Skill 不暴露该模式。
 
 ## 反馈语义
 
@@ -38,5 +38,5 @@ recordPlayback(state, { profileId, video })
 
 ```bash
 node --test tests/recommender.test.mjs
-node demo/cli.mjs --profile tech --scene focus
+npm run test:task013
 ```

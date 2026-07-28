@@ -27,11 +27,11 @@ const techProfile = profiles.find((profile) => profile.profile_id === "profile_t
 const radioScene = sceneCards.find((scene) => scene.scene_id === "scene_radio_talk");
 const REFERENCE_TIME = "2026-07-10T10:00:00.000Z";
 
-test("画像摘要对三种真实画像均为 200～400 字且保留高权重主题顺序", () => {
+test("旧式画像摘要对三种真实画像均为 200～800 字且保留高权重主题顺序", () => {
   for (const profile of profiles) {
     const summary = generateProfileSummary(profile);
     assert.ok(countCharacters(summary) >= 200, profile.profile_id);
-    assert.ok(countCharacters(summary) <= 400, profile.profile_id);
+    assert.ok(countCharacters(summary) <= 800, profile.profile_id);
     const topTopics = Object.entries(profile.interest_weights.topics).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([topic]) => topic);
     assert.ok(topTopics.every((topic) => summary.includes(topic)), profile.profile_id);
   }

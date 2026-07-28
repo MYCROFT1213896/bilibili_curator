@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
@@ -20,10 +20,37 @@ test("命令行参数支持 dry-run、no-backup 和 profile", () => {
     dryRun: true,
     noBackup: true,
     profileId: "profile_tech_analyst",
+    shadowOutput: null,
     help: false
   });
+  assert.equal(
+    parseUpdateArgs(["--dry-run", "--shadow-output=.runtime/task017/pool.json"]).shadowOutput,
+    ".runtime/task017/pool.json"
+  );
+  assert.throws(() => parseUpdateArgs(["--shadow-output=.runtime/task017/pool.json"]), /只能与 --dry-run/);
   assert.throws(() => parseUpdateArgs(["--profile="]), /缺少画像 ID/);
   assert.throws(() => parseUpdateArgs(["--unknown"]), /不支持的参数/);
+});
+
+test("dry-run 可写私有影子池但不能越出 .runtime", async () => {
+  const rootDir = await makeProjectFixture();
+  const result = await runUpdate({
+    rootDir,
+    client: new FakeBilibiliClient(),
+    now,
+    dryRun: true,
+    shadowOutput: ".runtime/task017/content-pool.shadow.json"
+  });
+  const shadow = JSON.parse(await readFile(result.shadowPath, "utf8"));
+  assert.equal(shadow.item_count, result.pool.item_count);
+  assert.equal((await stat(result.shadowPath)).mode & 0o777, 0o600);
+  await assert.rejects(() => runUpdate({
+    rootDir,
+    client: new FakeBilibiliClient(),
+    now,
+    dryRun: true,
+    shadowOutput: "data/content-pool.json"
+  }), /必须位于项目 .runtime/);
 });
 
 test("更新后的回归测试不会继承真实模型配置", () => {

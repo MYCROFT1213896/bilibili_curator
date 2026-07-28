@@ -1,0 +1,159 @@
+{
+  "type": "excalidraw",
+  "version": 2,
+  "source": "hermes-agent",
+  "elements": [
+    {
+      "type": "text",
+      "id": "title",
+      "x": 520, "y": 10, "width": 540, "height": 36,
+      "text": "B站策展 Agent 运行架构（Path B 默认路线）",
+      "fontSize": 28, "fontFamily": 1, "originalText": "B站策展 Agent 运行架构（Path B 默认路线）", "autoResize": true
+    },
+
+    {"type": "text","id": "lbl_sources","x": 30,"y": 65,"width": 200,"height": 24,"text": "📥 数据来源","fontSize": 18,"fontFamily": 1,"originalText": "📥 数据来源","autoResize": true,"strokeColor": "#495057"},
+    {"type": "rectangle","id": "box_bili_api","x": 30,"y": 100,"width": 210,"height": 55,"roundness":{"type":3},"backgroundColor":"#a5d8ff","fillStyle":"solid","boundElements":[{"id":"t_bili_api","type":"text"}]},
+    {"type": "text","id": "t_bili_api","x": 35,"y": 110,"width": 200,"height": 36,"text": "B站公开API\n热门 / 分区 / 视频详情","fontSize": 14,"fontFamily": 1,"containerId":"box_bili_api","originalText":"B站公开API\n热门 / 分区 / 视频详情","autoResize": true},
+
+    {"type": "rectangle","id": "box_user_export","x": 30,"y": 180,"width": 210,"height": 55,"roundness":{"type":3},"backgroundColor":"#fff3bf","fillStyle":"solid","boundElements":[{"id":"t_user_export","type":"text"}]},
+    {"type": "text","id": "t_user_export","x": 35,"y": 190,"width": 200,"height": 36,"text": "用户导出数据\n观看历史 / 关注 / 收藏","fontSize": 14,"fontFamily": 1,"containerId":"box_user_export","originalText":"用户导出数据\n观看历史 / 关注 / 收藏","autoResize": true},
+
+    {"type": "text","id": "lbl_collection","x": 310,"y": 65,"width": 200,"height": 24,"text": "⚙️ 采集与内容理解","fontSize": 18,"fontFamily": 1,"originalText": "⚙️ 采集与内容理解","autoResize": true,"strokeColor": "#495057"},
+    {"type": "rectangle","id": "box_api_client","x": 310,"y": 100,"width": 180,"height": 55,"roundness":{"type":3},"backgroundColor":"#d0bfff","fillStyle":"solid","boundElements":[{"id":"t_api_client","type":"text"}]},
+    {"type": "text","id": "t_api_client","x": 315,"y": 110,"width": 170,"height": 36,"text": "API Client\n5s超时 / 3次重试","fontSize": 13,"fontFamily": 1,"containerId":"box_api_client","originalText":"API Client\n5s超时 / 3次重试","autoResize": true},
+
+    {"type": "rectangle","id": "box_planner","x": 520,"y": 100,"width": 180,"height": 55,"roundness":{"type":3},"backgroundColor":"#d0bfff","fillStyle":"solid","boundElements":[{"id":"t_planner","type":"text"}]},
+    {"type": "text","id": "t_planner","x": 525,"y": 110,"width": 170,"height": 36,"text": "分区计划器\n画像+场景→配额","fontSize": 13,"fontFamily": 1,"containerId":"box_planner","originalText":"分区计划器\n画像+场景→配额","autoResize": true},
+
+    {"type": "rectangle","id": "box_tagger","x": 310,"y": 180,"width": 180,"height": 55,"roundness":{"type":3},"backgroundColor":"#d0bfff","fillStyle":"solid","boundElements":[{"id":"t_tagger","type":"text"}]},
+    {"type": "text","id": "t_tagger","x": 315,"y": 190,"width": 170,"height": 36,"text": "规则标签器\nrule-v1 粗标","fontSize": 13,"fontFamily": 1,"containerId":"box_tagger","originalText":"规则标签器\nrule-v1 粗标","autoResize": true},
+
+    {"type": "rectangle","id": "box_enricher","x": 520,"y": 180,"width": 180,"height": 55,"roundness":{"type":3},"backgroundColor":"#ffd8a8","fillStyle":"solid","boundElements":[{"id":"t_enricher","type":"text"}]},
+    {"type": "text","id": "t_enricher","x": 525,"y": 190,"width": 170,"height": 36,"text": "LLM 增强器\n15条/批 4并发","fontSize": 13,"fontFamily": 1,"containerId":"box_enricher","originalText":"LLM 增强器\n15条/批 4并发","autoResize": true},
+
+    {"type": "rectangle","id": "box_pool_builder","x": 750,"y": 130,"width": 180,"height": 70,"roundness":{"type":3},"backgroundColor":"#b2f2bb","fillStyle":"solid","boundElements":[{"id":"t_pool_builder","type":"text"}]},
+    {"type": "text","id": "t_pool_builder","x": 755,"y": 140,"width": 170,"height": 50,"text": "内容池构建\n去重 7天合并\nSchema 4.0 校验","fontSize": 13,"fontFamily": 1,"containerId":"box_pool_builder","originalText":"内容池构建\n去重 7天合并\nSchema 4.0 校验","autoResize": true},
+
+    {"type": "rectangle","id": "box_pool","x": 980,"y": 130,"width": 170,"height": 70,"roundness":{"type":3},"backgroundColor":"#c3fae8","fillStyle":"solid","strokeWidth":3,"strokeColor":"#20c997","boundElements":[{"id":"t_pool","type":"text"}]},
+    {"type": "text","id": "t_pool","x": 985,"y": 140,"width": 160,"height": 50,"text": "📦 内容池\n300-350 条\nSchema 4.0","fontSize": 14,"fontFamily": 1,"containerId":"box_pool","originalText":"📦 内容池\n300-350 条\nSchema 4.0","autoResize": true},
+
+    {"type": "text","id": "lbl_memory","x": 30,"y": 290,"width": 200,"height": 24,"text": "🧠 用户记忆层","fontSize": 18,"fontFamily": 1,"originalText":"🧠 用户记忆层","autoResize": true,"strokeColor": "#495057"},
+    {"type": "rectangle","id": "box_parser","x": 30,"y": 325,"width": 180,"height": 55,"roundness":{"type":3},"backgroundColor":"#fff3bf","fillStyle":"solid","boundElements":[{"id":"t_parser","type":"text"}]},
+    {"type": "text","id": "t_parser","x": 35,"y": 335,"width": 170,"height": 36,"text": "历史解析器\n字段兼容+预处理","fontSize": 13,"fontFamily": 1,"containerId":"box_parser","originalText":"历史解析器\n字段兼容+预处理","autoResize": true},
+
+    {"type": "rectangle","id": "box_profile_builder","x": 240,"y": 325,"width": 180,"height": 55,"roundness":{"type":3},"backgroundColor":"#fff3bf","fillStyle":"solid","boundElements":[{"id":"t_profile_builder","type":"text"}]},
+    {"type": "text","id": "t_profile_builder","x": 245,"y": 335,"width": 170,"height": 36,"text": "画像构建器\n长期/短期权重","fontSize": 13,"fontFamily": 1,"containerId":"box_profile_builder","originalText":"画像构建器\n长期/短期权重","autoResize": true},
+
+    {"type": "rectangle","id": "box_taste","x": 450,"y": 325,"width": 180,"height": 55,"roundness":{"type":3},"backgroundColor":"#fff3bf","fillStyle":"solid","boundElements":[{"id":"t_taste","type":"text"}]},
+    {"type": "text","id": "t_taste","x": 455,"y": 335,"width": 170,"height": 36,"text": "口味画像\n交叉口味+主题层级","fontSize": 13,"fontFamily": 1,"containerId":"box_taste","originalText":"口味画像\n交叉口味+主题层级","autoResize": true},
+
+    {"type": "rectangle","id": "box_feedback","x": 240,"y": 405,"width": 180,"height": 55,"roundness":{"type":3},"backgroundColor":"#ffc9c9","fillStyle":"solid","boundElements":[{"id":"t_feedback","type":"text"}]},
+    {"type": "text","id": "t_feedback","x": 245,"y": 415,"width": 170,"height": 36,"text": "反馈应用器\nlike+0.05 dislike-0.15","fontSize": 13,"fontFamily": 1,"containerId":"box_feedback","originalText":"反馈应用器\nlike+0.05 dislike-0.15","autoResize": true},
+
+    {"type": "rectangle","id": "box_store","x": 450,"y": 405,"width": 180,"height": 55,"roundness":{"type":3},"backgroundColor":"#fff3bf","fillStyle":"solid","boundElements":[{"id":"t_store","type":"text"}]},
+    {"type": "text","id": "t_store","x": 455,"y": 415,"width": 170,"height": 36,"text": "画像存储\n原子写入 周快照","fontSize": 13,"fontFamily": 1,"containerId":"box_store","originalText":"画像存储\n原子写入 周快照","autoResize": true},
+
+    {"type": "rectangle","id": "box_profile_final","x": 720,"y": 340,"width": 170,"height": 80,"roundness":{"type":3},"backgroundColor":"#c3fae8","fillStyle":"solid","strokeWidth":3,"strokeColor":"#20c997","boundElements":[{"id":"t_profile_final","type":"text"}]},
+    {"type": "text","id": "t_profile_final","x": 725,"y": 350,"width": 160,"height": 60,"text": "👤 用户画像 Profile v3\n长期兴趣+短期变化\n回避项+手动覆盖","fontSize": 13,"fontFamily": 1,"containerId":"box_profile_final","originalText":"👤 用户画像 Profile v3\n长期兴趣+短期变化\n回避项+手动覆盖","autoResize": true},
+
+    {"type": "text","id": "lbl_reco","x": 30,"y": 505,"width": 200,"height": 24,"text": "🎯 推荐决策层","fontSize": 18,"fontFamily": 1,"originalText":"🎯 推荐决策层","autoResize": true,"strokeColor": "#495057"},
+    {"type": "diamond","id": "box_eligibility","x": 310,"y": 545,"width": 220,"height": 80,"backgroundColor":"#fff3bf","fillStyle":"solid","strokeWidth":2,"boundElements":[{"id":"t_eligibility","type":"text"}]},
+    {"type": "text","id": "t_eligibility","x": 325,"y": 560,"width": 190,"height": 50,"text": "evaluateEligibility\n唯一资格判断\n( A/B 共用真相源 )","fontSize": 13,"fontFamily": 1,"containerId":"box_eligibility","originalText":"evaluateEligibility\n唯一资格判断\n( A/B 共用真相源 )","autoResize": true},
+
+    {"type": "rectangle","id": "box_scene","x": 30,"y": 555,"width": 140,"height": 65,"roundness":{"type":3},"backgroundColor":"#ffd8a8","fillStyle":"solid","boundElements":[{"id":"t_scene","type":"text"}]},
+    {"type": "text","id": "t_scene","x": 35,"y": 565,"width": 130,"height": 45,"text": "场景卡片\n通勤/睡前\n专注/电台","fontSize": 12,"fontFamily": 1,"containerId":"box_scene","originalText":"场景卡片\n通勤/睡前\n专注/电台","autoResize": true},
+
+    {"type": "rectangle","id": "box_taxonomy","x": 180,"y": 555,"width": 110,"height": 65,"roundness":{"type":3},"backgroundColor":"#d0bfff","fillStyle":"solid","boundElements":[{"id":"t_taxonomy","type":"text"}]},
+    {"type": "text","id": "t_taxonomy","x": 185,"y": 565,"width": 100,"height": 45,"text": "词表\nTaxonomy\n5级枚举","fontSize": 12,"fontFamily": 1,"containerId":"box_taxonomy","originalText":"词表 Taxonomy\n5级枚举","autoResize": true},
+
+    {"type": "rectangle","id": "box_path_b","x": 350,"y": 660,"width": 240,"height": 70,"roundness":{"type":3},"backgroundColor":"#b2f2bb","fillStyle":"solid","strokeWidth":2,"strokeColor":"#2f9e44","boundElements":[{"id":"t_path_b","type":"text"}]},
+    {"type": "text","id": "t_path_b","x": 355,"y": 670,"width": 230,"height": 50,"text": "✅ Path B（默认路线）\nscene_fit×0.60 + quality×0.30\n+ freshness×0.10 → Top-10","fontSize": 13,"fontFamily": 1,"containerId":"box_path_b","originalText":"✅ Path B（默认路线）\nscene_fit×0.60 + quality×0.30\n+ freshness×0.10 → Top-10","autoResize": true},
+
+    {"type": "rectangle","id": "box_path_a","x": 30,"y": 660,"width": 240,"height": 70,"roundness":{"type":3},"backgroundColor":"#ffc9c9","fillStyle":"solid","strokeWidth":2,"strokeColor":"#e03131","boundElements":[{"id":"t_path_a","type":"text"}]},
+    {"type": "text","id": "t_path_a","x": 35,"y": 670,"width": 230,"height": 50,"text": "🔄 Path A（回退路线）\n五维加权评分\n保留至 2026-10-23","fontSize": 13,"fontFamily": 1,"containerId":"box_path_a","originalText":"🔄 Path A（回退路线）\n五维加权评分\n保留至 2026-10-23","autoResize": true},
+
+    {"type": "text","id": "lbl_harness","x": 720,"y": 505,"width": 200,"height": 24,"text": "🔬 挽具实验层 (Harness)","fontSize": 18,"fontFamily": 1,"originalText":"🔬 挽具实验层 (Harness)","autoResize": true,"strokeColor": "#495057"},
+    {"type": "rectangle","id": "box_cli","x": 720,"y": 545,"width": 200,"height": 50,"roundness":{"type":3},"backgroundColor":"#a5d8ff","fillStyle":"solid","strokeWidth":2,"boundElements":[{"id":"t_cli","type":"text"}]},
+    {"type": "text","id": "t_cli","x": 725,"y": 555,"width": 190,"height": 30,"text": "harness-cli.mjs\nJSON CLI（唯一入口）","fontSize": 13,"fontFamily": 1,"containerId":"box_cli","originalText":"harness-cli.mjs\nJSON CLI（唯一入口）","autoResize": true},
+
+    {"type": "rectangle","id": "box_prepare","x": 720,"y": 620,"width": 200,"height": 55,"roundness":{"type":3},"backgroundColor":"#d0bfff","fillStyle":"solid","boundElements":[{"id":"t_prepare","type":"text"}]},
+    {"type": "text","id": "t_prepare","x": 725,"y": 630,"width": 190,"height": 36,"text": "prepare\n→ eligible snapshot\n→ Path B Top-10 + 画像摘要","fontSize": 12,"fontFamily": 1,"containerId":"box_prepare","originalText":"prepare\n→ eligible snapshot\n→ Path B Top-10 + 画像摘要","autoResize": true},
+
+    {"type": "rectangle","id": "box_selection","x": 960,"y": 620,"width": 190,"height": 55,"roundness":{"type":3},"backgroundColor":"#d0bfff","fillStyle":"solid","boundElements":[{"id":"t_selection","type":"text"}]},
+    {"type": "text","id": "t_selection","x": 965,"y": 630,"width": 180,"height": 36,"text": "record-selection\n候选合法性 + 甲乙映射","fontSize": 12,"fontFamily": 1,"containerId":"box_selection","originalText":"record-selection\n候选合法性 + 甲乙映射","autoResize": true},
+
+    {"type": "rectangle","id": "box_delivery","x": 1180,"y": 620,"width": 190,"height": 55,"roundness":{"type":3},"backgroundColor":"#d0bfff","fillStyle":"solid","boundElements":[{"id":"t_delivery","type":"text"}]},
+    {"type": "text","id": "t_delivery","x": 1185,"y": 630,"width": 180,"height": 36,"text": "record-delivery\nshown ≠ accepted","fontSize": 13,"fontFamily": 1,"containerId":"box_delivery","originalText":"record-delivery\nshown ≠ accepted","autoResize": true},
+
+    {"type": "rectangle","id": "box_report","x": 960,"y": 700,"width": 190,"height": 55,"roundness":{"type":3},"backgroundColor":"#fff3bf","fillStyle":"solid","boundElements":[{"id":"t_report","type":"text"}]},
+    {"type": "text","id": "t_report","x": 965,"y": 710,"width": 180,"height": 36,"text": "账本 + 实验报告\n20轮暂停 40轮/4周停止","fontSize": 12,"fontFamily": 1,"containerId":"box_report","originalText":"账本 + 实验报告\n20轮暂停 40轮/4周停止","autoResize": true},
+
+    {"type": "rectangle","id": "box_feedback_event","x": 1180,"y": 700,"width": 190,"height": 55,"roundness":{"type":3},"backgroundColor":"#ffc9c9","fillStyle":"solid","boundElements":[{"id":"t_feedback_event","type":"text"}]},
+    {"type": "text","id": "t_feedback_event","x": 1185,"y": 710,"width": 180,"height": 36,"text": "record-feedback\nopened / like / dislike","fontSize": 13,"fontFamily": 1,"containerId":"box_feedback_event","originalText":"record-feedback\nopened / like / dislike","autoResize": true},
+
+    {"type": "rectangle","id": "box_hermes","x": 1030,"y": 795,"width": 220,"height": 60,"roundness":{"type":3},"backgroundColor":"#ffd8a8","fillStyle":"solid","strokeWidth":3,"strokeColor":"#e8590c","boundElements":[{"id":"t_hermes","type":"text"}]},
+    {"type": "text","id": "t_hermes","x": 1035,"y": 800,"width": 210,"height": 50,"text": "🤖 Hermes 终选\n真实会话中人工/AI选择\n超时/非法→回退 Path A","fontSize": 12,"fontFamily": 1,"containerId":"box_hermes","originalText":"🤖 Hermes 终选\n真实会话中人工/AI选择\n超时/非法→回退 Path A","autoResize": true},
+
+    {"type": "text","id": "lbl_loop","x": 30,"y": 770,"width": 200,"height": 24,"text": "🔄 反馈闭环","fontSize": 18,"fontFamily": 1,"originalText":"🔄 反馈闭环","autoResize": true,"strokeColor": "#495057"},
+    {"type": "rectangle","id": "box_loop","x": 30,"y": 805,"width": 560,"height": 45,"roundness":{"type":3},"backgroundColor":"#f8f9fa","fillStyle":"solid","strokeStyle":"dashed","boundElements":[{"id":"t_loop","type":"text"}]},
+    {"type": "text","id": "t_loop","x": 35,"y": 812,"width": 550,"height": 30,"text": "用户行为（打开/点赞/踩/换一个）→ 反馈事件 → 反馈应用器 → 画像更新 → 下一次推荐更准","fontSize": 13,"fontFamily": 1,"containerId":"box_loop","originalText":"用户行为 → 反馈事件 → 反馈应用器 → 画像更新 → 下一次推荐更准","autoResize": true},
+
+    {"type": "arrow","id": "a1","x": 240,"y": 128,"width": 65,"height": 0,"points":[[0,0],[65,0]],"endArrowhead":"arrow"},
+    {"type": "arrow","id": "a2","x": 490,"y": 128,"width": 25,"height": 0,"points":[[0,0],[25,0]],"endArrowhead":"arrow"},
+    {"type": "arrow","id": "a3","x": 310,"y": 230,"width": 205,"height": 0,"points":[[0,0],[205,0]],"endArrowhead":"arrow"},
+    {"type": "arrow","id": "a4","x": 700,"y": 208,"width": 45,"height": 0,"points":[[0,0],[45,0]],"endArrowhead":"arrow"},
+    {"type": "arrow","id": "a5","x": 930,"y": 165,"width": 45,"height": 0,"points":[[0,0],[45,0]],"endArrowhead":"arrow"},
+    {"type": "arrow","id": "a6","x": 240,"y": 207,"width": 65,"height": 0,"points":[[0,0],[65,0]],"endArrowhead":"arrow"},
+
+    {"type": "arrow","id": "a7","x": 210,"y": 352,"width": 25,"height": 0,"points":[[0,0],[25,0]],"endArrowhead":"arrow"},
+    {"type": "arrow","id": "a8","x": 420,"y": 352,"width": 25,"height": 0,"points":[[0,0],[25,0]],"endArrowhead":"arrow"},
+    {"type": "arrow","id": "a9","x": 330,"y": 432,"width": 115,"height": 0,"points":[[0,0],[115,0]],"endArrowhead":"arrow"},
+
+    {"type": "arrow","id": "a10","x": 890,"y": 380,"width": 0,"height": 35,"points":[[0,0],[0,35]],"endArrowhead":"arrow"},
+    {"type": "arrow","id": "a11","x": 170,"y": 587,"width": 135,"height": 0,"points":[[0,0],[135,0]],"endArrowhead":"arrow"},
+    {"type": "arrow","id": "a12","x": 530,"y": 585,"width": 0,"height": 70,"points":[[0,0],[0,70]],"endArrowhead":"arrow"},
+    {"type": "arrow","id": "a13","x": 470,"y": 695,"width": 0,"height": 30,"points":[[0,0],[0,30]],"endArrowhead":"arrow","endArrowhead":"arrow"},
+    {"type": "arrow","id": "a14","x": 200,"y": 695,"width": 0,"height": 30,"points":[[0,0],[0,30]],"endArrowhead":"arrow","strokeStyle":"dashed"},
+    {"type": "arrow","id": "a_back","x": 150,"y": 695,"width": 0,"height": 30,"points":[[0,0],[0,30]],"endArrowhead":"arrow","strokeStyle":"dashed"},
+
+    {"type": "arrow","id": "a15","x": 640,"y": 570,"width": 75,"height": 0,"points":[[0,0],[75,0]],"endArrowhead":"arrow"},
+    {"type": "arrow","id": "a16","x": 920,"y": 570,"width": 0,"height": 45,"points":[[0,0],[0,45]],"endArrowhead":"arrow"},
+    {"type": "arrow","id": "a17","x": 920,"y": 648,"width": 35,"height": 0,"points":[[0,0],[35,0]],"endArrowhead":"arrow"},
+    {"type": "arrow","id": "a18","x": 1150,"y": 648,"width": 25,"height": 0,"points":[[0,0],[25,0]],"endArrowhead":"arrow"},
+    {"type": "arrow","id": "a19","x": 1275,"y": 728,"width": 0,"height": 40,"points":[[0,0],[0,40]],"endArrowhead":"arrow","strokeStyle":"dashed"},
+    {"type": "arrow","id": "a20","x": 1055,"y": 728,"width": 0,"height": 60,"points":[[0,0],[0,60]],"endArrowhead":"arrow"},
+    {"type": "arrow","id": "a21","x": 1140,"y": 855,"width": 0,"height": 55,"points":[[0,0],[0,55]],"endArrowhead":"arrow","strokeStyle":"dashed"},
+
+    {"type": "arrow","id": "a_hermes_to_delivery","x": 1250,"y": 788,"width": 0,"height": 45,"points":[[0,0],[0,45]],"endArrowhead":"arrow","strokeStyle":"dashed"},
+    {"type": "arrow","id": "a22","x": 960,"y": 825,"width": 65,"height": 0,"points":[[0,0],[65,0]],"endArrowhead":"arrow"},
+
+    {"type": "arrow","id": "a_loop","x": 590,"y": 828,"width": 130,"height": 130,"points":[[0,0],[130,0],[130,-100]],"endArrowhead":"arrow","strokeStyle":"dashed","strokeColor":"#868e96"},
+
+    {"type": "rectangle","id": "box_legend_bg","x": 1400,"y": 100,"width": 280,"height": 260,"roundness":{"type":3},"backgroundColor":"#f8f9fa","fillStyle":"solid","strokeColor":"#dee2e6"},
+    {"type": "text","id": "legend_title","x": 1415,"y": 110,"width": 100,"height": 20,"text": "图例","fontSize": 16,"fontFamily": 1,"originalText":"图例","autoResize": true},
+    {"type": "rectangle","id": "leg1","x": 1415,"y": 140,"width": 20,"height": 14,"roundness":{"type":2},"backgroundColor":"#d0bfff","fillStyle":"solid"},
+    {"type": "text","id": "legt1","x": 1445,"y": 138,"width": 200,"height": 18,"text": "采集 / 处理模块","fontSize": 13,"fontFamily": 1,"originalText":"采集 / 处理模块","autoResize": true},
+    {"type": "rectangle","id": "leg2","x": 1415,"y": 165,"width": 20,"height": 14,"roundness":{"type":2},"backgroundColor":"#fff3bf","fillStyle":"solid"},
+    {"type": "text","id": "legt2","x": 1445,"y": 163,"width": 200,"height": 18,"text": "记忆 / 存储模块","fontSize": 13,"fontFamily": 1,"originalText":"记忆 / 存储模块","autoResize": true},
+    {"type": "rectangle","id": "leg3","x": 1415,"y": 190,"width": 20,"height": 14,"roundness":{"type":2},"backgroundColor":"#ffd8a8","fillStyle":"solid"},
+    {"type": "text","id": "legt3","x": 1445,"y": 188,"width": 200,"height": 18,"text": "LLM / 外部调用","fontSize": 13,"fontFamily": 1,"originalText":"LLM / 外部调用","autoResize": true},
+    {"type": "rectangle","id": "leg4","x": 1415,"y": 215,"width": 20,"height": 14,"roundness":{"type":2},"backgroundColor":"#b2f2bb","fillStyle":"solid"},
+    {"type": "text","id": "legt4","x": 1445,"y": 213,"width": 200,"height": 18,"text": "默认路线 / 输出","fontSize": 13,"fontFamily": 1,"originalText":"默认路线 / 输出","autoResize": true},
+    {"type": "rectangle","id": "leg5","x": 1415,"y": 240,"width": 20,"height": 14,"roundness":{"type":2},"backgroundColor":"#ffc9c9","fillStyle":"solid"},
+    {"type": "text","id": "legt5","x": 1445,"y": 238,"width": 200,"height": 18,"text": "回退 / 降级路线","fontSize": 13,"fontFamily": 1,"originalText":"回退 / 降级路线","autoResize": true},
+    {"type": "rectangle","id": "leg6","x": 1415,"y": 265,"width": 20,"height": 14,"roundness":{"type":2},"backgroundColor":"#c3fae8","fillStyle":"solid"},
+    {"type": "text","id": "legt6","x": 1445,"y": 263,"width": 200,"height": 18,"text": "核心数据资产","fontSize": 13,"fontFamily": 1,"originalText":"核心数据资产","autoResize": true},
+    {"type": "line","id": "leg_line1","x": 1415,"y": 290,"width": 40,"height": 0,"points":[[0,0],[40,0]],"strokeStyle":"dashed","strokeColor":"#868e96"},
+    {"type": "text","id": "legt7","x": 1465,"y": 283,"width": 200,"height": 18,"text": "反馈/回退路径","fontSize": 13,"fontFamily": 1,"originalText":"反馈/回退路径","autoResize": true},
+
+    {"type": "rectangle","id": "box_layer1","x": 10,"y": 80,"width": 280,"height": 170,"roundness":{"type":3},"backgroundColor":"transparent","fillStyle":"solid","strokeColor":"#dee2e6","strokeStyle":"dashed","opacity":40},
+    {"type": "rectangle","id": "box_layer2","x": 300,"y": 80,"width": 420,"height": 170,"roundness":{"type":3},"backgroundColor":"transparent","fillStyle":"solid","strokeColor":"#dee2e6","strokeStyle":"dashed","opacity":40},
+    {"type": "rectangle","id": "box_layer3","x": 740,"y": 80,"width": 430,"height": 170,"roundness":{"type":3},"backgroundColor":"transparent","fillStyle":"solid","strokeColor":"#dee2e6","strokeStyle":"dashed","opacity":40},
+    {"type": "rectangle","id": "box_layer_mem","x": 10,"y": 310,"width": 640,"height": 165,"roundness":{"type":3},"backgroundColor":"transparent","fillStyle":"solid","strokeColor":"#dee2e6","strokeStyle":"dashed","opacity":40},
+    {"type": "rectangle","id": "box_layer_reco","x": 10,"y": 530,"width": 640,"height": 215,"roundness":{"type":3},"backgroundColor":"transparent","fillStyle":"solid","strokeColor":"#dee2e6","strokeStyle":"dashed","opacity":40},
+    {"type": "rectangle","id": "box_layer_harness","x": 710,"y": 530,"width": 680,"height": 250,"roundness":{"type":3},"backgroundColor":"transparent","fillStyle":"solid","strokeColor":"#dee2e6","strokeStyle":"dashed","opacity":40},
+
+    {"type": "text","id": "note1","x": 50,"y": 870,"width": 600,"height": 40,"text": "💡 Path B 是经产品负责人裁决的默认路线（2026-07-23）。Path A 保留至 2026-10-23 作为降级回退。\nHermes 终选发生在真实会话中（JSON CLI 只交付候选数据，不调用 LLM）。","fontSize": 12,"fontFamily": 1,"originalText":"💡 Path B 是经产品负责人裁决的默认路线（2026-07-23）。Path A 保留至 2026-10-23 作为降级回退。\nHermes 终选发生在真实会话中（JSON CLI 只交付候选数据，不调用 LLM）。","autoResize": true,"strokeColor":"#868e96"}
+  ],
+  "appState": { "viewBackgroundColor": "#ffffff" }
+}

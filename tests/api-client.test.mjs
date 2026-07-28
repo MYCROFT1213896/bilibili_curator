@@ -37,6 +37,41 @@ test("视频详情接口校验 BVID 并返回标准结构", async () => {
   await assert.rejects(() => client.fetchVideoDetail("bad-id"), /bvid 格式/);
 });
 
+test("公开搜索接口标准化长音频候选且不携带账号数据", async () => {
+  const calls = [];
+  const client = makeClient(async (url) => {
+    calls.push(url);
+    return response({
+      code: 0,
+      data: {
+        result: [{
+          bvid: "BV1xx411c7mD",
+          aid: 1,
+          title: "雨声<em>白噪音</em>",
+          description: "公开简介",
+          author: "测试 UP",
+          mid: 2,
+          pic: "//i0.hdslb.com/test.jpg",
+          duration: "39:55",
+          typeid: "267",
+          typename: "电台",
+          pubdate: 1_700_000_000,
+          play: 1_500_000,
+          like: 100_000,
+          favorites: 20_000
+        }]
+      }
+    });
+  }, { searchIntervalMs: 0 });
+  const [video] = await client.fetchSearchVideos("白噪音", 20, 1);
+  assert.equal(video.title, "雨声白噪音");
+  assert.equal(video.duration, 2395);
+  assert.equal(video.source, "strict_supply");
+  assert.equal(video.supply_keyword, "白噪音");
+  assert.match(calls[0], /search_type=video/);
+  assert.equal(JSON.stringify(video).includes("cookie"), false);
+});
+
 test("-352 限流按指数退避重试后分类失败", async () => {
   const sleeps = [];
   let calls = 0;

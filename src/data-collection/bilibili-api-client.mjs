@@ -27,6 +27,7 @@ export class BilibiliApiClient {
     this.backoffMs = options.backoffMs ?? [2_000, 4_000, 8_000];
     this.popularIntervalMs = options.popularIntervalMs ?? 3_000;
     this.categoryIntervalMs = options.categoryIntervalMs ?? 2_000;
+    this.searchIntervalMs = options.searchIntervalMs ?? 1_500;
     this.detailIntervalMs = options.detailIntervalMs ?? 2_000;
     this.headers = { ...DEFAULT_HEADERS, ...(options.headers ?? {}) };
     this.baseUrl = options.baseUrl ?? API_BASE_URL;
@@ -61,6 +62,23 @@ export class BilibiliApiClient {
     return normalized;
   }
 
+  async fetchSearchVideos(keyword, pageSize = 20, pageNum = 1) {
+    if (typeof keyword !== "string" || !keyword.trim()) throw new TypeError("keyword 不能为空");
+    assertIntegerRange(pageSize, 1, 50, "pageSize");
+    assertIntegerRange(pageNum, 1, 100, "pageNum");
+    const data = await this.#request("/x/web-interface/search/type", {
+      search_type: "video",
+      keyword: keyword.trim(),
+      page: pageNum,
+      page_size: pageSize,
+      order: "totalrank"
+    }, this.searchIntervalMs);
+    if (!Array.isArray(data?.result)) throw parsingError("搜索接口缺少 data.result", "/x/web-interface/search/type");
+    return data.result
+      .map((video) => normalizeSearchVideo(video, { keyword: keyword.trim() }))
+      .filter(Boolean);
+  }
+
   async #request(pathname, query, intervalMs) {
     const endpoint = `${pathname}?${new URLSearchParams(query).toString()}`;
     let lastError;
@@ -89,8 +107,8 @@ export class BilibiliApiClient {
       });
       if (!response?.ok) {
         throw new BilibiliApiError(`B站 API HTTP ${response?.status ?? "unknown"}`, {
-          kind: "http",
-          retryable: Number(response?.status) >= 500 || response?.status === 429,
+          kind: response?.status === 412 ? "rate_limited" : "http",
+          retryable: Number(response?.status) >= 500 || [412, 429].includes(response?.status),
           endpoint
         });
       }
@@ -165,6 +183,41 @@ export function fetchCategoryVideos(rid, pageSize, pageNum) {
 export function fetchVideoDetail(bvid) {
   defaultClient ??= new BilibiliApiClient();
   return defaultClient.fetchVideoDetail(bvid);
+}
+
+export function fetchSearchVideos(keyword, pageSize, pageNum) {
+  defaultClient ??= new BilibiliApiClient();
+  return defaultClient.fetchSearchVideos(keyword, pageSize, pageNum);
+}
+
+export function normalizeSearchVideo(video, context = {}) {
+  if (!video || typeof video !== "object" || !/^BV[0-9A-Za-z]{10}$/.test(video.bvid ?? "")) return null;
+  return {
+    bvid: video.bvid,
+    aid: Number(video.aid) || null,
+    title: cleanText(video.title),
+    description: cleanText(video.description ?? video.desc),
+    owner: {
+      mid: Number(video.mid ?? video.uid) || null,
+      name: cleanText(video.author ?? video.uname)
+    },
+    pic: normalizeImageUrl(video.pic ?? video.cover),
+    duration: normalizeDuration(video.duration),
+    tid: Number(video.typeid) || null,
+    tname: cleanText(video.typename ?? video.cate_name),
+    pubdate: Number(video.pubdate ?? video.senddate) || null,
+    stat: {
+      views: Math.max(0, Number(video.play) || 0),
+      likes: Math.max(0, Number(video.like) || 0),
+      favorites: Math.max(0, Number(video.favorites) || 0),
+      coins: 0,
+      replies: Math.max(0, Number(video.video_review ?? video.review) || 0),
+      shares: 0
+    },
+    source: "strict_supply",
+    collection_tid: null,
+    supply_keyword: context.keyword ?? null
+  };
 }
 
 function normalizeStats(stat = {}) {

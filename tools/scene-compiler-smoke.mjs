@@ -14,7 +14,7 @@ import {
 const now = "2026-07-24T08:00:00.000Z";
 const presetSceneCards = JSON.parse(
   await readFile(new URL("../data/scene-cards.json", import.meta.url), "utf8")
-);
+).filter((scene) => scene.type === "preset");
 const request = buildSceneCompilationRequest({
   userDescription: "整理资料时想听科技和商业内容",
   profileSummary: "偏好理性讲解，可接受中高信息密度。",
@@ -26,7 +26,8 @@ const request = buildSceneCompilationRequest({
 });
 const hermesOutput = makeHermesOutput(request);
 const accepted = resolveSceneCompilation({ request, hermesOutput, presetSceneCards });
-const fixedScene = presetSceneCards.find((scene) => scene.scene_id === "scene_commute");
+const fixedScene = presetSceneCards[0];
+if (!fixedScene) throw new TypeError("场景编译 smoke 至少需要一张运行时 Scene Card");
 const video = makeVideo();
 const fixedEligibility = evaluateEligibility(video, fixedScene, DEFAULT_USER_PROFILE, null, {
   eligibilityMode: ELIGIBILITY_MODES.REALTIME_HARD
@@ -50,7 +51,7 @@ const fallbackRequest = buildSceneCompilationRequest({
   userDescription: "通勤路上想听点新内容",
   profileSummary: "偏好理性讲解，可接受中高信息密度。",
   profileId: "profile_stage3_smoke",
-  fallbackSceneId: "scene_commute",
+  fallbackSceneId: fixedScene.scene_id,
   requestId: "req_stage3_fallback_smoke",
   now,
   presetSceneCards
@@ -86,7 +87,7 @@ const checks = {
     && accepted.scene_card.runtime_metadata.persist_to_profile === false,
   preset_fallback: fallback.source === "preset_fallback"
     && fallback.fallback_action === "use_preset_scene"
-    && fallback.scene_card.scene_id === "scene_commute",
+    && fallback.scene_card.scene_id === fixedScene.scene_id,
   clarification_fallback: clarification.source === "clarification_required"
     && clarification.fallback_action === "request_user_clarification"
 };
@@ -102,8 +103,7 @@ process.stdout.write(`${JSON.stringify(result)}\n`);
 if (!result.passed) process.exitCode = 1;
 
 function makeHermesOutput(compilationRequest, screenAvailability = "occasional") {
-  const template = compilationRequest.hermes_input.preset_scenes
-    .find((item) => item.scene_id === "scene_commute");
+  const template = compilationRequest.hermes_input.preset_scenes[0];
   const userRef = compilationRequest.hermes_input.user_request.evidence_ref_id;
   const confidenceFields = [
     "context.attention_mode",
@@ -177,7 +177,7 @@ function makeVideo() {
       visual_dependency: "low",
       emotional_intensity: "medium",
       pace: "steady",
-      suitable_scenes: ["scene_commute"],
+      suitable_scenes: [fixedScene.scene_id],
       tagging_metadata: {
         field_confidence: {
           listenability: "known",

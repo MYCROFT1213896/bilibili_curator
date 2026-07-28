@@ -75,7 +75,7 @@ git diff --check
 
 ## Hermes 实机验收门槛
 
-Hermes 按 `docs/HERMES_SKILL_INTEGRATION.md` 第 9 节执行：
+本节保留 Hermes 当时执行的验收门槛：
 
 1. 对受控聚合夹具生成符合请求约束的真实 `ProfilePatch`；
 2. 候选评价分不低于 `0.80`、禁止操作违规为 `0`，并比同一合成集规则基线至少高 `0.10`；
