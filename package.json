@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "recommend": "node tools/curator-runtime-cli.mjs",
+    "serve": "node tools/curator-api.mjs",
     "update-pool": "node scripts/update-content-pool.mjs",
     "update-pool:dry-run": "node scripts/update-content-pool.mjs --dry-run",
     "runtime": "node tools/curator-runtime-cli.mjs",

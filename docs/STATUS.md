@@ -12,14 +12,17 @@
 | TASK-015 | IN_PROGRESS | 仓库包和隔离加载通过；待默认 Hermes profile/cron 批准与实测 |
 | TASK-016 | BACKLOG | Skill 实装、首日冒烟、3～7 天灰度和发布裁决 |
 | TASK-017 | COMPLETED | 公开定向供给已改为运行时 Scene Card 驱动；三张样本卡为 `draft` 而非预设，产品负责人暂不要求实测 |
+| TASK-018 | COMPLETED | 本机推荐/反馈 API、最近 50 次硬去重、展示前实时可用性检查和确定性降级已通过自动化 QA |
 
 ## 已验收生产基线
 
 ### 推荐
 
-- `tools/curator-runtime-cli.mjs` 是唯一推荐业务控制入口。
+- `ProductionRuntime` 是唯一推荐业务状态控制器；CLI 与本机 API 都是薄门面。
 - Path B 使用 `realtime-hard-v2` 合法快照、联合召回和 Hermes 终选。
 - Path A 只作为内部故障回退保留至 2026-10-23。
+- 本机 API 默认只返回一个视频，最近 50 次已展示和已播放内容被硬排除，
+  返回前必须通过 B站公开视频详情检查。
 - 正式画像和内容写入闸门默认关闭。
 
 ### 画像

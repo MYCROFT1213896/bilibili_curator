@@ -8,6 +8,7 @@
 - TASK-014 Phase E 已通过自动化 QA、Hermes 真实复测和产品验收。
 - TASK-015 的 vNext Skill 已在隔离环境通过，尚未获批安装到默认 Hermes profile。
 - TASK-016 等待 Skill 实装、真实场景供给和 3～7 天灰度。
+- TASK-018 已交付本机推荐/反馈 API、近期硬去重和展示前实时可用性检查。
 - 正式画像与正式内容写入闸门仍关闭。
 
 项目不登录 B站，不读取 Cookie、Token、密码或浏览器登录数据。
@@ -40,6 +41,26 @@ npm test
 ```
 
 ## 常用命令
+
+### 本机推荐 API
+
+```bash
+npm run serve
+```
+
+启动结果会输出本机 URL 和本次会话令牌。客户端只能访问 `127.0.0.1`，并通过
+`Authorization: Bearer <token>` 或 `X-Curator-Token` 传递令牌。
+
+```bash
+curl -X POST http://127.0.0.1:3210/recommend \
+  -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer <token>' \
+  -d '{"request_id":"req_example-001","profile_id":"profile_tech_analyst","scene_id":"scene_commute"}'
+```
+
+接口默认只返回一个视频。它会排除最近 50 次已经展示和已经播放的内容，并在展示前
+通过 B站公开视频详情接口复核可用性。完整协议见
+[`docs/specs/recommendation-api.md`](docs/specs/recommendation-api.md)。
 
 ### 生产运行
 
@@ -104,6 +125,7 @@ npm run evaluate-tags
 
 ```bash
 npm run test:task015
+node --test tests/task-018-recommendation-api.test.mjs
 npm run hermes-skill -- package check
 npm run hermes-skill -- install plan
 npm run hermes-skill -- cron plan

@@ -118,6 +118,7 @@ export class ProductionRuntime {
           ? structuredClone(input.profile_evidence_batch)
           : null,
         content_evidence_by_video: structuredClone(input.content_evidence_by_video ?? {}),
+        exclude_video_ids: normalizeExcludedVideoIds(input.exclude_video_ids),
         target_size: normalizeTargetSize(input.target_size),
         max_content_reviews: normalizeReviewLimit(input.max_content_reviews),
         reference_time: input.reference_time
@@ -350,7 +351,10 @@ export class ProductionRuntime {
           );
           nextFeedbackState = applied.state;
           if (applied.applied) await saveFeedbackState(statePath, nextFeedbackState);
-          if (["like", "dislike", "not_fit_scene"].includes(stateAction)) {
+          if ([
+            "like", "dislike", "not_fit_scene", "dislike_topic",
+            "too_long", "too_short", "visual_dependent"
+          ].includes(stateAction)) {
             await syncFeedbackToProfile(this.profilePath, state.profile_id, nextFeedbackState, {
               now: event.occurred_at
             });
@@ -806,9 +810,9 @@ export class ProductionRuntime {
     const profile = profileSourceMatches && state.profile_preview?.accepted
       ? state.profile_preview.profile
       : source.profile;
-    const contentPool = poolSourceMatches
+    const contentPool = applyRuntimeExclusions(poolSourceMatches
       ? applyContentPreviews(source.contentPool, state.content_review.previews)
-      : source.contentPool;
+      : source.contentPool, state.input.exclude_video_ids);
     return {
       ...source,
       profile,
@@ -844,9 +848,9 @@ export class ProductionRuntime {
       profile: profileSourceMatches && state.profile_preview?.accepted
         ? state.profile_preview.profile
         : source.profile,
-      contentPool: poolSourceMatches
+      contentPool: applyRuntimeExclusions(poolSourceMatches
         ? applyContentPreviews(source.contentPool, state.content_review.previews)
-        : source.contentPool
+        : source.contentPool, state.input.exclude_video_ids)
     };
   }
 
@@ -927,6 +931,7 @@ export function publicRun(state) {
     runtime_version: state.runtime_version,
     run_id: state.run_id,
     request_id: state.request_id,
+    profile_id: state.profile_id,
     status: state.pending_action ? "awaiting_hermes" : state.status,
     stage: state.stage,
     mode: state.mode,
@@ -982,6 +987,18 @@ function applyContentPreviews(poolValue, previews = []) {
     if (index < 0) continue;
     pool.items[index] = applyContentAnalysisPatch(pool.items[index], preview.patch, preview.request);
   }
+  return pool;
+}
+
+function applyRuntimeExclusions(poolValue, excludedVideoIds = []) {
+  if (!Array.isArray(excludedVideoIds) || excludedVideoIds.length === 0) {
+    return poolValue;
+  }
+  const excluded = new Set(excludedVideoIds);
+  const pool = structuredClone(poolValue);
+  pool.items = (pool.items ?? []).map((item) => excluded.has(item.video_id)
+    ? { ...item, availability: "invalid" }
+    : item);
   return pool;
 }
 
@@ -1143,6 +1160,18 @@ function normalizeReviewLimit(value) {
     throw new TypeError("max_content_reviews 必须是 0 到 20 的整数");
   }
   return number;
+}
+
+function normalizeExcludedVideoIds(value) {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > 10) {
+    throw new TypeError("exclude_video_ids 必须是不超过 10 项的数组");
+  }
+  const ids = value.map((item) => String(item ?? "").trim());
+  if (ids.some((item) => !/^BV[0-9A-Za-z]{10}$/.test(item))) {
+    throw new TypeError("exclude_video_ids 包含非法 BVID");
+  }
+  return [...new Set(ids)];
 }
 
 function normalizeFeedbackAction(value) {

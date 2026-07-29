@@ -30,11 +30,14 @@ npm run test:task014
 
 # Hermes Skill 包、安装和 cron
 npm run test:task015
+
+# TASK-018 本机推荐 API
+node --test tests/task-018-recommendation-api.test.mjs
 ```
 
-2026-07-28 TASK-017 开发后的最新结果：
+2026-07-28 TASK-018 开发后的最新结果：
 
-- `npm test`：`274/274` 通过；
+- `npm test`：`281/281` 通过；
 - `npm run test:task013`：`9/9` 通过；
 - `npm run test:task014`：`27/27` 通过；
 - `npm run test:task015`：`9/9` 通过；
@@ -75,6 +78,9 @@ npm run test:task015
 - 非法、超时或漂移结果只在当前快照内回退；
 - 公开内容池采集、去重、Schema 4.0、数量门槛、成本预算和回滚；
 - 内容深度复审的逐字段证据要求。
+- 本机 API 的令牌、回环绑定、JSON Schema、请求幂等和跨画像隔离；
+- 最近 50 次硬去重、已播放硬排除、展示前可用性检查、下架候选轮换；
+- B站网络失败、总期限超时和所有候选不可用时明确返回无结果。
 
 ### Skill
 

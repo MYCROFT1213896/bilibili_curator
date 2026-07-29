@@ -2,7 +2,9 @@ import { randomInt } from "node:crypto";
 
 export const FEEDBACK_ACTIONS = new Set([
   "opened", "played", "confirmed", "unknown",
-  "like", "dislike", "skip", "not_fit_scene", "later"
+  "like", "dislike", "skip", "not_fit_scene", "later",
+  "dislike_topic", "already_heard", "too_long", "too_short",
+  "visual_dependent"
 ]);
 
 export async function recordSelectionEvent(ledger, input, options = {}) {
@@ -171,7 +173,11 @@ export async function buildFeedbackEvent(ledger, input, options = {}) {
     video_id: delivery.video_id,
     action: input.action,
     accepted,
-    preference_signal: ["like", "dislike", "skip", "not_fit_scene", "later"].includes(input.action)
+    preference_signal: [
+      "like", "dislike", "skip", "not_fit_scene", "later",
+      "dislike_topic", "already_heard", "too_long", "too_short",
+      "visual_dependent"
+    ].includes(input.action)
   };
   const video = request.candidate_video_index?.[delivery.video_id] ?? null;
   ledger.validateEventAppend(request, events, event);

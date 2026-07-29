@@ -5,6 +5,7 @@ import { tasteProfileScore } from "../user-memory/taste-profiles.mjs";
 const DEFAULT_REFERENCE_TIME = "2026-07-10T10:00:00.000Z";
 const FEEDBACK_SCHEMA_VERSION = "3.0";
 const SKIP_ROUNDS = 3;
+export const RECENT_RECOMMENDATION_ROUNDS = 50;
 
 export const ELIGIBILITY_MODES = Object.freeze({
   REALTIME_HARD: "realtime-hard-v2",
@@ -146,6 +147,20 @@ export function evaluateEligibility(video, scene, userProfile = DEFAULT_USER_PRO
   if (record?.delivery_status === "saved") return rejected("该视频已稍后看", "delivery_saved");
   if (record?.delivery_status === "skipped" && record.skip_remaining > 0) {
     return rejected("该视频仍在换一个抑制期", "delivery_skip_suppressed");
+  }
+  if (eligibilityMode === ELIGIBILITY_MODES.REALTIME_HARD) {
+    if (record?.delivery_status === "played" || (record?.playback_count ?? 0) > 0) {
+      return rejected("该视频已经播放过", "already_played");
+    }
+    const lastRound = Number(record?.last_recommended_round);
+    const roundsSinceRecommendation = state.recommendation_round - lastRound;
+    if (record?.delivery_status === "recommended"
+      && Number.isInteger(lastRound)
+      && lastRound >= 0
+      && roundsSinceRecommendation >= 0
+      && roundsSinceRecommendation <= RECENT_RECOMMENDATION_ROUNDS) {
+      return rejected("该视频在近期已经推荐过", "recently_recommended");
+    }
   }
   if (eligibilityMode === ELIGIBILITY_MODES.LEGACY) {
     return { eligible: true, reason: null, code: null, policy_version: eligibilityMode };
@@ -686,6 +701,11 @@ function normalizeRankingWeights(value = {}) {
 
 function normalizeFeedbackAction(action) {
   if (action === "bad_scene_fit") return "not_fit_scene";
+  if (action === "dislike_topic") return "dislike";
+  if (action === "already_heard") return "played";
+  if (["too_long", "too_short", "visual_dependent"].includes(action)) {
+    return "not_fit_scene";
+  }
   return action;
 }
 

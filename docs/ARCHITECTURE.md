@@ -12,9 +12,14 @@
 4. 所有个人数据先授权、最小化，再进入 Hermes。
 5. 失败时保留上一份有效画像、内容池和合法候选，不扩大权限或硬约束。
 
-## 2. 唯一生产控制面
+## 2. 生产控制面
 
-`tools/curator-runtime-cli.mjs` 驱动 `src/production-runtime/ProductionRuntime`：
+`ProductionRuntime` 仍是唯一推荐业务状态控制器。它有两个薄门面：
+
+- `tools/curator-runtime-cli.mjs`：供 Hermes 和维护命令使用；
+- `tools/curator-api.mjs`：供本机 App 一次性推荐和反馈使用。
+
+两个门面共享同一套 Runtime、硬约束、账本和反馈状态，不复制推荐逻辑：
 
 ```text
 recommend start
@@ -61,6 +66,7 @@ flowchart LR
 
 关键模块：
 
+- `src/api/`：本机令牌 API、请求幂等和一次性推荐服务。
 - `src/recommendation-core/`：唯一资格判断、基础打分、反馈状态和 Path A 回退。
 - `src/joint-curation/`：合法快照上的联合召回、终选请求和结果解析。
 - `src/harness/`：仅保留生产仍需的事件、账本、反馈状态和画像摘要基础设施。
@@ -110,6 +116,7 @@ B站公开 API
 关键模块：
 
 - `src/data-collection/`：公开 API、计划器、粗标签、LLM 增强和内容池构建。
+- `video-availability.mjs`：在展示前以公开详情接口复核最终候选；网络无法验证时不展示未经验证的视频。
 - `scripts/update-content-pool.mjs`：dry-run、备份、原子写入和失败回滚。
 - `tools/strict-supply-diagnostics.mjs`：按 `realtime-hard-v2` 和场景语义匹配复核真实供给。
 - `src/content-review/`：只对高价值、关键字段低置信度的候选做按需复审。
@@ -150,13 +157,17 @@ Scene Card 的产品状态与供给能力分离：`draft` 卡可以驱动采集�
 - 写入前保存私有快照；版本漂移时拒绝覆盖。
 - Hermes 非法或不可用：使用确定性回退或保持旧状态。
 - 空合法候选：明确不推荐，不切换旧宽松策略。
+- 本机 API 的 Hermes 不可用路径：固定 Scene Card 使用当前快照内确定性终选，
+  标记为 `degraded`；自然语言临时场景仍交给 Hermes Skill。
+- `realtime-hard-v2` 对最近 50 次已经展示和已经播放的视频做硬排除。
 - 终态运行默认保留 30 天，删除必须先预览再确认。
 
 ## 9. 当前目录职责
 
 | 目录 | 职责 |
 |---|---|
-| `src/production-runtime/` | 唯一生产控制器 |
+| `src/api/` | 本机推荐/反馈 API 与一次性应用服务 |
+| `src/production-runtime/` | 唯一生产状态控制器 |
 | `src/data-readiness/` | 授权行为证据和 Phase E 画像 |
 | `src/recommendation-core/` | 唯一资格判断和确定性回退 |
 | `src/{scene-compiler,profile-curator,content-review,joint-curation}/` | 四个生产业务边界 |
