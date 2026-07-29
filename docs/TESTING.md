@@ -1,6 +1,6 @@
 # 测试与 QA 策略
 
-最后复核：2026-07-28。
+最后复核：2026-07-29。
 
 ## 目标
 
@@ -42,8 +42,9 @@ node --test tests/task-018-recommendation-api.test.mjs
 - `npm run test:task014`：`27/27` 通过；
 - `npm run test:task015`：`9/9` 通过；
 - 严格场景供给：运行时 Scene Card 动态关键词与配额、公开搜索、时长预筛、纯音频证据、语义诊断和私有影子池均有专项测试；新增、改名、删除场景不依赖固定 ID。
-- `npm run recommend -- doctor`：当前生产检查通过，`ready_for_task015=true`；
-  TASK-016 仍因 Skill 未安装、旧 Skill 冲突，以及产品负责人暂缓把定向供给影子池切入生产而保持未就绪。
+- `npm run runtime -- doctor`：当前生产检查通过，`ready_for_task015=true`；
+  vNext 0.1.0 已安装且旧 Skill 无冲突。TASK-016 仍因 cron 未安装、三个严格场景
+  供给为空，以及产品负责人暂缓把定向供给影子池切入生产而保持未就绪。
 
 ## 当前生产链路覆盖
 
@@ -90,6 +91,8 @@ node --test tests/task-018-recommendation-api.test.mjs
 - 隔离安装、升级备份、失败恢复和回滚；
 - 默认 Hermes profile 与 cron 的双重批准；
 - cron 名称、时间、幂等安装和定向移除。
+- 默认 Hermes profile 真实安装后显示 `local / enabled`；
+- 通勤自然语言推荐、完整回滚、旧 Skill 恢复和 vNext 最终重装通过。
 
 ## 不再执行的历史测试
 
@@ -107,8 +110,8 @@ node --test tests/task-018-recommendation-api.test.mjs
 自动化不能替代：
 
 - Hermes 模型输出质量和 provider 限流；
-- 默认 Hermes profile 的 Skill 冲突处理；
 - cron 真正触发、消息投递和回滚；
+- 反馈、空候选与非法输出的真实 Hermes 会话；
 - 真实内容供给是否满足四个场景；
 - 3～7 天使用中的推荐接受、换一个和空候选体验。
 

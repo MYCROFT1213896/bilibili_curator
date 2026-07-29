@@ -1,7 +1,8 @@
-# TASK-015 预安装 QA：Hermes Skill vNext
+# TASK-015 QA：Hermes Skill vNext
 
 **日期**：2026-07-28
-**结论**：仓库包与隔离加载通过；TASK-015 保持 `IN_PROGRESS`，等待真实安装批准与 Hermes 会话验收。
+**结论**：仓库包、隔离加载、默认 profile 安装、自然语言推荐和完整回滚演练均通过；
+cron 与剩余真实会话未获本轮批准，TASK-015 保持 `IN_PROGRESS`。
 
 ## 已交付
 
@@ -38,11 +39,13 @@ TASK-015 专项覆盖：
 - 离线 prompt-size 检查成功；
 - 默认 `~/.hermes` 未改动。
 
-## 当前真实阻塞
+## 真实安装补充（2026-07-29）
 
 - 数据授权已配置且当前有效；
-- 默认 Hermes profile 未安装 vNext；
-- 三个明确旧 Skill 冲突仍存在；
+- 默认 Hermes profile 已安装并启用 vNext 0.1.0；
+- 三个明确旧 Skill 冲突已移入私有可回滚备份；
+- 真实通勤自然语言推荐成功；
+- 安装回滚、旧 Skill 恢复和 vNext 最终重装均通过 `doctor`；
 - vNext cron 未创建；
 - 三个严格场景仍为零候选；
-- 尚未完成真实自然语言推荐、反馈和回滚演练。
+- 尚未完成反馈、空候选、非法输出和 cron 的真实会话验收。

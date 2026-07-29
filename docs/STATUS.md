@@ -1,15 +1,16 @@
 # 项目状态
 
-最后更新：2026-07-28。
+最后更新：2026-07-29。
 
 ## 当前阶段
 
-项目已完成生产控制器和真实画像链路，正在准备 Hermes Skill 实装与正式灰度。
+项目已完成生产控制器、真实画像链路、本机推荐 MVP 和 Hermes Skill 实装，
+定时调度与正式灰度尚未启用。
 
 | 任务 | 状态 | 结果/下一步 |
 |---|---|---|
 | TASK-001～014 | COMPLETED | 历史任务卷宗保存在 `tasks/completed/` |
-| TASK-015 | IN_PROGRESS | 仓库包和隔离加载通过；待默认 Hermes profile/cron 批准与实测 |
+| TASK-015 | IN_PROGRESS | 默认 Hermes profile 已安装并完成自然语言与回滚实测；cron 按产品边界暂不安装 |
 | TASK-016 | BACKLOG | Skill 实装、首日冒烟、3～7 天灰度和发布裁决 |
 | TASK-017 | COMPLETED | 公开定向供给已改为运行时 Scene Card 驱动；三张样本卡为 `draft` 而非预设，产品负责人暂不要求实测 |
 | TASK-018 | COMPLETED | 本机推荐/反馈 API、最近 50 次硬去重、展示前实时可用性检查和确定性降级已通过自动化 QA |
@@ -35,9 +36,12 @@
 
 ### Skill
 
-- `bilibili-curator-vnext` 仓库包已通过静态检查和隔离 Hermes 加载。
-- 默认 Hermes profile 中仍存在旧 Skill 冲突。
-- 真实 Skill 和两项 cron 尚未获双重批准，因此不能称为部署完成。
+- `bilibili-curator-vnext` 0.1.0 已安装到默认 Hermes profile，并显示为
+  `local / enabled`。
+- 三个旧 Skill 冲突已移入私有、可回滚备份；没有删除旧资产。
+- 真实通勤自然语言推荐成功；完整安装回滚后，旧 Skill 恢复与 vNext 最终重装均通过
+  `doctor` 验证。
+- 两项 Hermes cron 按产品负责人本轮边界不安装，因此不能称为正式部署。
 
 ## 本轮仓库整理
 
@@ -56,11 +60,12 @@
 
 ## 当前阻塞
 
-1. 默认 Hermes profile 的旧 Skill 冲突尚未处理，vNext Skill 和 cron 未正式安装。
-2. 正式画像与内容写入仍需独立产品批准。
+1. 睡前、专注、电台三个严格场景的当前生产池仍无合格候选。
+2. Hermes cron 尚未获本轮授权，3～7 天灰度尚未开始。
+3. 正式画像与内容写入仍需独立产品批准。
 
 ## 下一步
 
-1. 完成 TASK-015 默认 Hermes profile 安装、自然语言冒烟和回滚演练。
-2. 进入 TASK-016 的 3～7 天灰度与发布裁决。
+1. 产品负责人另行决定是否安装两项 Hermes cron，完成 TASK-015 剩余验收。
+2. 补齐三个严格场景供给后，进入 TASK-016 的 3～7 天灰度与发布裁决。
 3. 将“快速划走形成可撤销负向偏好”作为独立新需求评估。

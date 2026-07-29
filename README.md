@@ -6,7 +6,8 @@
 
 - TASK-001～014 已完成。
 - TASK-014 Phase E 已通过自动化 QA、Hermes 真实复测和产品验收。
-- TASK-015 的 vNext Skill 已在隔离环境通过，尚未获批安装到默认 Hermes profile。
+- TASK-015 的 vNext Skill 已安装到默认 Hermes profile；旧冲突已备份并完成真实
+  自然语言与回滚演练，cron 按本轮产品边界暂不安装。
 - TASK-016 等待 Skill 实装、真实场景供给和 3～7 天灰度。
 - TASK-018 已交付本机推荐/反馈 API、近期硬去重和展示前实时可用性检查。
 - 正式画像与正式内容写入闸门仍关闭。
@@ -131,7 +132,8 @@ npm run hermes-skill -- install plan
 npm run hermes-skill -- cron plan
 ```
 
-真实安装、冲突 Skill 移动和 cron 变更需要双重批准。
+当前默认 Hermes profile 已启用 `bilibili-curator-vnext` 0.1.0。真实安装、
+冲突 Skill 移动和 cron 变更始终需要各自的双重批准；本轮没有安装 cron。
 
 ## QA
 
