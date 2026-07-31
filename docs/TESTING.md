@@ -1,123 +1,109 @@
 # 测试与 QA 策略
 
-最后复核：2026-07-29。
+最后复核：2026-07-31。
 
-## 目标
+## 当前测试状态
 
-测试证明当前生产链路的契约、隐私、硬约束、状态恢复和失败降级。归档代码及其历史测试不再进入 `npm test`。
+旧 `ProductionRuntime` 测试仍可作为迁移证据，但不再证明目标宿主架构已经可用。TASK-022
+开始实施后，质量信号按“保留能力、新宿主契约、迁移期旧链路、随冻结模块删除”四类管理。
 
-## 分层
+本轮 022-0 只治理 Markdown：不改代码，不要求以旧生产测试结果冒充新架构验收。
+
+## 分层责任
 
 | 层次 | 负责人 | 证明内容 |
 |---|---|---|
-| 单元测试 | ChatGPT | 数据结构、纯函数、值域和边界 |
-| 集成测试 | ChatGPT | 当前模块组合、文件权限、原子写和 CLI |
-| 生产门面测试 | ChatGPT | 跨进程状态、幂等、漂移、提交与撤销 |
-| 真实环境测试 | Hermes | 模型/provider、真实 Skill、cron 和端到端交互 |
-| 产品验收 | 产品负责人 | 画像与推荐是否实际可用 |
+| 静态与单元测试 | ChatGPT | import 边界、Schema、纯函数、99/100/101 边界 |
+| 集成测试 | ChatGPT | CLI、私有状态、权限、原子写、版本、幂等和删除 |
+| 端到端隔离测试 | ChatGPT | 四条链路、Hermes 输入输出隔离、失败降级 |
+| 真实环境测试 | Hermes | 模型/provider、真实 Skill、真实队列交互 |
+| 产品验收 | 产品负责人 | 画像、场景、推荐和每日队列实际可用 |
 
-## 当前必跑命令
+## 022-0 文档基线检查
 
-```bash
-# 全部当前测试
-npm test
+- Markdown 相对链接全部可解析；
+- TASK-022、STATUS、ARCHITECTURE、PRIVACY、TESTING 和 D-012 叙事一致；
+- 目标规格均标明“未实现”，旧规格均带失效或局部复用横幅；
+- 所有 taxonomy 删除说明都区分：保留 `taxonomy.mjs`、删除 `taxonomy-hierarchy.mjs`；
+- minimal-profile manifest 的源文件 SHA-256 与旧工作区现存文件一致；
+- Git 变更只在 `docs/`、`tasks/`，不包含代码、Skill、cron 或 `.runtime`。
 
-# 生产控制器
-npm run test:task013
+## TASK-022 目标验收门
 
-# TASK-014 Phase E、画像初始化与设置
-npm run test:task014
+### 022-A：依赖、迁移和状态
 
-# Hermes Skill 包、安装和 cron
-npm run test:task015
+- 活动路径静态测试从 `curator-host-cli` 和目标 Skill 入口遍历**传递 import**；
+- `eligibility.mjs` 及所有新宿主调用者不得加载 `taxonomy-hierarchy.mjs`、`taste-profiles.mjs`、
+  Profile v3、六通道召回或旧 Runtime；
+- minimal-profile 逐文件 SHA-256 与批准 manifest 一致，旧 `index.mjs` 不原样迁移；
+- 去标识化 fixture 可生成、校验和渲染 `minimal-profile.v1`；
+- 本机既有 TASK-021 产物只做 Schema、覆盖和哈希兼容检查，不输出内容；
+- `VERSION` 缺失、损坏或不兼容时拒绝读写；目录/文件权限分别为 `0700/0600`；
+- settings、feedback、jobs 和 locks 均有版本、幂等、原子替换与 previous 恢复测试。
 
-# TASK-018 本机推荐 API
-node --test tests/task-018-recommendation-api.test.mjs
-```
+### 022-B：画像和场景
 
-2026-07-28 TASK-018 开发后的最新结果：
+- initial/update/no_change/correction/rollback/delete 全路径；
+- 重复增量不产生重复事实，单次弱信号不被规则升级为偏好；
+- 临时 Scene Card 只随请求存在，不污染预设；
+- 预设 publish 要求显式动作和 `base_version`；两次非法编译只能使用请求显式绑定的合法回退。
 
-- `npm test`：`281/281` 通过；
-- `npm run test:task013`：`9/9` 通过；
-- `npm run test:task014`：`27/27` 通过；
-- `npm run test:task015`：`9/9` 通过；
-- 严格场景供给：运行时 Scene Card 动态关键词与配额、公开搜索、时长预筛、纯音频证据、语义诊断和私有影子池均有专项测试；新增、改名、删除场景不依赖固定 ID。
-- `npm run runtime -- doctor`：当前生产检查通过，`ready_for_task015=true`；
-  vNext 0.1.0 已安装且旧 Skill 无冲突。TASK-016 仍因 cron 未安装、三个严格场景
-  供给为空，以及产品负责人暂缓把定向供给影子池切入生产而保持未就绪。
+### 022-C：内容和实时终选
 
-## 当前生产链路覆盖
+- 内容刷新 staging 校验失败不覆盖 active；展示前 B站不可验证时不投递；
+- 硬资格白名单逐项测试，新增硬规则必须升级策略版本；
+- 设置账本中的屏蔽创作者在本地排除，Hermes 输入不含设置或反馈明细；
+- `HostCandidateSnapshot` 在 99/100/101 条时分别发送 99/100/100 条；101 条按稳定源顺序截断，
+  `eligible_total`、`sent_count`、`truncated` 和视图哈希正确；
+- `FinalSelection` 默认 1、最多 3，候选外 ID、陌生证据、错哈希、过期和漂移均拒绝；
+- 展示前失效只从 Hermes 已选集合做减法，不补选、不重做快照。
 
-### ProductionRuntime
+### 022-D：队列
 
-- 六节点真实 adapter 顺序和 `next_action`；
-- 跨进程恢复、运行锁、校验和、原子替换和上一快照恢复；
-- 重复 action 幂等、冲突重放拒绝；
-- 候选/画像/内容版本漂移；
-- `shown` 与接受行为分离；
-- 正式画像和内容闸门、快照、提交与撤销；
-- 30 天运行状态先预览后删除；
-- doctor 对版本、权限、供给和 Skill/cron 的检查。
+- 每个 active preset 产生 ready、empty 或 degraded 的明确结果；
+- `QueueSelection` 深度、顺序、重复 ID、快照成员关系和生成版本均校验；
+- daily run 幂等且并发只发布一代；失败保留未过硬有效期的上一代；
+- claim 写账本后不重复领取，投递前按最新反馈、设置、硬资格和可用性复核；
+- 明确临时要求绕过旧队列；合法空集不对同一集合无限重试。
 
-### Phase E 画像
+### 022-E/F：Skill、真实环境和删除
 
-- 授权来源和字段白名单；
-- 秒级 UTC 时间、本地日期和全量事实守恒；
-- 会话边界优先切片、硬上限和短 `row_key` 对齐；
-- K/U/R/D 动作契约及 D 的可观察字段支持；
-- 默认 3 路并发真实重叠、账本串行原子提交和断点续跑；
-- 输入、提示、模型、provider 和切片策略绑定；
-- 源覆盖、保留集合和核心集合统计隔离；
-- 排除内容不能经名称、统计或引用绕回画像；
-- 影子预览、正式初始化闸门、设置页权限和自然语言偏好。
+- Skill 只能调用 `curator-host-cli`，静态拒绝直接文件编辑、Cookie/密钥提取和旧 CLI；
+- Hermes 输入快照证明不含 facts、历史/反馈明细、设置账本、被排除 ID/原因或绝对路径；
+- 四条链路的超时、非法输出、版本漂移、状态损坏和恢复均有测试；
+- 真实 Skill/cron 只有在单独批准后安装；Hermes 隔离 smoke 通过后再产品验收；
+- 022-F 每批删除前保存精确文件清单，删除后重跑传递 import、保留能力和全量测试；
+- `taxonomy.mjs` 与 Hermes 契约测试始终保留，只有 `taxonomy-hierarchy.mjs` 及其语义测试删除。
 
-### 推荐与内容
+## 旧测试分类
 
-- `realtime-hard-v2` 是唯一严格资格源；
-- 无屏幕场景的可听性、画面依赖和置信度门槛；
-- 联合召回和 Hermes 终选只能使用当前合法快照；
-- 非法、超时或漂移结果只在当前快照内回退；
-- 公开内容池采集、去重、Schema 4.0、数量门槛、成本预算和回滚；
-- 内容深度复审的逐字段证据要求。
-- 本机 API 的令牌、回环绑定、JSON Schema、请求幂等和跨画像隔离；
-- 最近 50 次硬去重、已播放硬排除、展示前可用性检查、下架候选轮换；
-- B站网络失败、总期限超时和所有候选不可用时明确返回无结果。
+### 保留并迁移为新质量信号
 
-### Skill
+- 内容 Schema、公开 API 采集、展示前可用性检查；
+- `SceneSpec` / `FinalSelection` Schema 与成员、哈希、证据、时效校验；
+- `taxonomy.mjs` 基础枚举校验；
+- 观看历史白名单解析、授权、删除、权限、原子写和恢复；
+- 硬资格规则（抽到干净模块后）。
 
-- 包结构、frontmatter、四角色提示；
-- Cookie/秘密提取静态拒绝；
-- 冲突只定位具体 Skill；
-- 隔离安装、升级备份、失败恢复和回滚；
-- 默认 Hermes profile 与 cron 的双重批准；
-- cron 名称、时间、幂等安装和定向移除。
-- 默认 Hermes profile 真实安装后显示 `local / enabled`；
-- 通勤自然语言推荐、完整回滚、旧 Skill 恢复和 vNext 最终重装通过。
+### 仅作迁移证据
 
-## 不再执行的历史测试
+- 六节点 `ProductionRuntime` 顺序、旧 `next_action` 和旧 API；
+- 旧 profile curator、joint curation、Hermes 角色包和旧 cron；
+- TASK-014 Phase E 的旧端到端链路。其隐私/事实守恒用例可提炼，旧编排不能照搬。
 
-以下测试已随对应代码移入 `archive/code/`：
+### 随冻结模块分批删除
 
-- Demo 直推 CLI；
-- TASK-008 A/B 挽具与实验汇总；
-- TASK-012 LangGraph 单进程编排；
-- TASK-005 规则型画像生成、嵌入映射、CLI 可视化和 launchd 刷新。
+- `taxonomy-hierarchy.mjs` 层级语义匹配、taste profile、Profile v3 数值投影；
+- 六通道召回、旧确定性语义回退、profile compatibility/agent/versioning；
+- Phase C-2 实验运行层及只证明旧 Runtime 的测试。
 
-这些测试曾证明历史实现，但不能继续充当当前生产质量信号。若恢复归档链路，必须作为新任务重新接入测试。
-
-## 真实环境验收
-
-自动化不能替代：
-
-- Hermes 模型输出质量和 provider 限流；
-- cron 真正触发、消息投递和回滚；
-- 反馈、空候选与非法输出的真实 Hermes 会话；
-- 真实内容供给是否满足四个场景；
-- 3～7 天使用中的推荐接受、换一个和空候选体验。
+旧测试失败不应被静默忽略：先判断它属于保留能力、迁移证据还是待删模块，并在 022-F 删除记录中
+留下证据。归档代码不进入新生产入口或 `npm test`。
 
 ## 失败判定
 
-- 当前专项失败：阻塞对应功能交付。
-- 全仓当前测试失败：阻塞发布，除非有书面证明与当前改动无调用关系并另建修复任务。
-- 归档测试不可运行：不是当前失败；归档明确不保证相对导入路径可执行。
-- Hermes 实测失败：保留旧画像、旧内容池和当前合法快照，不自动启用旧链路。
+- 保留能力或新宿主专项失败：阻塞对应阶段；
+- 传递 import 出现任一冻结模块：阻塞进入下一阶段；
+- 隐私载荷测试失败、私有文件被 Git 跟踪或权限错误：P0，阻塞所有发布；
+- Hermes 实测失败：保留上一份合法画像、内容池和队列，不接回旧软算法；
+- 真实增量数据、Skill、cron、push、merge 或旧工作树删除没有单独批准：不得执行。

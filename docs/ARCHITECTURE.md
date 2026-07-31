@@ -1,179 +1,169 @@
-# 当前系统架构
+# 系统架构
 
-最后复核：2026-07-28。
+最后复核：2026-07-31。
 
-本文件只描述当前生产结构。历史 Demo、A/B 挽具、LangGraph 编排和规则型画像生成见 [`archive/`](../archive/README.md)。
+本文件同时说明“当前还能运行什么”和“已经批准要改成什么”。两者在 TASK-022 完成切换前不能混写。
 
-## 1. 设计原则
+## 1. 状态标识
 
-1. Hermes 负责需要语义理解的判断；Node.js 负责确定性边界。
-2. 推荐只能来自同一份 `realtime-hard-v2` 合法候选快照。
-3. 用户长期记忆是核心资产，正式写入必须可审计、可撤销。
-4. 所有个人数据先授权、最小化，再进入 Hermes。
-5. 失败时保留上一份有效画像、内容池和合法候选，不扩大权限或硬约束。
+- **当前可执行基线**：旧六节点 `ProductionRuntime`、旧 CLI、旧 Skill 和旧状态仍在仓库中可运行；
+  它们只用于迁移核对和回归，不再指导新功能设计。
+- **已批准目标**：Hermes 宿主 Agent + Skill + 受控工具 + 私有状态；TASK-022-A～F 尚未实施。
+- **切换完成**：022-A～E 实现与测试通过、Hermes 隔离实测和产品验收通过，再由 022-F 分批清理旧代码。
 
-## 2. 生产控制面
+权威实施卡是
+[`TASK-022`](../tasks/backlog/TASK-022-推荐宿主架构重构.md)，产品决策见
+[`D-012`](DECISIONS.md#d-012task-022-扩展为完整-hermes-宿主方案)。
 
-`ProductionRuntime` 仍是唯一推荐业务状态控制器。它有两个薄门面：
+## 2. 当前可执行旧基线
 
-- `tools/curator-runtime-cli.mjs`：供 Hermes 和维护命令使用；
-- `tools/curator-api.mjs`：供本机 App 一次性推荐和反馈使用。
-
-两个门面共享同一套 Runtime、硬约束、账本和反馈状态，不复制推荐逻辑：
+当前生产控制面仍是 `tools/curator-runtime-cli.mjs` 和 `src/production-runtime/`：
 
 ```text
-recommend start
-  → scene_compiler
-  → profile_curator
-  → hard_filter
-  → content_analyst（按需）
-  → recall
-  → final_curator
-  → completed / degraded
+用户请求 → ProductionRuntime
+→ scene_compiler → profile_curator → hard_filter
+→ content_analyst → 六通道 recall → final_curator
+→ 结果/反馈/旧私有状态
 ```
 
-Hermes 只消费每轮返回的 `next_action`，并通过 `recommend continue` 提交对应 JSON。运行状态保存在 `.runtime/production/`，使用 `0700/0600` 权限、校验和、原子替换、上一快照恢复、运行锁和幂等 action。
+它仍依赖 Profile v3、软打分、`taxonomy-hierarchy.mjs`、taste profile、联合召回等旧语义层。
+因此旧 Runtime 不能被包装后直接称为新宿主，也不能成为新 Skill 的活动依赖。
 
-生产控制器直接复用四个业务模块：
+当前内容采集、可用性检查、授权解析、原子状态和 Hermes 契约中仍有可复用的确定性能力；是否复用
+以 TASK-022 白名单和传递 import 审计为准，不以旧目录名或旧文档的“生产”标签为准。
 
-- `src/scene-compiler/`
-- `src/profile-curator/`
-- `src/content-review/`
-- `src/joint-curation/`
-
-`src/hermes-contracts/` 提供 Schema、语义校验、隐私扫描和确定性回退。这些模块来自早期任务，但仍是当前生产依赖，不属于历史链路。
-
-## 3. 当前推荐链路
+## 3. 已批准目标架构（未实现）
 
 ```mermaid
-flowchart LR
-    U["用户场景"] --> R["ProductionRuntime"]
-    R --> S["场景编译"]
-    S --> P["画像策展 / 已验收画像摘要"]
-    P --> H["realtime-hard-v2 硬过滤"]
-    H --> C["按需内容复审"]
-    C --> J["六路联合召回"]
-    J --> F["Hermes 终选"]
-    F --> G{"候选、版本、证据合法吗"}
-    G -->|是| O["推荐 1 个，最多 3 个"]
-    G -->|否| B["同一合法快照内确定性回退"]
-    B --> O
-    O --> E["shown / played / like / dislike / skip 等反馈"]
-    E --> R
+flowchart TD
+    U["用户请求或受控定时触发"] --> H["Hermes 宿主 Agent"]
+    H --> S["bilibili-curator Skill：工作手册"]
+    S --> C["curator-host-cli：唯一工具门面"]
+    C --> B["behavior / profile / scene / content"]
+    C --> R["settings / recommend / queue / maintenance"]
+    B --> P["本机私有状态与版本"]
+    R --> P
+    R --> E["硬过滤后的公开候选视图"]
+    E --> H
 ```
 
-联合召回综合场景、长期兴趣、近期变化、创作者关系、探索和明确请求。Path B 是默认路线。Path A 仅保留在推荐核心内部作故障回退至 2026-10-23，不再保留独立 Demo 或实验 CLI。
+### 三层职责
 
-关键模块：
+1. **Hermes 宿主 Agent**：理解用户意图，选择工作模式，维护自然语言画像，编译场景，比较候选并终选。
+2. **Skill**：告诉 Hermes 何时调用哪个动作、输入输出契约、隐私边界和失败处理；不保存业务状态。
+3. **受控工具与私有状态**：负责授权、Schema、硬资格、版本、幂等、锁、原子发布、回滚和删除；
+   不做画像偏好、语义相关性或场景适配软打分。
 
-- `src/api/`：本机令牌 API、请求幂等和一次性推荐服务。
-- `src/recommendation-core/`：唯一资格判断、基础打分、反馈状态和 Path A 回退。
-- `src/joint-curation/`：合法快照上的联合召回、终选请求和结果解析。
-- `src/harness/`：仅保留生产仍需的事件、账本、反馈状态和画像摘要基础设施。
-- `src/production-runtime/`：跨进程状态机、版本闸门、doctor、正式提交和撤销。
+仓库不自建第二个 Agent Runtime，不要求 MCP，也不允许 Skill、Hermes 或 cron 直接编辑状态文件。
 
-## 4. TASK-014 Phase E 画像链路
+## 4. 四条目标生产链路（未实现）
+
+### 画像构建与维护
 
 ```text
-明确授权的本机来源
-→ 白名单解析、去重和事实校验
-→ BehaviorEvidenceBatch
-→ 时间升序、会话边界优先切片
-→ Hermes 保守语义去噪（默认 3 路并发）
-→ 私有可续跑过滤账本
-→ 保留原始事实 + 保留/核心统计
-→ Hermes 单次完整画像
-→ 本地契约校验
-→ ready 影子预览
+明确授权的增量行为 → 本地解析/去重/事实摘要
+→ Hermes 对照 active minimal-profile → initial/update/no_change/correction
+→ 本地证据、Schema、版本校验 → 原子发布/回滚
 ```
 
-实现：
+唯一语义画像是 `minimal-profile.v1`。事实明细只在获授权的画像维护链路中使用，不进入推荐终选。
 
-- `src/data-readiness/authorization.mjs`：授权和字段边界。
-- `behavior-evidence.mjs`：最小化事实、时间分布和确定性切片。
-- `evidence-filter.mjs`：K/U/R/D 过滤契约、账本、断点和并发提交。
-- `profile-preview.mjs`：过滤后画像请求、校验和影子预览。
-- `profile-adjudication.mjs`：可选高级裁决。
-- `profile-initializer.mjs`：正式初始化闸门与快照。
-- `profile-settings.mjs`：自然语言偏好与本机设置。
-
-过滤阶段不把低完播、时间集中或单次跳过解释为厌恶、自动播放或生活状态。正式画像写入仍需独立产品批准。
-
-## 5. 内容池链路
+### 简短描述编译场景
 
 ```text
-B站公开 API
-→ 热门/分区 + 运行时 Scene Card 驱动的公开关键词定向采集
-→ 按 Scene Card 时长预筛
-→ rule-v1 粗标签
-→ 可选 LLM 增强
-→ Schema 4.0
-→ 去重和数量门槛
-→ 回归检查
-→ 原子替换内容池
+用户简短描述 → Hermes 生成 SceneSpec → 本地校验
+→ 本请求临时 Scene Card → 推荐
 ```
 
-关键模块：
+临时场景不进入预设。只有用户明确保存或修改时，才能通过版本化工具发布为 active preset。
 
-- `src/data-collection/`：公开 API、计划器、粗标签、LLM 增强和内容池构建。
-- `video-availability.mjs`：在展示前以公开详情接口复核最终候选；网络无法验证时不展示未经验证的视频。
-- `scripts/update-content-pool.mjs`：dry-run、备份、原子写入和失败回滚。
-- `tools/strict-supply-diagnostics.mjs`：按 `realtime-hard-v2` 和场景语义匹配复核真实供给。
-- `src/content-review/`：只对高价值、关键字段低置信度的候选做按需复审。
+### 行为与内容数据管理
 
-明确声明纯音频格式且不含视觉形式冲突的公开标题/简介，可以作为可追踪的关键听觉元数据证据。
-普通视频不能仅凭宽泛标题把可听性升级为 `known`，仍需合法获得的字幕、章节或音频摘要等深度证据。
-定向采集项只是总池中的保留来源，不改变 `total-pool-v1`：场景候选仍是可重建视图，不能反向裁剪长期内容真相。
-关键词、配额、时长和 `suitable_scenes` 都从本次运行传入的 Scene Card 派生；代码不保存睡前、专注、电台等固定场景 ID。
-因此场景编辑器未来新增、改名或删除场景时，不需要同步修改采集器、规则标签器或 LLM 枚举。
-Scene Card 的产品状态与供给能力分离：`draft` 卡可以驱动采集和诊断，但只有 `type=preset` 的卡会进入 Hermes 场景编译模板与预设回退。
+```text
+授权行为源 → behavior import → 私有事实与游标
+B站公开 API → content refresh → staging 校验 → active 内容池
+项目交互 → feedback/settings 账本 → 本地硬资格与画像维护证据
+```
 
-## 6. 画像和反馈基础设施
+第一版继续用可替换的私有 JSON 仓储。Cookie、Token、UID、浏览器登录信息和未授权来源永不进入状态或提示。
 
-`src/user-memory/` 只保留当前生产仍需的部分：
+### 每日预设场景队列
 
-- `profile-schema.mjs`：Profile v3 结构、手动覆盖和合成。
-- `profile-store.mjs`：私有原子存储、快照和删除。
-- `feedback-applier.mjs`：明确反馈对账。
-- `watch-history-parser.mjs`：TASK-014 白名单解析复用。
-- `taste-profiles.mjs`：现有 Profile v3 与推荐兼容所需的口味结构。
+```text
+增量导入/必要画像维护 → 内容刷新
+→ 枚举 active presets → 本地硬过滤
+→ Hermes 生成 QueueSelection → 本地发布 active generation
+→ claim 前复核反馈、硬资格和 B站可用性 → 每次返回 1 条
+```
 
-旧规则型画像生成、嵌入映射、CLI 可视化和每周 launchd 刷新已归档，不再与 Phase E 并行维护。
+定时运行失败保留上一份仍合法状态，不降低硬门槛；真实安装或修改 cron 仍需单独批准。
 
-## 7. Hermes Skill 与定时任务
+## 5. 推荐边界
 
-仓库包位于 `hermes-skill/bilibili-curator-vnext/`，只允许调用：
+`recommend prepare` 在本地读取 active 画像、Scene Card、内容池、反馈和显式设置账本：
 
-- `tools/curator-runtime-cli.mjs`
-- `tools/data-readiness-cli.mjs`
-- `tools/profile-preview-cli.mjs`
+- 从设置账本构造结构化 `HardEligibilityContext`，其中可包含全局 `blocked_creators`；
+- 反馈和设置只影响硬资格，不把账本、被排除 ID 或过滤原因发送给 Hermes；
+- `HostCandidateSnapshot` 在本地保存完整合法集合，发送给 Hermes 的候选视图最多 100 条；
+- 超过 100 条按内容池稳定源顺序截断，并发送 `eligible_total`、`sent_count`、`truncated` 和视图哈希；
+- 100 条是候选视图上限，不是 `FinalSelection` 上限；`FinalSelection` 仍默认 1 条、最多 3 条。
 
-真实安装由 `src/hermes-skill/` 管理，使用静态扫描、冲突备份、临时复验、原子切换和私有回执。每日 15:00 内容池健康检查、每周日 15:30 增量画像维护都由 Hermes cron 管理；旧 crontab 和 launchd 脚本已归档。
+`recommend resolve` 只接受原候选视图中的 ID，并绑定请求、哈希、版本、证据和时效。展示前失效只能从
+Hermes 已选集合中删除，不能从未选候选补位或偷偷重做终选。
 
-## 8. 正式写入与失败降级
+## 6. 代码保留与删除边界
 
-- 默认模式为 `shadow`。
-- 正式画像和内容写入要求有效部署闸门及精确 scope。
-- 写入前保存私有快照；版本漂移时拒绝覆盖。
-- Hermes 非法或不可用：使用确定性回退或保持旧状态。
-- 空合法候选：明确不推荐，不切换旧宽松策略。
-- 本机 API 的 Hermes 不可用路径：固定 Scene Card 使用当前快照内确定性终选，
-  标记为 `degraded`；自然语言临时场景仍交给 Hermes Skill。
-- `realtime-hard-v2` 对最近 50 次已经展示和已经播放的视频做硬排除。
-- 终态运行默认保留 30 天，删除必须先预览再确认。
+### 必须先拆分
 
-## 9. 当前目录职责
+`evaluateEligibility()` 当前位于顶层加载冻结模块的 `recommender.mjs`。022-A 必须把它及其纯依赖抽到
+`src/recommendation-core/eligibility.mjs`。新 CLI、Skill 间接调用模块和测试都要按传递 import 图证明
+不会加载软打分、taste profile、Profile v3、六通道召回或层级语义匹配。
 
-| 目录 | 职责 |
-|---|---|
-| `src/api/` | 本机推荐/反馈 API 与一次性应用服务 |
-| `src/production-runtime/` | 唯一生产状态控制器 |
-| `src/data-readiness/` | 授权行为证据和 Phase E 画像 |
-| `src/recommendation-core/` | 唯一资格判断和确定性回退 |
-| `src/{scene-compiler,profile-curator,content-review,joint-curation}/` | 四个生产业务边界 |
-| `src/hermes-contracts/` | 公共契约与守卫 |
-| `src/data-collection/` | 公开内容池 |
-| `src/hermes-skill/` | Skill/cron 安装与回滚 |
-| `tools/` | 当前 CLI 门面与维护入口 |
-| `docs/specs/` | 当前详细规格 |
-| `archive/` | 不参与生产的历史材料 |
+### taxonomy 不是一个整体
+
+- 保留 `src/recommendation-core/taxonomy.mjs`：基础枚举词表和 Hermes 契约硬校验；
+- 删除 `src/recommendation-core/taxonomy-hierarchy.mjs`：层级语义匹配和
+  `hierarchyAwareTopicMatch()`。
+
+### minimal-profile 不是目录级迁移
+
+当前工作区的 `src/profile-minimal/` 为空；旧工作区来源未跟踪且混有实验文件。只能按
+[`迁移 manifest`](migrations/task-022-profile-minimal-manifest.md) 逐文件核验 SHA-256 后迁移，禁止整目录复制。
+
+## 7. 目标私有状态（未实现）
+
+```text
+.runtime/production/host/
+  VERSION
+  behavior/
+  profiles/
+  scenes/presets/
+  content/
+  selections/
+  queues/
+  feedback/
+  settings/active.json
+  settings/versions/
+  jobs/
+  locks/
+```
+
+状态使用 `0700/0600`、Schema、校验和、原子替换、previous 快照和幂等键。工具必须先校验
+`VERSION`；不兼容时拒绝读写，不允许猜测升级。
+
+详细目标规格：
+
+- [`host-agent.md`](specs/host-agent.md)
+- [`host-tools.md`](specs/host-tools.md)
+- [`host-state.md`](specs/host-state.md)
+- [`queue-selection.md`](specs/queue-selection.md)
+
+## 8. 切换和回退
+
+1. 022-A 建立干净资格模块、迁移溯源、状态和 CLI 骨架；
+2. 022-B/C/D 分别完成画像场景、内容实时终选、每日队列；
+3. 022-E 重写 Skill，跑专项、全量、隐私、恢复和 Hermes 隔离测试；
+4. 达到产品验收后，022-F 按导入关系图分批删除旧代码；
+5. 任一阶段失败都保留上一份合法数据，不扩大权限，不把旧软算法接回目标链路。
+
+旧规格保留在原位置并带“已失效/局部复用”横幅，直至 022-F 清理完成；它们只提供迁移证据。

@@ -1,6 +1,9 @@
 # 轻量策展 Agent 架构路线图
 
-**状态**：DRAFT
+> **已被 TASK-022 吸收。** 本路线图只保留早期问题背景，不再单独排期，也不得用于恢复
+> 仓库内 Agent Runtime、通用 Tool Registry、Packet/MCP 或旧画像语义层。
+
+**状态**：SUPERSEDED（由 TASK-022 吸收）
 **创建日期**：2026-07-29
 
 ## 1. 目标

@@ -1,5 +1,8 @@
 # TASK-015：Hermes Skill vNext 打包与安装
 
+> **已完成的旧 Skill 交付记录。** 包装、安装、回滚和权限经验可复用；该 Skill 的业务协议已由
+> TASK-022-E 目标取代。本卡不授权重新安装旧 Skill 或 cron。
+
 **状态**：COMPLETED
 
 **优先级**：P0

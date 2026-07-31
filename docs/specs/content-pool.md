@@ -1,5 +1,8 @@
 # 内容池规格
 
+> **局部复用，待 TASK-022-C 收敛。** 公开采集、Schema、staging/active 发布和可用性检查可保留；
+> 画像/场景软排序、旧 recommender 间接依赖和旧 Runtime 接线不得进入新宿主传递 import 图。
+
 内容池是规则推荐的候选输入。TASK-002 使用 schema `4.0` 的真实 B站公开视频池；单元测试继续使用隔离的 mock API 响应，不依赖外部网络。
 
 ## 清洗流程

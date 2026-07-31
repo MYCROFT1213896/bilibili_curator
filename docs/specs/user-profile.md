@@ -1,5 +1,8 @@
 # User Profile 规格
 
+> **已被 TASK-022 目标架构取代。** 本文的 Profile v3、数值权重和软评分只作历史迁移证据，
+> 不得限制或指导新实现；唯一目标语义画像是 `minimal-profile.v1`。
+
 User Profile 描述跨场景长期偏好；Scene Card 描述当前环境。两者分别参与规则评分，避免把“喜欢某类内容”和“当前场景不能接受”混成一个信号。
 
 ## Profile Schema v3.0

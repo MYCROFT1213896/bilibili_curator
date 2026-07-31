@@ -1,11 +1,13 @@
 # 当前决策记录
 
+最后复核：2026-07-31。
+
 本文件只保留仍约束现行生产链路的决定。完整历史见
 [`archive/docs/DECISIONS-history-through-2026-07-28.md`](../archive/docs/DECISIONS-history-through-2026-07-28.md)。
 
 ## D-001：Path B 为默认，Path A 只作限时故障回退
 
-- 状态：生效
+- 状态：切换前旧实现事实；目标推荐链路由 D-012 取代
 - 决定：推荐默认使用统一 `realtime-hard-v2` 合法候选快照、联合召回和 Hermes 终选。
 - 回退：Hermes 非法、超时或不可用时，只能在同一合法快照内执行确定性回退。
 - Path A：仅作为内部故障回退保留至 2026-10-23，不保留旧 Demo 或 A/B 挽具入口。
@@ -13,7 +15,7 @@
 
 ## D-002：唯一生产控制面是持久 `ProductionRuntime`
 
-- 状态：生效
+- 状态：切换前旧实现事实；目标宿主由 D-012 取代
 - 决定：`tools/curator-runtime-cli.mjs` 是推荐回合、反馈、正式提交、撤销和运行清理的唯一业务控制入口。
 - 原因：Hermes 跨多个 CLI 进程和 Agent 回合工作，需要 `0600` 状态、原子提交、幂等 action、版本漂移检查和上一快照恢复。
 - 已替代：TASK-008 A/B 挽具命令层、Demo 直推 CLI、TASK-012 LangGraph 单进程编排层。
@@ -49,7 +51,8 @@
 - 状态：待真实安装
 - 仓库包：`hermes-skill/bilibili-curator-vnext/`。
 - 真实默认 Hermes profile、冲突 Skill 和两项 cron 的修改，同时需要通用操作确认和产品负责人批准。
-- 定时任务：每日 15:00 内容池健康检查；每周日 15:30 增量画像维护。
+- 旧定时任务：每日 15:00 内容池健康检查；每周日 15:30 增量画像维护。目标每日维护编排由
+  TASK-022-E 重新定义，真实安装仍沿用双重批准。
 - 旧手工 crontab、launchd 和旧 Skill 不属于当前部署方式。
 
 ## D-007：归档不参与生产
@@ -71,7 +74,7 @@
 
 ## D-009：本机 API 是 ProductionRuntime 的薄门面
 
-- 状态：生效
+- 状态：切换前旧实现事实；目标工具门面由 D-012 取代
 - 决定：本机 App 使用 `POST /recommend` 和 `POST /feedback`；API 只监听
   `127.0.0.1` 并要求随机会话令牌。
 - 控制权：API 不另建推荐引擎，固定场景通过现有 Runtime、联合召回和确定性终选完成。
@@ -79,3 +82,64 @@
   的视频必须排除。B站暂时无法验证时返回可重试的无结果，不展示未验证候选。
 - 边界：自然语言临时场景继续由 Hermes Skill 编译；API 不直接写正式画像或内容池。
 - 存储：MVP 继续使用当前私有 JSON 状态和事件账本，SQLite 迁移不阻塞交付。
+
+## D-010：推荐链路改为宿主硬过滤 + Hermes Agent 终选
+
+- 状态：产品负责人已批准，等待 TASK-022 实施；
+- 唯一入口：新架构只能从 TASK-022 启动；TASK-019、TASK-019-B、TASK-019-C 和
+  TASK-020 继续冻结；
+- 语义职责：Hermes 直接读取自然语言 `minimal-profile.v1`、当前 Scene Card 和合法候选，
+  负责相关性比较、选择、理由与置信度；
+- 确定性职责：本地宿主负责输入 Schema、`evaluateEligibility()`、候选快照、请求身份、
+  证据元数据、时效、`FinalSelection` 校验、可用性、去重、反馈和失败降级；
+- 活动路径禁用：Profile v3 权重打分、taxonomy / hierarchy 语义匹配、taste profile、
+  六通道召回、`generateProfileSummary()`、`profile-compat`、`profile-agent` 和
+  `profile-versioning`；
+- 保留方式：本轮不物理删除冻结文件，只保证新链路不导入、不调用、不以其输出作为
+  Hermes 候选顺序或选择依据；
+- 正式画像：TASK-021 产出的 `minimal-profile.v1` 是当前唯一正式画像。确定性 facts 可用于
+  重建，但不直接发送给推荐终选 Agent；
+- 覆盖关系：本决定取代 D-001 的六路联合召回、D-002 的六节点推荐控制面以及 D-009 中
+  “固定场景必须经 ProductionRuntime 终选”的部分。上述决定仅作为历史实现事实保留；
+- 实施边界：不得借重构新增 taxonomy、数值权重、增量 patch、自动 active、推荐队列、
+  MCP 或自建 Agent Runtime。
+
+> D-012 已扩展产品范围并取代本条中的“不得新增增量 patch、自动 active、推荐队列”限制，
+> 也把“本轮不物理删除”调整为通过 022-E 导入证明后由 022-F 分批删除；不新增 taxonomy、
+> 数值权重、MCP 或自建 Agent Runtime 的限制继续生效。
+
+## D-011：TASK-022 使用隔离工作树
+
+- 状态：已执行；
+- 新分支 `codex/task-022-host-architecture` 基于干净提交 `0d01b2b`；
+- 新工作区为 `/Users/mac/Documents/bilibili-curator-agent-host-architecture`；
+- 旧分支和旧工作区保留不动，不合并其未提交改动；
+- 两份产品确认的画像产物迁入新工作区相同的私有 `.runtime` 路径，以保留来源、避免
+  误提交和不必要的数据副本；
+- 若新方向放弃，在确认新工作区无待保留成果后移除该 worktree 与新分支即可，旧工作区
+  不受影响。
+
+## D-012：TASK-022 扩展为完整 Hermes 宿主方案
+
+- 状态：产品负责人已批准目标，等待 TASK-022-A～F 实施；
+- 宿主：Hermes 是唯一宿主 Agent；仓库只提供 Skill 工作手册、一个稳定工具门面和私有状态，
+  不自建 Agent Runtime、通用 Tool Registry、MCP 或多 Agent 编排；
+- 产品范围：统一承担画像构建与维护、简短描述场景编译、增量行为与公开内容池管理、实时终选、
+  每日预设场景队列和在线领取；
+- 画像：`minimal-profile.v1` 是唯一正式语义画像；确定性 facts 只用于获授权的维护，不进入推荐终选；
+- 硬设置：全局屏蔽创作者等明确设置保存在独立版本化账本，由本地工具构造硬资格上下文，
+  不从自然语言画像猜测；
+- 推荐：本地只执行授权、Schema、硬资格、候选快照、版本和结果安全校验；Hermes 负责相关性、
+  场景适配、理由和排序；Hermes 候选视图最多 100 条，超过时按稳定源顺序确定性截断并显式标记；
+- 依赖边界：022-A 必须先将资格能力抽成零冻结依赖模块，活动调用路径按传递 import 判定；
+- taxonomy 边界：保留 `taxonomy.mjs` 基础枚举词表及契约校验；只删除
+  `taxonomy-hierarchy.mjs` 的层级语义匹配，禁止通配删除；
+- 迁移边界：旧工作区的 `profile-minimal` 没有 Git 基线，必须按批准清单和 SHA-256 逐文件迁移，
+  禁止整目录复制或夹带 Phase C-2 实验层；
+- 覆盖关系：本决定扩展 D-010，并取代 D-010 中“不做增量 patch、自动 active、推荐队列”的
+  范围限制；D-002、D-006、D-009 中的旧 Runtime、旧 Skill/cron 和旧 API 仍是切换前的
+  **当前实现事实**，不是目标设计；
+- 保留约束：D-003 的职责边界、D-005 的授权与删除、D-006 的真实 Skill/cron 双重批准、
+  D-007 的归档隔离继续生效；
+- 切换规则：新目标规格在 022-A～E 完成前只表示批准契约，不得宣称已上线；022-F 必须在
+  导入关系证明和每批回归通过后才删除冻结代码。

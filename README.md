@@ -1,175 +1,85 @@
 # B站个人内容策展 Agent
 
-一个以长期用户记忆为核心、由 Hermes 完成语义判断、由本地代码保护数据和硬约束的个人内容策展系统。默认推荐一个 B站内容，最多三个。
+一个以长期用户记忆为核心、由 Hermes 完成语义判断、由本地工具保护授权、数据和硬约束的个人内容策展系统。默认推荐一个 B站内容，最多三个。
 
 ## 当前状态
 
-- TASK-001～014 已完成。
-- TASK-014 Phase E 已通过自动化 QA、Hermes 真实复测和产品验收。
-- TASK-015 的 vNext Skill 已安装到默认 Hermes profile；旧冲突已备份并完成真实
-  自然语言与回滚演练，cron 按本轮产品边界暂不安装。
-- TASK-016 等待 Skill 实装、真实场景供给和 3～7 天灰度。
-- TASK-018 已交付本机推荐/反馈 API、近期硬去重和展示前实时可用性检查。
-- 正式画像与正式内容写入闸门仍关闭。
+TASK-022 的目标架构已经批准，当前处于文档基线完成、代码尚未实施的过渡期：
 
-项目不登录 B站，不读取 Cookie、Token、密码或浏览器登录数据。
+- 当前可执行的仍是旧六节点 `ProductionRuntime`、旧 CLI 和旧 Skill；
+- 它们只作为迁移和回归参照，不再作为新功能设计依据；
+- 目标是“Hermes 宿主 Agent + Skill 工作手册 + 一个受控 CLI + 本机私有状态”；
+- 目标覆盖画像维护、简短描述场景编译、增量行为与公开内容池管理、实时终选和每日预设队列；
+- 代码实施必须由产品负责人另行启动 TASK-022-A。
 
-## 唯一生产链路
+项目不登录 B站，不读取 Cookie、Token、密码或浏览器登录数据。新增真实数据来源、真实 Skill 或 cron
+安装、push、merge 和旧工作树删除仍需单独批准。
+
+## 架构概览
+
+### 当前可执行旧基线
 
 ```text
-用户场景
-→ ProductionRuntime
-→ 场景编译
-→ Phase E 画像/画像策展
-→ realtime-hard-v2 硬过滤
-→ 必要的内容复审
-→ 联合召回
-→ Hermes 终选
-→ 同一合法快照内确定性回退
-→ 展示与自然反馈
+用户请求 → ProductionRuntime → 六节点固定编排
+→ 旧硬过滤/软打分/联合召回 → Hermes 终选 → 反馈
 ```
 
-Path B 是默认路线。Path A 只作为内部故障回退保留至 2026-10-23；旧 Demo、A/B 挽具和 LangGraph 编排入口已经归档，不能用于生产。
+### 已批准目标（未实现）
 
-## 环境
+```text
+用户请求或受控定时触发
+→ Hermes 宿主 Agent
+→ bilibili-curator Skill
+→ node tools/curator-host-cli.mjs <domain> <action>
+→ 本机私有状态、硬资格、版本与原子发布
+→ Hermes 在过滤后公开候选中终选
+```
+
+本地工具不做画像偏好、topic、创作者亲和或场景相关性的语义软排序。Hermes 不直接编辑状态，也不
+接收原始历史、画像 facts、反馈/设置账本、被过滤候选或凭据。
+
+## 开发环境
 
 - Node.js 20 或更高版本
-- 当前生产代码没有第三方运行依赖
+- 当前旧基线没有第三方运行依赖
 
 ```bash
 npm install
 npm test
 ```
 
-## 常用命令
+上述测试目前主要证明旧基线和可保留能力；不能据此宣称 TASK-022 已完成。新测试分类和阶段闸门见
+[`docs/TESTING.md`](docs/TESTING.md)。
 
-### 本机推荐 API
+## 过渡期操作边界
 
-```bash
-npm run serve
-```
-
-启动结果会输出本机 URL 和本次会话令牌。客户端只能访问 `127.0.0.1`，并通过
-`Authorization: Bearer <token>` 或 `X-Curator-Token` 传递令牌。
-
-```bash
-curl -X POST http://127.0.0.1:3210/recommend \
-  -H 'Content-Type: application/json' \
-  -H 'Authorization: Bearer <token>' \
-  -d '{"request_id":"req_example-001","profile_id":"profile_tech_analyst","scene_id":"scene_commute"}'
-```
-
-接口默认只返回一个视频。它会排除最近 50 次已经展示和已经播放的内容，并在展示前
-通过 B站公开视频详情接口复核可用性。完整协议见
-[`docs/specs/recommendation-api.md`](docs/specs/recommendation-api.md)。
-
-### 生产运行
-
-```bash
-# 查看生产状态与环境问题
-npm run runtime -- doctor
-npm run runtime -- status
-
-# 创建影子推荐运行
-printf '%s\n' \
-  '{"profile_id":"profile_tech_analyst","scene_id":"scene_commute","mode":"shadow"}' \
-  | npm run recommend -- recommend start
-```
-
-Hermes 读取返回的 `next_action`，生成对应结构化 JSON，再通过
-`recommend continue` 交回。完整协议见
-[`docs/specs/production-runtime.md`](docs/specs/production-runtime.md)。
-
-### TASK-014 Phase E 画像
-
-```bash
-npm run data-readiness -- authorization status
-npm run data-readiness -- evidence list
-
-npm run profile-preview -- filter \
-  --batch-id <batch_id> \
-  --model <model> \
-  --provider <provider> \
-  --concurrency 3 \
-  --resume true \
-  --confirm SEND_CURATOR_EVIDENCE_TO_HERMES
-
-npm run profile-preview -- run-filtered \
-  --batch-id <batch_id> \
-  --model <model> \
-  --provider <provider> \
-  --confirm SEND_CURATOR_EVIDENCE_TO_HERMES
-```
-
-画像设置页：
-
-```bash
-npm run profile-settings
-```
-
-### 内容池
-
-```bash
-# 只采集和校验，不替换当前池
-npm run update-pool:dry-run
-
-# 原子更新；失败自动保留或恢复旧池
-npm run update-pool
-
-# 固定公开评价集
-npm run evaluate-tags
-```
-
-### Hermes Skill
-
-以下命令只读，不修改默认 Hermes：
-
-```bash
-npm run test:task015
-node --test tests/task-018-recommendation-api.test.mjs
-npm run hermes-skill -- package check
-npm run hermes-skill -- install plan
-npm run hermes-skill -- cron plan
-```
-
-当前默认 Hermes profile 已启用 `bilibili-curator-vnext` 0.1.0。真实安装、
-冲突 Skill 移动和 cron 变更始终需要各自的双重批准；本轮没有安装 cron。
-
-## QA
-
-```bash
-npm test
-npm run test:task013
-npm run test:task014
-npm run test:task015
-```
-
-历史阶段的独立 smoke/契约命令仍可用于维护当前四个 Hermes 业务模块，但它们不是生产控制入口。
+- 旧 `npm run serve`、`npm run runtime`、data-readiness 和 vNext Skill 命令仅用于迁移核对或旧环境维护；
+- 目标 `curator-host-cli` 尚未实现，不应尝试按目标文档运行；
+- 不从旧工作区整目录复制 `src/profile-minimal/`；必须按迁移 manifest 逐文件核验；
+- `taxonomy.mjs` 基础词表保留，只有 `taxonomy-hierarchy.mjs` 层级语义匹配计划删除；
+- `.runtime/` 保存本机私有数据并由 Git 忽略，Hermes memory 不是业务数据库。
 
 ## 文档入口
 
 - [项目定义](docs/PROJECT.md)
-- [当前状态](docs/STATUS.md)
-- [系统架构](docs/ARCHITECTURE.md)
+- [当前状态与实施前置](docs/STATUS.md)
+- [当前/目标双状态架构](docs/ARCHITECTURE.md)
 - [当前决策](docs/DECISIONS.md)
 - [隐私边界](docs/PRIVACY.md)
 - [测试策略](docs/TESTING.md)
-- [数据与运行规格](docs/specs/)
-- [已完成任务](tasks/completed/)
+- [TASK-022 实施卡](tasks/backlog/TASK-022-推荐宿主架构重构.md)
+- [目标宿主规格](docs/specs/host-agent.md)
+- [目标工具规格](docs/specs/host-tools.md)
+- [目标状态规格](docs/specs/host-state.md)
+- [目标队列规格](docs/specs/queue-selection.md)
+- [minimal-profile 迁移清单](docs/migrations/task-022-profile-minimal-manifest.md)
 - [历史归档](archive/README.md)
-
-## 真相源与本机状态
-
-- 结构化代码和文档以当前仓库非 `archive/` 文件为准。
-- `.runtime/production/` 保存本机私有运行状态、证据、过滤账本和预览，不进入 Git。
-- `data/user-profiles.json`、`data/scene-cards.json` 和 `data/content-pool.json` 是当前结构化输入。
-- Hermes memory 只保存短可读投影，不是画像、证据或反馈的业务数据库。
 
 ## 团队协作
 
-- 产品负责人：批准目标、隐私边界、正式写入与发布。
-- ChatGPT：需求、方案、实现、自动测试和 QA。
-- Hermes：主要交互、真实运行与实机验收。
+- 产品负责人：批准目标、隐私边界、真实数据处理和发布；
+- ChatGPT：需求、方案、实现、自动测试和 QA；
+- Hermes：主要交互、真实运行与实机验收；
 - Claude：按需独立技术审查。
 
 协作规则见 [AGENTS.md](AGENTS.md)。

@@ -1,79 +1,111 @@
-# 项目状态
+# 当前状态
 
-最后更新：2026-07-29。
+最后更新：2026-07-31。
 
-## 当前阶段
+## 一句话状态
 
-项目已完成固定工作流生产基线、真实画像链路、本机推荐 MVP 和 Hermes Skill 实装。
-后续采用轻量单 Agent 新架构，由 TASK-019 和 TASK-020 分阶段实施；旧架构不再单独
-进入灰度，cron 按产品边界延后安排。
+TASK-022 的完整宿主方案已经批准，过渡期文档基线已经建立；**代码实施尚未开始**。
+当前可执行的仍是旧 `ProductionRuntime`，它只作为迁移和回归参照，不再指导新功能设计。
 
-| 任务 | 状态 | 结果/下一步 |
+## 当前与目标双状态
+
+| 维度 | 当前可执行基线 | 已批准目标（未实现） |
 |---|---|---|
-| TASK-001～014 | COMPLETED | 历史任务卷宗保存在 `tasks/completed/` |
-| TASK-015 | COMPLETED | 默认 Hermes profile 已安装并完成自然语言与回滚实测；cron 按产品边界延后安排 |
-| TASK-016 | CANCELLED | 旧架构灰度不再独立执行，内容已被 TASK-019/020 吸收 |
-| TASK-017 | COMPLETED | 公开定向供给已改为运行时 Scene Card 驱动；三张样本卡为 `draft` 而非预设，产品负责人暂不要求实测 |
-| TASK-018 | COMPLETED | 本机推荐/反馈 API、最近 50 次硬去重、展示前实时可用性检查和确定性降级已通过自动化 QA |
-| TASK-019 | BACKLOG | 实施轻量单 Agent、用户画像生成维护、动态工具决策和新旧链路影子灰度 |
-| TASK-020 | BACKLOG | 实施场景推荐队列、离线自动预生成、在线快速领取和队列灰度 |
+| 宿主 | 六节点 `ProductionRuntime` | Hermes 是唯一宿主 Agent |
+| 工作手册 | 旧 vNext Skill 与多个 CLI | 一个宿主 Skill，只调用 `curator-host-cli` |
+| 语义画像 | 旧链路仍含 Profile v3 等兼容层 | `minimal-profile.v1` 是唯一正式语义画像 |
+| 推荐 | 旧联合召回、软打分与 Hermes 终选 | 本地硬过滤 + Hermes 语义终选 |
+| 场景 | 旧 Scene Card/编译链路 | 临时场景编译 + 版本化预设场景 |
+| 状态 | `.runtime/production/` 多套旧状态 | `.runtime/production/host/` 统一私有状态 |
+| 自动化 | 旧内容检查/画像维护定义 | 每日导入、内容刷新、预设队列生成 |
 
-## 已验收生产基线
+切换条件是 TASK-022 A～E 实现并通过测试、Hermes 隔离实测和产品验收；022-F 再按批次
+清理冻结代码。切换前，目标文档不能被当作已上线说明；旧代码能运行也不代表它仍是目标设计。
 
-### 推荐
+## 当前任务台
 
-- `ProductionRuntime` 是唯一推荐业务状态控制器；CLI 与本机 API 都是薄门面。
-- Path B 使用 `realtime-hard-v2` 合法快照、联合召回和 Hermes 终选。
-- Path A 只作为内部故障回退保留至 2026-10-23。
-- 本机 API 默认只返回一个视频，最近 50 次已展示和已播放内容被硬排除，
-  返回前必须通过 B站公开视频详情检查。
-- 正式画像和内容写入闸门默认关闭。
+| 任务 | 状态 | 当前含义 |
+|---|---|---|
+| TASK-001～018 | COMPLETED | 历史成果；不自动授权恢复旧画像或旧推荐架构 |
+| TASK-019 / 019-B / 019-C | BACKLOG（已被吸收） | 不再独立实施，历史材料只作迁移证据 |
+| TASK-020 | BACKLOG（已被吸收） | 队列目标已纳入 TASK-022-D，不按旧方案启动 |
+| TASK-021 | COMPLETED（产物已保留） | minimal 画像私有产物已迁入当前工作区 |
+| TASK-022-0 | COMPLETED（文档治理） | 双状态、目标规范、迁移前置和旧文档横幅已建立 |
+| TASK-022-A～F | BACKLOG | 等产品负责人另行启动代码实施 |
 
-### 画像
+## 022-A 的硬启动前置
 
-- TASK-014 Phase E 已通过自动化 QA、Hermes 性能版复测和产品负责人验收。
-- 真实批次包含 1,278 条观看事实和 198 个关注关系。
-- Stage 1 使用会话切片、保守语义去噪、私有续跑账本和默认 3 路并发。
-- Stage 2 使用保留原始事实、保留集合统计和核心集合统计生成完整影子画像。
-- 产品负责人确认画像基本准确、未见噪声污染。
+### 1. 资格模块必须先拆干净
 
-### Skill
+`src/recommendation-core/recommender.mjs` 顶层导入 `taxonomy-hierarchy.mjs` 和
+`taste-profiles.mjs`。因此即使只复用函数体干净的 `evaluateEligibility()`，也会加载冻结语义模块。
+022-A 必须先把资格函数、常量、反馈正规化和纯辅助函数抽到零冻结依赖的
+`src/recommendation-core/eligibility.mjs`，并按**传递 import**检查新宿主活动路径。
 
-- `bilibili-curator-vnext` 0.1.0 已安装到默认 Hermes profile，并显示为
-  `local / enabled`。
-- 三个旧 Skill 冲突已移入私有、可回滚备份；没有删除旧资产。
-- 真实通勤自然语言推荐成功；完整安装回滚后，旧 Skill 恢复与 vNext 最终重装均通过
-  `doctor` 验证。
-- 两项 Hermes cron 按产品负责人本轮边界延后，将随 TASK-020 的自动预生成方案重新
-  接线；不再阻塞 TASK-015 收尾。
+仍经 `recommender.mjs` 的采集、严格供给或内容复审模块，不能直接进入新宿主路径；要么改为依赖
+干净资格模块，要么保留在旧链路直至拆分完成。
 
-## 本轮仓库整理
+### 2. minimal-profile 迁移源没有 Git 基线
 
-2026-07-28 对多次架构迁移产生的重复链路做了全盘整理：
+当前工作区的 `src/profile-minimal/` 为空。正式能力只存在于旧工作区的未跟踪目录，并与 Phase C-2
+实验文件混放。022-A 能否启动依赖：
 
-- 归档旧 Demo 直推入口；
-- 归档 TASK-008 A/B 挽具命令层；
-- 归档被持久生产控制器替代的 LangGraph 单进程编排；
-- 归档 TASK-005 规则型画像生成、嵌入映射、可视化和每周刷新；
-- 归档旧 crontab/launchd 安装脚本、阶段 QA、外援简报和诊断产物；
-- 移除只服务归档链路的 LangGraph 与 Transformers 依赖；
-- 保留所有被当前生产直接引用的场景编译、内容复审、联合召回、推荐核心和状态基础设施。
+1. 旧工作区迁移源仍然可读取；
+2. 按 [`task-022-profile-minimal-manifest.md`](migrations/task-022-profile-minimal-manifest.md)
+   核验精确文件名和 SHA-256；
+3. 逐文件确认不导入冻结语义模块；
+4. 禁止整目录复制，旧 `index.mjs` 也不得原样迁入。
 
-归档入口见 [`archive/README.md`](../archive/README.md)。当前架构见
-[`docs/ARCHITECTURE.md`](ARCHITECTURE.md)。
+若迁移源消失或哈希漂移，停止迁移并请产品负责人确认新来源；不得凭文件名或聊天记忆重建。
 
-## 当前阻塞
+### 3. taxonomy 必须区分两层
 
-1. TASK-019 的 `CuratorAgentRuntime`、`ProfileChangeSet`、动态 Tool Registry 和
-   新旧链路影子比较尚未实现。
-2. TASK-020 依赖 TASK-019，推荐队列存储、并发领取、离线预生成和自动补位尚未实现。
-3. 睡前、专注、电台三个严格场景的当前生产池仍无合格候选，会限制后续队列灰度范围。
+- **保留**：`src/recommendation-core/taxonomy.mjs`，只提供基础枚举词表和契约校验，
+  `hermes-contracts` 的 SceneSpec / FinalSelection 校验依赖它；
+- **删除**：`src/recommendation-core/taxonomy-hierarchy.mjs`，提供
+  `hierarchyAwareTopicMatch()` 等层级语义匹配。
+
+任何 `taxonomy*` 通配删除都不允许。
+
+## 已保留的私有画像
+
+以下事实只用于本机兼容检查，不把个人内容写入文档：
+
+```text
+.runtime/production/profile-minimal/task-021/real-preview/profile-preview.json
+.runtime/production/profile-minimal/task-021/real-preview/profile-facts.json
+```
+
+- `profile-preview.json`：`minimal-profile.v1`，SHA-256
+  `00db20af01b221ec06d8c9aa082f36627153d0441b4985f1b90f7eea7f46a8f9`；
+- `profile-facts.json`：`minimal-profile-facts.v1`，SHA-256
+  `6e814dbe39c69ed052f5eee33472a03680e4b1e0ed5a65850f753f9b85a61339`；
+- 两个文件权限均为 `0600`，目录由 `.gitignore` 排除；
+- 022-A 只做本地 Schema、覆盖关系和哈希兼容检查，不把 facts 发给推荐终选；
+- 重新读取原始行为源或执行真实画像重建仍需单独授权。
+
+## 冻结与保留边界
+
+冻结并计划在 022-F 删除：Profile v3 数值语义层、`taxonomy-hierarchy.mjs`、taste profile、
+六通道召回、`generateProfileSummary()`、`profile-compat`、`profile-agent`、
+`profile-versioning`、旧六节点语义编排和 Phase C-2 实验运行层。
+
+必须保留或迁移：`taxonomy.mjs` 基础词表、干净的硬资格规则、Hermes 契约的硬校验、公开内容采集、
+可用性检查、观看历史白名单解析、授权与删除边界、minimal-profile 正式四文件、原子状态基础能力。
+
+“冻结”表示不得进入新宿主的传递 import 图。物理删除仍由 TASK-022-F 执行，本轮不动代码。
+
+## Git 与工作区
+
+- 当前工作区：`/Users/mac/Documents/bilibili-curator-agent-host-architecture`；
+- 当前分支：`codex/task-022-host-architecture`；
+- 基点：`0d01b2b`；
+- 旧工作区 `/Users/mac/Documents/bilibili-curator-agent` 保留不动；
+- 本轮只允许 `docs/` 和 `tasks/` 文档变更；不修改代码、Skill、cron 或私有状态；
+- 文档基线独立提交，不 push、不 merge。
 
 ## 下一步
 
-1. 以 [`tasks/AGENT-ARCHITECTURE-ROADMAP.md`](../tasks/AGENT-ARCHITECTURE-ROADMAP.md)
-   为新架构总入口，先实施 TASK-019。
-2. TASK-019 完成 Agent、画像维护和推荐影子灰度后，再实施 TASK-020 的推荐队列与
-   自动预生成。
-3. cron 安装、队列灰度和严格场景扩展随 TASK-020 另行批准，不恢复 TASK-016
-   的旧架构独立灰度。
+等待产品负责人明确启动 TASK-022-A。启动后先完成资格模块拆分和 minimal-profile 文件级溯源，
+不得从旧工作区整批复制源码、测试或文档，也不得以旧规格的隐私或权限描述否决已经在
+TASK-022、D-012 和新目标规格中批准的宿主方案。

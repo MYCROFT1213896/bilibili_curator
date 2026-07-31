@@ -1,5 +1,9 @@
 # Hermes 节点契约规格
 
+> **局部复用，不是目标编排。** 四角色/六节点协议已被 TASK-022 取代；仅保留
+> `SceneSpec`、`FinalSelection` 及其 Schema、基础词表、成员/哈希/证据/时效硬校验。
+> `ProfilePatch`、旧召回请求和旧 Runtime adapter 不进入新宿主。
+
 本文描述当前生产控制器使用的四个 Hermes 业务角色及共享状态契约。
 `SceneSpec`、`ContentAnalysisPatch`、`ProfilePatch` 和 `FinalSelection` 均已由
 `src/production-runtime/` 的真实 adapter 接入；Hermes 负责语义判断，本地代码

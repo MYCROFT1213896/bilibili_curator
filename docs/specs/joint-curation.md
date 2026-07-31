@@ -1,5 +1,8 @@
 # 联合召回与 Hermes 终选规格
 
+> **已被 TASK-022 目标架构取代。** 六通道召回和软排序属于待删除旧语义层；本文只作迁移与
+> 删除回归证据。硬资格规则必须先抽到零冻结依赖模块，不能继续经本规格的调用路径复用。
+
 实现位于 `src/joint-curation/`，独立命令行入口为
 `tools/joint-curation-cli.mjs`，生产调用方为 `src/production-runtime/`。
 Node.js 不模拟 Hermes；生产控制器构建唯一合法候选快照，通过 `next_action`

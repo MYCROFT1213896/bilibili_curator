@@ -1,5 +1,8 @@
 # Hermes 场景编译器规格
 
+> **局部复用，待 TASK-022-B 收敛。** `SceneSpec`、最小化输入和本地硬校验继续保留；
+> 旧 `next_action`、Runtime adapter 和降级编排由新的宿主工具契约取代。
+
 场景编译器把用户对“这一轮想看什么、怎么消费内容”的简单描述编译为临时
 `SceneSpec`。Hermes 负责语义理解，Node.js 负责最小化输入、Schema、证据和
 时效校验、已批准预设适配以及确定性降级。

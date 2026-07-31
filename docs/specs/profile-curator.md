@@ -1,5 +1,8 @@
 # Hermes 画像策展员规格
 
+> **已被 TASK-022 目标架构取代。** Profile v3 增量 Patch 运行层不进入新宿主。
+> 目标画像是 `minimal-profile.v1` 的版本化维护，见 [`host-agent.md`](host-agent.md)。
+
 `src/profile-curator/` 定义增量 `ProfilePatch` 契约。Hermes 可以提出补丁，
 确定性代码负责校验、合并、评价、撤销和重放。独立
 `tools/profile-curator-cli.mjs` 始终只做影子预览；生产控制器通过真实 adapter

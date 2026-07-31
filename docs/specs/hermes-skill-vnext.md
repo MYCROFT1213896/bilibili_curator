@@ -1,5 +1,8 @@
 # TASK-015 Hermes Skill vNext 打包、安装与回滚规格
 
+> **当前可执行旧 Skill，目标已被 TASK-022-E 取代。** 本文只用于核对旧安装/回滚能力；
+> 新 Skill 必须以 Hermes 为唯一宿主并只调用 `curator-host-cli`。本轮不修改或安装真实 Skill/cron。
+
 **状态**：仓库包和隔离加载已完成；真实 `~/.hermes` 安装与 cron 尚未获批准、尚未执行。
 
 ## 仓库包

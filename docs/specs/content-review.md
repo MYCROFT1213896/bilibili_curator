@@ -1,5 +1,8 @@
 # Hermes 内容分析与可听性复审规格
 
+> **局部复用，待 TASK-022-C 收敛。** 字段证据和 Schema 校验可保留；旧独立角色、旧 Runtime
+> adapter 及经 `recommender.mjs` 带入的软语义依赖不能进入新宿主活动路径。
+
 Hermes 内容分析角色通过独立、可校验的 JSON 边界补充内容标签，尤其是
 `listenability`（可听性）和 `visual_dependency`（画面依赖）。当前生产 adapter
 已接入该模块；它不负责采集媒体、决定总池成员或绕过实时硬约束。
