@@ -4,19 +4,19 @@
 
 ## 一句话状态
 
-TASK-022 的完整宿主方案已经批准，过渡期文档基线已经建立；**代码实施尚未开始**。
-当前可执行的仍是旧 `ProductionRuntime`，它只作为迁移和回归参照，不再指导新功能设计。
+TASK-022 已进入实施：**022-A 宿主契约与状态基础完成，022-B 尚未启动**。
+旧 `ProductionRuntime` 仍可执行，但只作为迁移和回归参照，不再指导新功能设计。
 
 ## 当前与目标双状态
 
 | 维度 | 当前可执行基线 | 已批准目标（未实现） |
 |---|---|---|
 | 宿主 | 六节点 `ProductionRuntime` | Hermes 是唯一宿主 Agent |
-| 工作手册 | 旧 vNext Skill 与多个 CLI | 一个宿主 Skill，只调用 `curator-host-cli` |
+| 工作手册 | 旧 vNext Skill 仍是现有业务入口 | `curator-host-cli` 022-A 骨架已可用；新 Skill 待 022-E |
 | 语义画像 | 旧链路仍含 Profile v3 等兼容层 | `minimal-profile.v1` 是唯一正式语义画像 |
 | 推荐 | 旧联合召回、软打分与 Hermes 终选 | 本地硬过滤 + Hermes 语义终选 |
 | 场景 | 旧 Scene Card/编译链路 | 临时场景编译 + 版本化预设场景 |
-| 状态 | `.runtime/production/` 多套旧状态 | `.runtime/production/host/` 统一私有状态 |
+| 状态 | 旧业务仍读 `.runtime/production/` | `.runtime/production/host/` 022-A 基础已建立 |
 | 自动化 | 旧内容检查/画像维护定义 | 每日导入、内容刷新、预设队列生成 |
 
 切换条件是 TASK-022 A～E 实现并通过测试、Hermes 隔离实测和产品验收；022-F 再按批次
@@ -31,9 +31,25 @@ TASK-022 的完整宿主方案已经批准，过渡期文档基线已经建立�
 | TASK-020 | BACKLOG（已被吸收） | 队列目标已纳入 TASK-022-D，不按旧方案启动 |
 | TASK-021 | COMPLETED（产物已保留） | minimal 画像私有产物已迁入当前工作区 |
 | TASK-022-0 | COMPLETED（文档治理） | 双状态、目标规范、迁移前置和旧文档横幅已建立 |
-| TASK-022-A～F | BACKLOG | 等产品负责人另行启动代码实施 |
+| TASK-022-A | COMPLETED（自动化与本机 doctor） | 干净资格模块、minimal-profile、状态、设置/反馈账本和 CLI 基础已完成 |
+| TASK-022-B～F | BACKLOG | 尚未启动；下一阶段是画像与场景 |
 
-## 022-A 的硬启动前置
+## 022-A 完成结果
+
+- 四个 minimal-profile 正式文件按 manifest 逐文件迁移且 SHA-256 完全一致；新 `index.mjs`
+  只导出白名单能力；
+- `evaluateEligibility()`、反馈正规化和纯辅助函数已抽到
+  `src/recommendation-core/eligibility.mjs`；旧 recommender 反向导出以维持迁移期兼容；
+- 内容复审、scene-aware filter 和 strict supply 的硬资格调用已直接依赖干净模块；其中仍使用
+  旧软场景分的模块不会进入新宿主活动路径；
+- `src/host/` 已提供状态版本、校验和、原子写、previous 恢复、权限闸门、运行锁、稳定错误、
+  显式设置账本和五类反馈幂等账本；
+- `tools/curator-host-cli.mjs` 当前支持 `doctor run` 与 settings 四个动作，其他业务域明确返回
+  `HOST_ACTION_NOT_IMPLEMENTED`；
+- `npm run test:task022a` 为 11/11，`npm test` 为 292/292；传递 import 图 16 个模块、0 个冻结依赖；
+- 本机空状态 doctor 为 `ready_022a`，`VERSION=1.0.0`，没有导入新行为或生成新画像。
+
+## 022-A 已核销的硬启动前置
 
 ### 1. 资格模块必须先拆干净
 
@@ -93,7 +109,8 @@ TASK-022 的完整宿主方案已经批准，过渡期文档基线已经建立�
 必须保留或迁移：`taxonomy.mjs` 基础词表、干净的硬资格规则、Hermes 契约的硬校验、公开内容采集、
 可用性检查、观看历史白名单解析、授权与删除边界、minimal-profile 正式四文件、原子状态基础能力。
 
-“冻结”表示不得进入新宿主的传递 import 图。物理删除仍由 TASK-022-F 执行，本轮不动代码。
+“冻结”表示不得进入新宿主的传递 import 图。物理删除仍由 TASK-022-F 执行；022-A 只拆分并
+改接白名单能力，没有删除冻结源码。
 
 ## Git 与工作区
 
@@ -101,11 +118,10 @@ TASK-022 的完整宿主方案已经批准，过渡期文档基线已经建立�
 - 当前分支：`codex/task-022-host-architecture`；
 - 基点：`0d01b2b`；
 - 旧工作区 `/Users/mac/Documents/bilibili-curator-agent` 保留不动；
-- 本轮只允许 `docs/` 和 `tasks/` 文档变更；不修改代码、Skill、cron 或私有状态；
-- 文档基线独立提交，不 push、不 merge。
+- 022-A 代码位于当前隔离分支；本机 `.runtime/production/host/` 仅创建空状态骨架并继续被 Git 忽略；
+- 尚未修改或安装 Skill/cron，未 push、未 merge。
 
 ## 下一步
 
-等待产品负责人明确启动 TASK-022-A。启动后先完成资格模块拆分和 minimal-profile 文件级溯源，
-不得从旧工作区整批复制源码、测试或文档，也不得以旧规格的隐私或权限描述否决已经在
-TASK-022、D-012 和新目标规格中批准的宿主方案。
+等待产品负责人明确启动 TASK-022-B。022-B 只能在现有宿主门面上实现画像与场景动作，不能把
+旧 Runtime、Profile v3、联合召回或冻结语义模块接回活动路径；真实增量行为导入仍需单独授权。

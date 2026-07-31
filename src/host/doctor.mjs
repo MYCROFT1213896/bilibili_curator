@@ -1,0 +1,36 @@
+import {
+  buildMinimalProfileFacts,
+  minimalProfileJsonSchema
+} from "../profile-minimal/index.mjs";
+import {
+  ELIGIBILITY_MODES,
+  evaluateEligibility
+} from "../recommendation-core/eligibility.mjs";
+import { HOST_STATE_VERSION } from "./state-store.mjs";
+
+export async function runHostDoctor(foundation) {
+  const initialized = await foundation.stateStore.initialize();
+  const permissions = await foundation.stateStore.inspectPermissions();
+  const settings = await foundation.settings.inspect();
+  const feedback = await foundation.feedback.inspect();
+  const profileSchema = minimalProfileJsonSchema();
+  const capabilities = {
+    minimal_profile: typeof buildMinimalProfileFacts === "function"
+      && profileSchema?.properties?.schema_version?.const === "minimal-profile.v1",
+    eligibility_core: typeof evaluateEligibility === "function"
+      && ELIGIBILITY_MODES.REALTIME_HARD === "realtime-hard-v2",
+    settings_ledger: typeof foundation.settings.update === "function",
+    feedback_ledger: typeof foundation.feedback.record === "function"
+  };
+  const passed = permissions.passed && Object.values(capabilities).every(Boolean);
+  return {
+    schema_version: "host-doctor.v1",
+    status: passed ? "ready_022a" : "degraded",
+    state_version: HOST_STATE_VERSION,
+    state_created: initialized.created,
+    permissions,
+    capabilities,
+    settings,
+    feedback
+  };
+}

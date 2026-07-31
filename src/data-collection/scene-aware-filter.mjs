@@ -1,9 +1,9 @@
 import {
-  calculateSceneFitScore,
   DEFAULT_ELIGIBILITY_MODE,
-  DEFAULT_USER_PROFILE,
+  DEFAULT_ELIGIBILITY_PROFILE as DEFAULT_USER_PROFILE,
   evaluateEligibility
-} from "../recommendation-core/recommender.mjs";
+} from "../recommendation-core/eligibility.mjs";
+import { calculateSceneFitScore } from "../recommendation-core/recommender.mjs";
 
 export const DEFAULT_SCENE_FILTER_OPTIONS = Object.freeze({
   sceneFitThreshold: 0.4,

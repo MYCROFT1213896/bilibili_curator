@@ -1,8 +1,8 @@
 import {
-  calculateSceneFitScore,
   ELIGIBILITY_MODES,
   evaluateEligibility
-} from "../recommendation-core/recommender.mjs";
+} from "../recommendation-core/eligibility.mjs";
+import { calculateSceneFitScore } from "../recommendation-core/recommender.mjs";
 
 export const DEFAULT_MINIMUM_STRICT_CANDIDATES = 6;
 export const DEFAULT_MINIMUM_SCENE_FIT = 0.4;

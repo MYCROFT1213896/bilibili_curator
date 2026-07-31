@@ -9,6 +9,8 @@
     "update-pool": "node scripts/update-content-pool.mjs",
     "update-pool:dry-run": "node scripts/update-content-pool.mjs --dry-run",
     "runtime": "node tools/curator-runtime-cli.mjs",
+    "host": "node tools/curator-host-cli.mjs",
+    "check:host-imports": "node tools/check-host-imports.mjs",
     "data-readiness": "node tools/data-readiness-cli.mjs",
     "profile-preview": "node tools/profile-preview-cli.mjs",
     "profile-settings": "node tools/profile-settings-server.mjs",
@@ -29,6 +31,7 @@
     "test:task013": "node --test tests/task-013-production-runtime.test.mjs",
     "test:task014": "node --test tests/task-014-data-readiness.test.mjs tests/task-014-phase-e-filter.test.mjs tests/task-014-profile-initializer.test.mjs tests/task-014-profile-settings.test.mjs",
     "test:task015": "node --test tests/task-015-hermes-skill.test.mjs",
+    "test:task022a": "node --test tests/task-022a-host-foundation.test.mjs",
     "test:coverage": "node --test --experimental-test-coverage tests/*.test.mjs"
   },
   "engines": {

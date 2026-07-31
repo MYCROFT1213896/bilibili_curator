@@ -8,10 +8,10 @@ import {
 } from "../hermes-contracts/index.mjs";
 import { CONTENT_TYPES, CREATOR_STYLES, TAXONOMY_VERSION, TOPICS } from "../recommendation-core/taxonomy.mjs";
 import {
-  DEFAULT_USER_PROFILE,
+  DEFAULT_ELIGIBILITY_PROFILE as DEFAULT_USER_PROFILE,
   ELIGIBILITY_MODES,
   evaluateEligibility
-} from "../recommendation-core/recommender.mjs";
+} from "../recommendation-core/eligibility.mjs";
 import {
   ORDINAL_LEVELS,
   validateVideoItem

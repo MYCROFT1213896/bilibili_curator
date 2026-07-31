@@ -1,6 +1,6 @@
 # TASK-022：Hermes 宿主策展架构重构（Skill + 工具 + 私有状态）
 
-**状态**：BACKLOG（完整宿主方案已重构，等待实施）
+**状态**：IN_PROGRESS（022-A 已完成，等待产品负责人启动 022-B）
 
 **当前负责人**：ChatGPT
 
@@ -288,27 +288,36 @@ node tools/curator-host-cli.mjs <domain> <action>
 
 ### 022-A：宿主契约与状态基础
 
-- [ ] 启动前确认旧工作区的未跟踪迁移源仍可读取，并按
+- [x] 启动前确认旧工作区的未跟踪迁移源仍可读取，并按
   [`task-022-profile-minimal-manifest.md`](../../docs/migrations/task-022-profile-minimal-manifest.md)
   核对精确文件清单、SHA-256 和禁止项；清单经审查确认后才逐文件迁移，禁止整目录复制；
-- [ ] 迁移 `factual-summary.mjs`、`profile-schema.mjs`、`prompt.mjs`、`render.mjs`；
+- [x] 迁移 `factual-summary.mjs`、`profile-schema.mjs`、`prompt.mjs`、`render.mjs`；
   `index.mjs` 必须重建为只导出白名单能力，不得原样复制包含实验导出的旧文件；
-- [ ] 使用去标识化 fixture 运行 minimal-profile 回归，并在本机只校验 TASK-021 已保留产物的
+- [x] 使用去标识化 fixture 运行 minimal-profile 回归，并在本机只校验 TASK-021 已保留产物的
   Schema、覆盖关系和哈希兼容性；未获新授权不得重读原始行为源或把私有内容写入测试产物；
-- [ ] 从 `recommender.mjs` 抽出 `evaluateEligibility()`、`ELIGIBILITY_MODES`、
+- [x] 从 `recommender.mjs` 抽出 `evaluateEligibility()`、`ELIGIBILITY_MODES`、
   `RECENT_RECOMMENDATION_ROUNDS`、`createEmptyFeedbackState()`、`normalizeFeedbackState()`
   及其纯辅助函数到 `src/recommendation-core/eligibility.mjs`；该模块的传递 import 图必须为
   零冻结依赖，旧 `recommender.mjs` 可在迁移期反向包装它；
-- [ ] 将需要复用硬资格的采集/供给/复审模块改为直接依赖干净资格模块；若其调用路径仍经
+- [x] 将需要复用硬资格的采集/供给/复审模块改为直接依赖干净资格模块；若其调用路径仍经
   `recommender.mjs` 导入软打分，不得进入新宿主路径；
-- [ ] 建立私有原子仓储、版本、幂等、锁和稳定错误码；
-- [ ] 建立反馈账本基础结构与查询接口，支持幂等记录 `shown/played/skip/dislike/not_fit_scene`
+- [x] 建立私有原子仓储、版本、幂等、锁和稳定错误码；
+- [x] 建立反馈账本基础结构与查询接口，支持幂等记录 `shown/played/skip/dislike/not_fit_scene`
   并为实时硬去重提供当前状态；
-- [ ] 建立并校验 `.runtime/production/host/VERSION`，不兼容状态拒绝启动；
-- [ ] 建立显式设置账本 `settings/active.json` 与 `settings/versions/`，并实现版本化读取、更新、
+- [x] 建立并校验 `.runtime/production/host/VERSION`，不兼容状态拒绝启动；
+- [x] 建立显式设置账本 `settings/active.json` 与 `settings/versions/`，并实现版本化读取、更新、
   删除预览和删除；硬资格从结构化账本构造 `HardEligibilityContext`；
-- [ ] 建立 `tools/curator-host-cli.mjs` 和去标识化 doctor；
-- [ ] 加入按**传递 import**遍历的活动调用路径静态断言；冻结模块即使只被加载而未调用也判失败。
+- [x] 建立 `tools/curator-host-cli.mjs` 和去标识化 doctor；
+- [x] 加入按**传递 import**遍历的活动调用路径静态断言；冻结模块即使只被加载而未调用也判失败。
+
+022-A 完成证据（2026-07-31）：
+
+- `npm run test:task022a`：11/11 通过；`npm test`：292/292 通过；
+- `npm run check:host-imports`：16 个可达模块、0 个冻结依赖；
+- 真实空状态 doctor：`ready_022a`，状态版本 `1.0.0`，13 个私有目录与 1 个 VERSION 文件权限通过；
+- TASK-021 两份私有产物只在本机完成既有哈希、Schema、覆盖关系和 `0600` 权限兼容检查，
+  没有读取新来源、重建画像或输出个人内容；
+- 本阶段没有实现 022-B～F 动作；CLI 对这些域稳定返回 `HOST_ACTION_NOT_IMPLEMENTED`。
 
 ### 022-B：画像与场景
 

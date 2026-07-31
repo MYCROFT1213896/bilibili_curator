@@ -1,6 +1,7 @@
 # 宿主工具门面目标规格
 
-> **状态：已批准目标，尚未实现。** 目标入口 `tools/curator-host-cli.mjs` 当前不存在或不可用时属正常过渡状态。
+> **状态：022-A 门面骨架已实现。** 当前支持 `doctor run` 与 settings 四个动作；
+> behavior/profile/scene/content/recommend/queue/maintenance 仍按 022-B～E 分阶段实现。
 
 ## 通用协议
 
