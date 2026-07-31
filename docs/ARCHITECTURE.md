@@ -2,22 +2,24 @@
 
 最后复核：2026-07-31。
 
-本文件同时说明“当前还能运行什么”和“已经批准要改成什么”。两者在 TASK-022 完成切换前不能混写。
+本文件说明 TASK-022 A～F 工程切换后的当前架构，以及仍待单独批准的真实环境发布边界。
 
 ## 1. 状态标识
 
-- **当前可执行基线**：旧六节点 `ProductionRuntime`、旧 CLI、旧 Skill 和旧状态仍在仓库中可运行；
-  它们只用于迁移核对和回归，不再指导新功能设计。
-- **实施中的目标**：Hermes 宿主 Agent + Skill + 受控工具 + 私有状态；TASK-022-A～E 已完成实现与隔离 QA，F 尚未实施。
-- **切换完成**：022-A～E 实现与测试通过、Hermes 隔离实测和产品验收通过，再由 022-F 分批清理旧代码。
+- **当前工程基线**：Hermes 宿主 Agent + Skill + `curator-host-cli` + 私有状态；TASK-022-A～F
+  已完成实现、隔离 QA 与冻结代码清理。
+- **尚未发布的部分**：默认 Hermes Skill/cron 安装、真实个人数据读取和用户可感知质量验收仍需
+  产品负责人单独批准。
+- **已退出基线**：旧六节点 `ProductionRuntime`、旧 API/CLI、软打分与联合召回代码已物理删除，
+  只在历史规格和 Git 中保留迁移证据。
 
 权威实施卡是
 [`TASK-022`](../tasks/backlog/TASK-022-推荐宿主架构重构.md)，产品决策见
 [`D-012`](DECISIONS.md#d-012task-022-扩展为完整-hermes-宿主方案)。
 
-## 2. 当前可执行旧基线
+## 2. 已退出的旧基线
 
-当前生产控制面仍是 `tools/curator-runtime-cli.mjs` 和 `src/production-runtime/`：
+022-F 已删除下面这条旧控制链：
 
 ```text
 用户请求 → ProductionRuntime
@@ -26,13 +28,11 @@
 → 结果/反馈/旧私有状态
 ```
 
-它仍依赖 Profile v3、软打分、`taxonomy-hierarchy.mjs`、taste profile、联合召回等旧语义层。
-因此旧 Runtime 不能被包装后直接称为新宿主，也不能成为新 Skill 的活动依赖。
+旧链依赖的 Profile v3、软打分、`taxonomy-hierarchy.mjs`、taste profile、联合召回、旧数据准备
+外壳和对应测试均已删除。保留下来的公开采集、可用性、Schema、基础 taxonomy、观看历史解析与
+Hermes 硬契约能力都在 022-E 活动白名单内，并由 022-F 相对 import 完整性测试持续约束。
 
-当前内容采集、可用性检查、授权解析、原子状态和 Hermes 契约中仍有可复用的确定性能力；是否复用
-以 TASK-022 白名单和传递 import 审计为准，不以旧目录名或旧文档的“生产”标签为准。
-
-## 3. 已批准目标架构（022-A～E 已实现）
+## 3. 当前宿主架构（022-A～F 已实现）
 
 ```mermaid
 flowchart TD
@@ -120,11 +120,12 @@ Hermes 已选集合中删除，不能从未选候选补位或偷偷重做终选�
 
 ## 6. 代码保留与删除边界
 
-### 已完成的拆分
+### 已完成的拆分与清理
 
 `evaluateEligibility()` 及其纯依赖已抽到 `src/recommendation-core/eligibility.mjs`。当前宿主 CLI
 传递可达 34 个模块、80 条相对导入边，未加载软打分、taste profile、Profile v3、六通道召回或
-层级语义匹配。机器可读图和精确保留白名单见
+层级语义匹配。022-F 已物理删除冻结实现及对应旧测试，并验证所有保留 MJS 的相对 import 可解析。
+机器可读图和精确保留白名单见
 [`TASK-022E-ACTIVE-IMPORTS.md`](evidence/TASK-022E-ACTIVE-IMPORTS.md)。
 
 ### taxonomy 不是一个整体

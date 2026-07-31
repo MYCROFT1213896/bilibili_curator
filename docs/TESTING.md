@@ -4,20 +4,19 @@
 
 ## 当前测试状态
 
-旧 `ProductionRuntime` 测试仍可作为迁移证据，但不再证明目标宿主架构已经可用。TASK-022
-开始实施后，质量信号按“保留能力、新宿主契约、迁移期旧链路、随冻结模块删除”四类管理。
+旧 `ProductionRuntime`、API、软打分/召回及其测试已在 022-F 分批删除。当前质量信号只由
+保留能力、新宿主契约和清理完整性测试构成；历史测试结果保留在 Git 与分批证据中。
 
-022-0 只治理 Markdown；022-A～E 已新增独立专项，并继续要求旧全量回归不能因拆分而退化。
-
-2026-07-31 022-E 最新结果：
+2026-07-31 022-F 最新结果：
 
 - `npm run test:task022a`：11/11 通过；
 - `npm run test:task022b`：7/7 通过；
 - `npm run test:task022c`：10/10 通过；
 - `npm run test:task022d`：10/10 通过；
 - `npm run test:task022e`：19/19 通过（维护/CLI 10 + Skill/安装/cron 9）；
+- `npm run test:task022f`：3/3 通过（物理删除、相对 import 完整性、实验层零残留）；
 - `npm run check:host-imports`：34 个可达模块、80 条边、0 个冻结依赖；
-- `npm test`：329/329 通过；
+- `npm test`：139/139 通过；删除前 329/329 基线和每批结果见 022-F 证据；
 - Skill Creator `quick_validate.py`：通过；Hermes 0.19 临时 `HERMES_HOME` 中为 `local / enabled`，
   `prompt-size` 离线加载通过；未安装真实 Skill/cron，未读取真实个人数据。
 
@@ -105,20 +104,20 @@
 - 观看历史白名单解析、授权、删除、权限、原子写和恢复；
 - 硬资格规则（抽到干净模块后）。
 
-### 仅作迁移证据
+### 已从活动测试删除、仅在 Git 中作迁移证据
 
 - 六节点 `ProductionRuntime` 顺序、旧 `next_action` 和旧 API；
 - 旧 profile curator、joint curation、Hermes 角色包和旧 cron；
 - TASK-014 Phase E 的旧端到端链路。其隐私/事实守恒用例可提炼，旧编排不能照搬。
 
-### 随冻结模块分批删除
+### 已随冻结模块分批删除
 
 - `taxonomy-hierarchy.mjs` 层级语义匹配、taste profile、Profile v3 数值投影；
 - 六通道召回、旧确定性语义回退、profile compatibility/agent/versioning；
 - Phase C-2 实验运行层及只证明旧 Runtime 的测试。
 
-旧测试失败不应被静默忽略：先判断它属于保留能力、迁移证据还是待删模块，并在 022-F 删除记录中
-留下证据。归档代码不进入新生产入口或 `npm test`。
+删除时没有静默忽略旧测试失败：每批先保存精确清单，再运行活动 import、保留专项和全量测试，
+结果已写入 022-F 证据。归档材料不进入新生产入口或 `npm test`。
 
 ## 失败判定
 

@@ -2,7 +2,9 @@
 
 这里用于放置你主动导出的 B站观看历史、关注与收藏数据。真实文件默认被 Git 忽略，不会提交到仓库。
 
-> TASK-014 新边界：把文件放入本目录不等于授权系统或 Hermes 使用。默认长期链路必须先通过 `npm run data-readiness -- authorization status/configure` 建立明确授权，再由规则生成精选 `BehaviorEvidenceBatch`。下文 `generate-profile` / `refresh-profile` 是 TASK-005 遗留兼容入口，不是 vNext 默认维护方式。
+> 把文件放入本目录不等于授权系统或 Hermes 使用。当前宿主只接受通过
+> `node tools/curator-host-cli.mjs behavior import` 明确声明来源、用途和授权的受控输入；
+> 旧 `data-readiness`、`generate-profile` 与 `refresh-profile` 命令已删除。
 
 ## 文件格式
 
@@ -43,6 +45,8 @@
 
 不要在这些文件中加入 Cookie、Token、密码、私信、评论或弹幕。
 
-运行 `npm run generate-profile -- --confirm-send` 后，关注名称、收藏标题、UP 主和分区会发送给配置的大模型 API 服务商用于生成画像。程序设置 `store: false`；OpenAI API 默认不使用业务/API 输入输出训练模型，但服务商仍可能按其数据控制政策保留必要日志。未加 `--confirm-send` 时程序不会发送数据。
+导入动作只在本地完成字段白名单、去重、游标和事实摘要；它不会因文件存在而自动读取，也不会把
+Cookie、Token、UID 或原始完整历史发送给推荐终选。需要 Hermes 维护画像时，必须先由
+`profile prepare` 生成最小输入，再由 `profile resolve` 校验并发布 `minimal-profile.v1`。
 
-运行 `npm run refresh-profile -- --confirm-send` 时，观看历史中的上述白名单字段可能发送给配置的大模型分类；使用 `--local-only` 可确保不调用外部模型。原始输入、画像标签缓存、周快照和变化报告都保存在本机并被 Git 忽略。
+真实来源读取、默认 Hermes Skill/cron 安装或外部 provider 调用都需要产品负责人另行批准。

@@ -4,27 +4,21 @@
 
 ## 当前状态
 
-TASK-022 的目标架构已经批准，当前处于 022-A/022-B 完成、022-C 尚未启动的过渡期：
+TASK-022 A～F 的工程实现、隔离 QA 与冻结代码清理已经完成：
 
-- 当前可执行的仍是旧六节点 `ProductionRuntime`、旧 CLI 和旧 Skill；
-- 它们只作为迁移和回归参照，不再作为新功能设计依据；
-- 目标是“Hermes 宿主 Agent + Skill 工作手册 + 一个受控 CLI + 本机私有状态”；
-- 目标覆盖画像维护、简短描述场景编译、增量行为与公开内容池管理、实时终选和每日预设队列；
-- 022-A/022-B 已交付宿主状态、行为事实仓、自然语言画像与临时/预设场景；内容和实时终选待 022-C。
+- 唯一仓库工具门面是 `node tools/curator-host-cli.mjs`；
+- Hermes 是唯一宿主 Agent，仓库 Skill 只编排受控工具，不直接编辑业务状态；
+- 已覆盖画像维护、简短描述场景编译、增量行为与公开内容池管理、实时终选和每日预设队列；
+- 旧六节点 `ProductionRuntime`、旧 API/CLI、Profile v3 软打分、层级 taxonomy、taste profile 与
+  六通道召回已经物理删除；
+- 默认 Hermes Skill/cron 与真实个人数据验收仍未获单独批准，因此尚未宣称真实环境发布完成。
 
 项目不登录 B站，不读取 Cookie、Token、密码或浏览器登录数据。新增真实数据来源、真实 Skill 或 cron
 安装、push、merge 和旧工作树删除仍需单独批准。
 
 ## 架构概览
 
-### 当前可执行旧基线
-
-```text
-用户请求 → ProductionRuntime → 六节点固定编排
-→ 旧硬过滤/软打分/联合召回 → Hermes 终选 → 反馈
-```
-
-### 已批准目标（未实现）
+### 当前架构
 
 ```text
 用户请求或受控定时触发
@@ -51,12 +45,12 @@ npm test
 上述测试目前主要证明旧基线和可保留能力；不能据此宣称 TASK-022 已完成。新测试分类和阶段闸门见
 [`docs/TESTING.md`](docs/TESTING.md)。
 
-## 过渡期操作边界
+## 操作边界
 
-- 旧 `npm run serve`、`npm run runtime`、data-readiness 和 vNext Skill 命令仅用于迁移核对或旧环境维护；
-- `curator-host-cli` 当前支持 doctor、behavior、profile、scene 和 settings；content/recommend/queue/maintenance 尚未实现；
-- 不从旧工作区整目录复制 `src/profile-minimal/`；必须按迁移 manifest 逐文件核验；
-- `taxonomy.mjs` 基础词表保留，只有 `taxonomy-hierarchy.mjs` 层级语义匹配计划删除；
+- `curator-host-cli` 支持 doctor、behavior、profile、scene、settings、content、recommend、queue 和 maintenance；
+- 旧 runtime/API/data-readiness/profile-curator/joint-curation 命令已删除，不再提供兼容入口；
+- `src/profile-minimal/` 只保留迁移 manifest 批准的四个正式文件和重建的 `index.mjs`；
+- `taxonomy.mjs` 基础词表保留，`taxonomy-hierarchy.mjs` 层级语义匹配已删除；
 - `.runtime/` 保存本机私有数据并由 Git 忽略，Hermes memory 不是业务数据库。
 
 ## 文档入口

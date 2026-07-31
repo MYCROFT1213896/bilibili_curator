@@ -1,6 +1,6 @@
 # TASK-022：Hermes 宿主策展架构重构（Skill + 工具 + 私有状态）
 
-**状态**：IN_PROGRESS（022-A～E 已完成实现与隔离 QA，022-F 尚未启动）
+**状态**：IN_PROGRESS（022-A～F 工程实现与隔离 QA 已完成；真实安装和用户可感知验收待批准）
 
 **当前负责人**：ChatGPT
 
@@ -393,19 +393,27 @@ Hermes/cron、push、merge 或执行 022-F 删除；用户可感知的真实推�
 
 ### 022-F：清理冻结代码
 
-- [ ] 将 022-E 生成的导入关系图作为删除前置证据；如白名单能力仍间接导入冻结模块，
+- [x] 将 022-E 生成的导入关系图作为删除前置证据；如白名单能力仍间接导入冻结模块，
   先拆分依赖并重跑 022-E，不开始删除；
-- [ ] 第一批删除旧工具 CLI（`curator-runtime-cli.mjs`、`curator-api.mjs` 及其 smoke）和已被替代的
+- [x] 第一批删除旧工具 CLI（`curator-runtime-cli.mjs`、`curator-api.mjs` 及其 smoke）和已被替代的
   `ProductionRuntime` 六节点编排，立即运行宿主加载与专项测试；
-- [ ] 第二批删除旧语义模块：仅删除
+- [x] 第二批删除旧语义模块：仅删除
   `src/recommendation-core/taxonomy-hierarchy.mjs` 的层级语义匹配、taste-profiles、
   Profile v3 打分、六通道召回、
   profile-compat、profile-agent、profile-versioning 及对应旧测试；每批后重跑导入断言与保留测试；
-- [ ] 明确保留 `src/recommendation-core/taxonomy.mjs` 基础枚举词表及其契约校验测试；
+- [x] 明确保留 `src/recommendation-core/taxonomy.mjs` 基础枚举词表及其契约校验测试；
   禁止使用 `taxonomy*` 之类通配删除；
-- [ ] 第三批删除 Phase C-2 实验运行层和 TASK-019-B 残留；
-- [ ] 每批删除前保存精确文件清单；任一批失败时停止后续删除，通过 Git 精确恢复该批文件后先修复依赖；
-- [ ] 最终验证 `curator-host-cli`、Skill、保留测试与全量测试可正常加载，且无遗留文件导入已删模块。
+- [x] 第三批删除 Phase C-2 实验运行层和 TASK-019-B 残留；
+- [x] 每批删除前保存精确文件清单；任一批失败时停止后续删除，通过 Git 精确恢复该批文件后先修复依赖；
+- [x] 最终验证 `curator-host-cli`、Skill、保留测试与全量测试可正常加载，且无遗留文件导入已删模块。
+
+022-F 完成记录（2026-07-31）：第一批删除旧 API/CLI 与六节点 Runtime，第二批删除冻结语义层、
+旧数据准备/采集外壳和对应工具测试；两批均在进入下一批前通过活动导入与保留专项。第三批核对
+废弃分支的已知新增路径，当前分支只与其共享经 manifest 批准的四个 minimal-profile 文件和重建
+`index.mjs`，没有迁入 TASK-019-B / Phase C-2 可执行残留，因此没有伪造空删除。新增清理专项 3/3，
+最终全量 139/139，活动导入图 34 个模块、80 条边、0 个冻结依赖，宿主 doctor 为 `ready_022e`。
+精确清单见 `docs/evidence/TASK-022F-DELETION-BATCHES.md`。未读取真实数据、安装默认 Skill/cron、
+push、merge 或删除旧工作树；用户可感知验收仍待单独授权。
 
 ## 验收条件
 

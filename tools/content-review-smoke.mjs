@@ -8,7 +8,7 @@ import {
   resolveContentAnalysisReview,
   validateContentAnalysisOutput
 } from "../src/content-review/index.mjs";
-import { evaluateEligibility } from "../src/recommendation-core/recommender.mjs";
+import { evaluateEligibility } from "../src/recommendation-core/eligibility.mjs";
 
 const now = "2026-07-24T08:00:00.000Z";
 const scenes = JSON.parse(await readFile(new URL("../data/scene-cards.json", import.meta.url), "utf8"));

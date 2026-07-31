@@ -21,7 +21,7 @@ import {
 import { tagVideo } from "../src/data-collection/rule-based-tagger.mjs";
 import {
   evaluateEligibility
-} from "../src/recommendation-core/recommender.mjs";
+} from "../src/recommendation-core/eligibility.mjs";
 import { validateVideoItem } from "../src/recommendation-core/schema.mjs";
 import { makeRawVideo } from "./helpers/fake-bilibili.mjs";
 

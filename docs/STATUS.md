@@ -4,23 +4,23 @@
 
 ## 一句话状态
 
-TASK-022 已进入实施：**022-A～E 已完成实现与隔离 QA，022-F 尚未启动**。
-旧 `ProductionRuntime` 仍可执行，但只作为迁移和回归参照，不再指导新功能设计。
+TASK-022 的 **022-A～F 已完成工程实现、隔离 QA 与冻结代码清理**。
+旧 `ProductionRuntime`、旧 API/CLI 和冻结语义层已物理删除；默认 Hermes/cron 与真实质量验收仍待单独批准。
 
 ## 当前与目标双状态
 
 | 维度 | 当前可执行基线 | 已批准目标（实施中） |
 |---|---|---|
-| 宿主 | 六节点 `ProductionRuntime` | Hermes 是唯一宿主 Agent |
-| 工作手册 | 默认 Hermes profile 尚未切换 | 仓库 v0.2.0 Skill 只允许 `curator-host-cli`，隔离加载已通过 |
-| 语义画像 | 旧链路仍含 Profile v3 等兼容层 | `minimal-profile.v1` 生命周期已由 022-B 实现 |
-| 推荐 | 旧联合召回、软打分与 Hermes 终选 | 本地硬过滤 + Hermes 语义终选已由 022-C 实现 |
-| 场景 | 旧 Scene Card/编译链路 | 临时场景编译 + 版本化预设场景已由 022-B 实现 |
-| 状态 | 旧业务仍读 `.runtime/production/` | `.runtime/production/host/` 已包含 A～E 私有状态 |
-| 自动化 | 旧内容检查/画像维护定义 | 每日导入、内容刷新、预设队列生成 |
+| 宿主 | 旧六节点 Runtime 已删除 | Hermes 是唯一宿主 Agent |
+| 工作手册 | 默认 Hermes profile 尚未安装 | 仓库 v0.2.0 Skill 只允许 `curator-host-cli`，隔离加载已通过 |
+| 语义画像 | Profile v3 语义层已删除 | `minimal-profile.v1` 生命周期已由 022-B 实现 |
+| 推荐 | 旧联合召回与软打分已删除 | 本地硬过滤 + Hermes 语义终选已由 022-C 实现 |
+| 场景 | 旧运行时编排已删除 | 临时场景编译 + 版本化预设场景已由 022-B 实现 |
+| 状态 | 旧 Runtime 状态代码已删除 | `.runtime/production/host/` 是唯一活动私有状态根 |
+| 自动化 | 旧双任务定义已删除 | 每日导入、内容刷新、预设队列生成；计划未真实安装 |
 
-切换条件是 TASK-022 A～E 实现并通过测试、Hermes 隔离实测和产品验收；022-F 再按批次
-清理冻结代码。切换前，目标文档不能被当作已上线说明；旧代码能运行也不代表它仍是目标设计。
+工程切换与清理已经完成，但这不等同于真实环境发布。默认 Hermes Skill/cron、真实行为数据读取、
+真实推荐与队列质量验收仍需产品负责人单独授权。
 
 ## 当前任务台
 
@@ -36,7 +36,7 @@ TASK-022 已进入实施：**022-A～E 已完成实现与隔离 QA，022-F 尚�
 | TASK-022-C | COMPLETED（合成数据 QA） | 受控内容刷新、候选快照与实时终选已完成 |
 | TASK-022-D | COMPLETED（合成数据 QA） | 每日队列 generation、发布、领取与投递复核已完成 |
 | TASK-022-E | COMPLETED（合成与隔离 QA） | 统一 Skill、maintenance daily、单一 cron 计划与 Hermes 隔离加载已完成 |
-| TASK-022-F | BACKLOG | 尚未启动，冻结代码暂不删除 |
+| TASK-022-F | COMPLETED（清理 QA） | 三批清理完成；第三批确认实验代码从未迁入，保留 taxonomy 与 minimal 白名单 |
 
 ## 022-A 完成结果
 
@@ -122,6 +122,20 @@ TASK-022 已进入实施：**022-A～E 已完成实现与隔离 QA，022-F 尚�
   刷新真实内容、调用真实 provider、修改默认 Hermes profile/memory/cron、push、merge 或执行
   022-F 删除。真实个人推荐与队列质量验收仍需产品负责人单独授权数据与默认 Hermes 安装。
 
+## 022-F 完成结果
+
+- 第一批删除旧 API/CLI、六节点 `ProductionRuntime`、配置与对应专项测试；宿主 A～E 合并专项
+  48/48、活动导入图 34/80/0，doctor 保持 `ready_022e`；
+- 第二批删除 Profile v3、taste profile、层级 taxonomy、旧软排序/召回、旧数据准备与采集外壳、
+  对应工具和旧测试；保留的场景编译、内容复审与 taxonomy 专项 34/34；
+- 第三批对已知 TASK-019-B / Phase C-2 路径和废弃分支新增文件做交集核对：当前分支只存在经
+  manifest 批准的四个 minimal-profile 文件与重建的 `index.mjs`，没有可删除的实验运行残留；
+- 新增 022-F 物理删除、相对 import 完整性和实验层零残留专项 3/3；最终全量测试 139/139，
+  `taxonomy.mjs` 与 `tests/taxonomy-schema.test.mjs` 均保留；
+- 精确分批清单和恢复规则见
+  [`TASK-022F-DELETION-BATCHES.md`](evidence/TASK-022F-DELETION-BATCHES.md)。未读取真实个人数据，
+  未安装默认 Skill/cron，未 push、merge 或删除旧工作树。
+
 ## 022-A 已核销的硬启动前置
 
 ### 1. 资格模块必须先拆干净
@@ -174,15 +188,14 @@ TASK-022 已进入实施：**022-A～E 已完成实现与隔离 QA，022-F 尚�
 
 ## 冻结与保留边界
 
-冻结并计划在 022-F 删除：Profile v3 数值语义层、`taxonomy-hierarchy.mjs`、taste profile、
-六通道召回、`generateProfileSummary()`、`profile-compat`、`profile-agent`、
-`profile-versioning`、旧六节点语义编排和 Phase C-2 实验运行层。
+022-F 已删除：Profile v3 数值语义层、`taxonomy-hierarchy.mjs`、taste profile、六通道召回、
+`generateProfileSummary()`、旧六节点语义编排及其旧工具/测试。`profile-compat`、`profile-agent`、
+`profile-versioning` 与 Phase C-2 实验运行层经路径和 Git 交集核对确认从未迁入当前分支。
 
 必须保留或迁移：`taxonomy.mjs` 基础词表、干净的硬资格规则、Hermes 契约的硬校验、公开内容采集、
 可用性检查、观看历史白名单解析、授权与删除边界、minimal-profile 正式四文件、原子状态基础能力。
 
-“冻结”表示不得进入新宿主的传递 import 图。物理删除仍由 TASK-022-F 执行；022-A 只拆分并
-改接白名单能力，没有删除冻结源码。
+冻结 blocklist 继续保留在 import 边界中，用于防止已删模块以同名路径重新进入活动图。
 
 ## Git 与工作区
 
@@ -195,5 +208,5 @@ TASK-022 已进入实施：**022-A～E 已完成实现与隔离 QA，022-F 尚�
 
 ## 下一步
 
-TASK-022-E 已完成实现与隔离 QA。等待产品负责人决定是否单独批准默认 Hermes/cron 与真实数据验收，
-或另行启动 TASK-022-F；在明确指令前不安装、不读取真实数据、不 push/merge，也不删除冻结代码。
+等待产品负责人决定是否单独批准默认 Hermes/cron 安装、真实数据读取与用户可感知质量验收；
+在明确指令前不安装、不读取真实数据、不 push/merge，也不删除旧工作树。

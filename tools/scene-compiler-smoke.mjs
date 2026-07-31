@@ -6,10 +6,10 @@ import {
   validateSceneCompilationOutput
 } from "../src/scene-compiler/index.mjs";
 import {
-  DEFAULT_USER_PROFILE,
+  DEFAULT_ELIGIBILITY_PROFILE,
   ELIGIBILITY_MODES,
   evaluateEligibility
-} from "../src/recommendation-core/recommender.mjs";
+} from "../src/recommendation-core/eligibility.mjs";
 
 const now = "2026-07-24T08:00:00.000Z";
 const presetSceneCards = JSON.parse(
@@ -29,10 +29,10 @@ const accepted = resolveSceneCompilation({ request, hermesOutput, presetSceneCar
 const fixedScene = presetSceneCards[0];
 if (!fixedScene) throw new TypeError("场景编译 smoke 至少需要一张运行时 Scene Card");
 const video = makeVideo();
-const fixedEligibility = evaluateEligibility(video, fixedScene, DEFAULT_USER_PROFILE, null, {
+const fixedEligibility = evaluateEligibility(video, fixedScene, DEFAULT_ELIGIBILITY_PROFILE, null, {
   eligibilityMode: ELIGIBILITY_MODES.REALTIME_HARD
 });
-const customEligibility = evaluateEligibility(video, accepted.scene_card, DEFAULT_USER_PROFILE, null, {
+const customEligibility = evaluateEligibility(video, accepted.scene_card, DEFAULT_ELIGIBILITY_PROFILE, null, {
   eligibilityMode: ELIGIBILITY_MODES.REALTIME_HARD
 });
 

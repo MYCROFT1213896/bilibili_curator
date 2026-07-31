@@ -3,6 +3,8 @@
 > **TASK-022-C 已收敛宿主发布边界。** 公开采集、Schema 和可用性检查继续复用；新宿主通过
 > `content refresh` 完成 staging/active 发布。下文旧画像驱动采集策略只作迁移证据，不进入
 > 新宿主传递 import 图或候选排序。
+> 下文 `update-pool` 命令属于已删除旧采集链，仅保留历史证据；当前使用 `content refresh` 或
+> `maintenance daily`。
 
 ## 新宿主发布边界
 

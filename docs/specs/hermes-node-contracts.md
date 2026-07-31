@@ -4,11 +4,11 @@
 > `SceneSpec`、`FinalSelection` 及其 Schema、基础词表、成员/哈希/证据/时效硬校验。
 > `ProfilePatch`、旧召回请求和旧 Runtime adapter 不进入新宿主。
 
-本文描述当前生产控制器使用的四个 Hermes 业务角色及共享状态契约。
+本文描述切换前控制器使用的四个 Hermes 业务角色及共享状态契约。
 `SceneSpec`、`ContentAnalysisPatch`、`ProfilePatch` 和 `FinalSelection` 均已由
-`src/production-runtime/` 的真实 adapter 接入；Hermes 负责语义判断，本地代码
-负责契约、权限、候选快照、状态恢复和确定性降级。正式画像与内容写入仍由
-独立部署闸门控制。
+旧 `src/production-runtime/` adapter 已由 022-F 删除。当前宿主只复用 SceneSpec、
+FinalSelection 等硬契约所需部分；Hermes 负责语义判断，本地代码负责契约、权限、候选快照、
+状态恢复和确定性降级。
 
 代码入口：
 

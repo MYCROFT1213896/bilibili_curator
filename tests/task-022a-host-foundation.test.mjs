@@ -25,7 +25,6 @@ import {
 } from "../src/host/index.mjs";
 import {
   analyzeHostImportGraph,
-  assertHostImportBoundary,
   HOST_FROZEN_IMPORTS
 } from "../src/host/import-boundary.mjs";
 
@@ -133,23 +132,21 @@ test("新资格模块和宿主 CLI 的传递 import 图不包含冻结语义模�
   assert(graph.files.includes("src/recommendation-core/taxonomy.mjs"));
   assert(!graph.files.includes("src/recommendation-core/recommender.mjs"));
   assert(!graph.files.some((file) => HOST_FROZEN_IMPORTS.includes(file)));
+  assert(HOST_FROZEN_IMPORTS.includes("src/recommendation-core/recommender.mjs"));
   await assert.rejects(
-    assertHostImportBoundary({
-      rootDirectory: projectRoot,
-      entries: ["src/recommendation-core/recommender.mjs"]
-    }),
-    { code: "HOST_FROZEN_IMPORT_DETECTED" }
+    readFile(join(projectRoot, "src/recommendation-core/recommender.mjs")),
+    { code: "ENOENT" }
   );
 });
 
-test("硬资格复用模块直接导入 eligibility，而不是经 recommender 取得资格函数", async () => {
+test("保留调用方直接导入 eligibility，旧软场景过滤器已删除", async () => {
+  const source = await readFile(join(projectRoot, "src/content-review/content-review.mjs"), "utf8");
+  assert.match(source, /recommendation-core\/eligibility\.mjs/);
   for (const relativePath of [
-    "src/content-review/content-review.mjs",
     "src/data-collection/scene-aware-filter.mjs",
     "src/data-collection/strict-scene-supply.mjs"
   ]) {
-    const source = await readFile(join(projectRoot, relativePath), "utf8");
-    assert.match(source, /recommendation-core\/eligibility\.mjs/);
+    await assert.rejects(readFile(join(projectRoot, relativePath)), { code: "ENOENT" });
   }
 });
 

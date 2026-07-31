@@ -15,13 +15,10 @@ import {
   validateSceneCompilationOutput,
   validateSceneCompilationRequest
 } from "../src/scene-compiler/index.mjs";
-import { PROFILE_SUMMARY_MAX_CHARS } from "../src/harness/profile-summary.mjs";
 import {
-  DEFAULT_USER_PROFILE,
   ELIGIBILITY_MODES,
-  evaluateEligibility,
-  recommendForScene
-} from "../src/recommendation-core/recommender.mjs";
+  evaluateEligibility
+} from "../src/recommendation-core/eligibility.mjs";
 
 const NOW = "2026-07-24T08:00:00.000Z";
 const PRESET_SCENES = JSON.parse(
@@ -67,8 +64,7 @@ test("只把简单描述、最小画像摘要、固定模板和合法词表交�
 });
 
 test("终选画像摘要上限与装配链路同为 800，超过 400 的摘要可正常编译", () => {
-  assert.equal(PROFILE_SUMMARY_MAX_CHARS, 800);
-  assert.equal(SCENE_COMPILER_PROFILE_SUMMARY_MAX_CHARS, PROFILE_SUMMARY_MAX_CHARS);
+  assert.equal(SCENE_COMPILER_PROFILE_SUMMARY_MAX_CHARS, 800);
   const profileSummary = "优先推荐可靠的深度内容。".repeat(40);
   assert.ok(Array.from(profileSummary).length > 400);
   assert.ok(Array.from(profileSummary).length <= 800);
@@ -182,35 +178,16 @@ test("输出绑定当前请求、提示词、时效和证据集合", () => {
   );
 });
 
-test("固定场景与自定义场景复用同一个 realtime-hard-v2 推荐接口", () => {
+test("固定场景与自定义场景复用同一个 realtime-hard-v2 硬资格接口", () => {
   const request = makeRequest();
   const custom = sceneSpecToSceneCard(makeHermesSceneSpec(request));
-  const pool = makeContentPool([makeVideo("custom-shared-interface")]);
-  const fixedResult = recommendForScene(
-    PRESET_SCENES,
-    pool,
-    "scene_commute",
-    DEFAULT_USER_PROFILE,
-    null,
-    { eligibilityMode: ELIGIBILITY_MODES.REALTIME_HARD }
-  );
-  const customResult = recommendForScene(
-    [...PRESET_SCENES, custom],
-    pool,
-    custom.scene_id,
-    DEFAULT_USER_PROFILE,
-    null,
-    { eligibilityMode: ELIGIBILITY_MODES.REALTIME_HARD }
-  );
-
-  assert.equal(fixedResult.top?.video.video_id, "custom-shared-interface");
-  assert.equal(customResult.top?.video.video_id, "custom-shared-interface");
+  const video = makeVideo("custom-shared-interface");
   assert.equal(
-    evaluateEligibility(pool.items[0], PRESET_SCENES[0]).policy_version,
+    evaluateEligibility(video, PRESET_SCENES[0]).policy_version,
     ELIGIBILITY_MODES.REALTIME_HARD
   );
   assert.equal(
-    evaluateEligibility(pool.items[0], custom).policy_version,
+    evaluateEligibility(video, custom).policy_version,
     ELIGIBILITY_MODES.REALTIME_HARD
   );
   assert.deepEqual(custom.preferences.topics, Object.fromEntries(
@@ -419,16 +396,6 @@ function makeVideo(videoId) {
     summary: "受控的阶段 3 接口复用测试视频。",
     quality_score: 0.8,
     availability: "available"
-  };
-}
-
-function makeContentPool(items) {
-  return {
-    schema_version: "4.0",
-    pool_id: "task012-stage3-controlled",
-    name: "TASK-012 阶段 3 受控池",
-    generated_at: NOW,
-    items
   };
 }
 
