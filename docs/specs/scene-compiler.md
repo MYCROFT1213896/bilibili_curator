@@ -1,7 +1,7 @@
 # Hermes 场景编译器规格
 
-> **局部复用，待 TASK-022-B 收敛。** `SceneSpec`、最小化输入和本地硬校验继续保留；
-> 旧 `next_action`、Runtime adapter 和降级编排由新的宿主工具契约取代。
+> **022-B 已接入新宿主。** `SceneSpec`、最小化输入和本地硬校验继续保留；
+> 旧 `next_action`、Runtime adapter 和降级编排已由统一宿主工具契约取代。
 
 场景编译器把用户对“这一轮想看什么、怎么消费内容”的简单描述编译为临时
 `SceneSpec`。Hermes 负责语义理解，Node.js 负责最小化输入、Schema、证据和
@@ -66,7 +66,8 @@ recommendForScene(sceneCards, contentPool, sceneId, profile, feedbackState, {
 
 成功结果和降级结果都固定返回 `persist_to_profile: false`。模块不接收 Profile Store，也没有写文件或写账本代码；临时场景只在调用方当前请求中使用。
 
-Hermes 不可用或输出非法时：
+宿主允许同一请求最多两次 SceneSpec 生成。第一次非法返回稳定校验错误供 Hermes 修正；
+第二次仍非法时：
 
 1. 请求显式给出合法 `fallback_scene_id`：生成 `preset_fallback`，使用对应已批准预设 Scene Card；
 2. 没有预设回退：返回 `request_user_clarification`，请用户补充“持续看、偶尔看或完全不看”；

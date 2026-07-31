@@ -32,6 +32,7 @@
     "test:task014": "node --test tests/task-014-data-readiness.test.mjs tests/task-014-phase-e-filter.test.mjs tests/task-014-profile-initializer.test.mjs tests/task-014-profile-settings.test.mjs",
     "test:task015": "node --test tests/task-015-hermes-skill.test.mjs",
     "test:task022a": "node --test tests/task-022a-host-foundation.test.mjs",
+    "test:task022b": "node --test tests/task-022b-profile-scene.test.mjs",
     "test:coverage": "node --test --experimental-test-coverage tests/*.test.mjs"
   },
   "engines": {

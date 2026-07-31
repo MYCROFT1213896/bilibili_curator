@@ -1,6 +1,6 @@
 # TASK-022：Hermes 宿主策展架构重构（Skill + 工具 + 私有状态）
 
-**状态**：IN_PROGRESS（022-A 已完成，等待产品负责人启动 022-B）
+**状态**：IN_PROGRESS（022-A/022-B 已完成，等待产品负责人启动 022-C）
 
 **当前负责人**：ChatGPT
 
@@ -321,10 +321,19 @@ node tools/curator-host-cli.mjs <domain> <action>
 
 ### 022-B：画像与场景
 
-- [ ] 实现增量行为导入游标与最小化事实仓；
-- [ ] 实现画像 `prepare/resolve/inspect/rollback/delete`；
-- [ ] 实现场景 `prepare/resolve/list/publish`；
-- [ ] 验证临时场景不污染预设、用户修正不被 Agent 覆盖。
+- [x] 实现增量行为导入游标与最小化事实仓；
+- [x] 实现画像 `prepare/resolve/inspect/rollback/delete`；
+- [x] 实现场景 `prepare/resolve/list/publish`；
+- [x] 验证临时场景不污染预设、用户修正不被 Agent 覆盖。
+
+022-B 完成证据（2026-07-31）：
+
+- `npm run test:task022b`：7/7 通过；`npm test`：299/299 通过；
+- `npm run check:host-imports`：25 个可达模块、0 个冻结依赖；
+- 行为导入合成测试覆盖明确授权、凭据拒绝、游标冲突、幂等重放和跨请求内容去重；
+- 画像测试覆盖 initial、update、no_change、用户修正守恒、历史回滚、删除预览和关联请求快照清理；
+- 场景测试覆盖零预设冷启动、临时卡隔离、两次非法输出、显式 fallback 和确认后 preset publish；
+- 本机正式状态只扩展空目录，doctor 为 `ready_022b`；没有读取真实增量来源、重建真实画像或保存真实预设。
 
 ### 022-C：内容与实时终选
 

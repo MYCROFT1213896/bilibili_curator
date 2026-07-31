@@ -8,7 +8,7 @@
 
 - **当前可执行基线**：旧六节点 `ProductionRuntime`、旧 CLI、旧 Skill 和旧状态仍在仓库中可运行；
   它们只用于迁移核对和回归，不再指导新功能设计。
-- **实施中的目标**：Hermes 宿主 Agent + Skill + 受控工具 + 私有状态；TASK-022-A 已完成，B～F 尚未实施。
+- **实施中的目标**：Hermes 宿主 Agent + Skill + 受控工具 + 私有状态；TASK-022-A/022-B 已完成，C～F 尚未实施。
 - **切换完成**：022-A～E 实现与测试通过、Hermes 隔离实测和产品验收通过，再由 022-F 分批清理旧代码。
 
 权威实施卡是
@@ -32,7 +32,7 @@
 当前内容采集、可用性检查、授权解析、原子状态和 Hermes 契约中仍有可复用的确定性能力；是否复用
 以 TASK-022 白名单和传递 import 审计为准，不以旧目录名或旧文档的“生产”标签为准。
 
-## 3. 已批准目标架构（022-A 基础已实现）
+## 3. 已批准目标架构（022-A/022-B 已实现）
 
 ```mermaid
 flowchart TD
@@ -56,7 +56,7 @@ flowchart TD
 
 仓库不自建第二个 Agent Runtime，不要求 MCP，也不允许 Skill、Hermes 或 cron 直接编辑状态文件。
 
-## 4. 四条目标生产链路（未实现）
+## 4. 四条目标生产链路（画像与场景已实现）
 
 ### 画像构建与维护
 
@@ -67,6 +67,8 @@ flowchart TD
 ```
 
 唯一语义画像是 `minimal-profile.v1`。事实明细只在获授权的画像维护链路中使用，不进入推荐终选。
+该链路已由 `behavior import/inspect` 与 `profile prepare/resolve/inspect/rollback/delete` 实现；
+没有新证据时本地只接受 `no_change`，用户明确修正必须逐字保留。
 
 ### 简短描述编译场景
 
@@ -76,6 +78,7 @@ flowchart TD
 ```
 
 临时场景不进入预设。只有用户明确保存或修改时，才能通过版本化工具发布为 active preset。
+该链路已支持零预设冷启动、最多两次 SceneSpec 尝试、显式 fallback 与带确认词的 preset publish。
 
 ### 行为与内容数据管理
 
@@ -113,11 +116,10 @@ Hermes 已选集合中删除，不能从未选候选补位或偷偷重做终选�
 
 ## 6. 代码保留与删除边界
 
-### 必须先拆分
+### 已完成的拆分
 
-`evaluateEligibility()` 当前位于顶层加载冻结模块的 `recommender.mjs`。022-A 必须把它及其纯依赖抽到
-`src/recommendation-core/eligibility.mjs`。新 CLI、Skill 间接调用模块和测试都要按传递 import 图证明
-不会加载软打分、taste profile、Profile v3、六通道召回或层级语义匹配。
+`evaluateEligibility()` 及其纯依赖已抽到 `src/recommendation-core/eligibility.mjs`。当前宿主 CLI
+传递可达 25 个模块，未加载软打分、taste profile、Profile v3、六通道召回或层级语义匹配。
 
 ### taxonomy 不是一个整体
 
@@ -127,10 +129,10 @@ Hermes 已选集合中删除，不能从未选候选补位或偷偷重做终选�
 
 ### minimal-profile 不是目录级迁移
 
-当前工作区的 `src/profile-minimal/` 为空；旧工作区来源未跟踪且混有实验文件。只能按
-[`迁移 manifest`](migrations/task-022-profile-minimal-manifest.md) 逐文件核验 SHA-256 后迁移，禁止整目录复制。
+四个正式文件已按 [`迁移 manifest`](migrations/task-022-profile-minimal-manifest.md) 逐文件核验
+SHA-256 后迁入；重建的 `index.mjs` 只导出白名单能力，没有复制旧工作区混合目录。
 
-## 7. 目标私有状态（未实现）
+## 7. 目标私有状态（A/B 已实现部分）
 
 ```text
 .runtime/production/host/
@@ -161,9 +163,10 @@ Hermes 已选集合中删除，不能从未选候选补位或偷偷重做终选�
 ## 8. 切换和回退
 
 1. 022-A 已建立干净资格模块、迁移溯源、状态和 CLI 骨架；
-2. 022-B/C/D 分别完成画像场景、内容实时终选、每日队列；
-3. 022-E 重写 Skill，跑专项、全量、隐私、恢复和 Hermes 隔离测试；
-4. 达到产品验收后，022-F 按导入关系图分批删除旧代码；
-5. 任一阶段失败都保留上一份合法数据，不扩大权限，不把旧软算法接回目标链路。
+2. 022-B 已完成行为事实仓、画像生命周期和临时/预设场景；
+3. 022-C/D 分别完成内容实时终选、每日队列；
+4. 022-E 重写 Skill，跑专项、全量、隐私、恢复和 Hermes 隔离测试；
+5. 达到产品验收后，022-F 按导入关系图分批删除旧代码；
+6. 任一阶段失败都保留上一份合法数据，不扩大权限，不把旧软算法接回目标链路。
 
 旧规格保留在原位置并带“已失效/局部复用”横幅，直至 022-F 清理完成；它们只提供迁移证据。

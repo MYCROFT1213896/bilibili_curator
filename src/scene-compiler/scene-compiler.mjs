@@ -291,7 +291,7 @@ export function validateSceneCompilationRequest(value) {
     errors.push(error("expires_at", "ttl_exceeds_limit"));
   }
   const evidenceIds = new Set();
-  if (!Array.isArray(value?.evidence_refs) || value.evidence_refs.length < 3) {
+  if (!Array.isArray(value?.evidence_refs) || value.evidence_refs.length < 2) {
     errors.push(error("evidence_refs", "missing"));
   } else {
     for (let index = 0; index < value.evidence_refs.length; index += 1) {
@@ -306,8 +306,8 @@ export function validateSceneCompilationRequest(value) {
   }
   if (!cleanText(value?.hermes_input?.user_request?.description)) errors.push(error("hermes_input.user_request", "missing"));
   if (!cleanText(value?.hermes_input?.profile_summary?.summary)) errors.push(error("hermes_input.profile_summary", "missing"));
-  if (!Array.isArray(value?.hermes_input?.preset_scenes) || value.hermes_input.preset_scenes.length === 0) {
-    errors.push(error("hermes_input.preset_scenes", "missing"));
+  if (!Array.isArray(value?.hermes_input?.preset_scenes)) {
+    errors.push(error("hermes_input.preset_scenes", "invalid_type"));
   }
   if (value?.output_schema !== SCENE_SPEC_SCHEMA
     && JSON.stringify(value?.output_schema) !== JSON.stringify(SCENE_SPEC_SCHEMA)) {
@@ -407,7 +407,7 @@ function sceneCompilerInstructions(context) {
 }
 
 function assertPresetSceneCards(value) {
-  if (!Array.isArray(value) || value.length === 0) throw new TypeError("presetSceneCards 必须是非空数组");
+  if (!Array.isArray(value)) throw new TypeError("presetSceneCards 必须是数组");
   const ids = new Set();
   return value.map((scene, index) => {
     if (!scene || typeof scene !== "object" || Array.isArray(scene)) throw new TypeError(`presetSceneCards.${index} 必须是对象`);

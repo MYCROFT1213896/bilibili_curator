@@ -4,7 +4,7 @@
 
 ## 一句话状态
 
-TASK-022 已进入实施：**022-A 宿主契约与状态基础完成，022-B 尚未启动**。
+TASK-022 已进入实施：**022-A/022-B 已完成，022-C 内容与实时终选尚未启动**。
 旧 `ProductionRuntime` 仍可执行，但只作为迁移和回归参照，不再指导新功能设计。
 
 ## 当前与目标双状态
@@ -12,11 +12,11 @@ TASK-022 已进入实施：**022-A 宿主契约与状态基础完成，022-B 尚
 | 维度 | 当前可执行基线 | 已批准目标（未实现） |
 |---|---|---|
 | 宿主 | 六节点 `ProductionRuntime` | Hermes 是唯一宿主 Agent |
-| 工作手册 | 旧 vNext Skill 仍是现有业务入口 | `curator-host-cli` 022-A 骨架已可用；新 Skill 待 022-E |
-| 语义画像 | 旧链路仍含 Profile v3 等兼容层 | `minimal-profile.v1` 是唯一正式语义画像 |
+| 工作手册 | 旧 vNext Skill 仍是现有业务入口 | `curator-host-cli` 已支持 behavior/profile/scene/settings；新 Skill 待 022-E |
+| 语义画像 | 旧链路仍含 Profile v3 等兼容层 | `minimal-profile.v1` 生命周期已由 022-B 实现 |
 | 推荐 | 旧联合召回、软打分与 Hermes 终选 | 本地硬过滤 + Hermes 语义终选 |
-| 场景 | 旧 Scene Card/编译链路 | 临时场景编译 + 版本化预设场景 |
-| 状态 | 旧业务仍读 `.runtime/production/` | `.runtime/production/host/` 022-A 基础已建立 |
+| 场景 | 旧 Scene Card/编译链路 | 临时场景编译 + 版本化预设场景已由 022-B 实现 |
+| 状态 | 旧业务仍读 `.runtime/production/` | `.runtime/production/host/` 已包含 A/B 私有状态 |
 | 自动化 | 旧内容检查/画像维护定义 | 每日导入、内容刷新、预设队列生成 |
 
 切换条件是 TASK-022 A～E 实现并通过测试、Hermes 隔离实测和产品验收；022-F 再按批次
@@ -32,7 +32,8 @@ TASK-022 已进入实施：**022-A 宿主契约与状态基础完成，022-B 尚
 | TASK-021 | COMPLETED（产物已保留） | minimal 画像私有产物已迁入当前工作区 |
 | TASK-022-0 | COMPLETED（文档治理） | 双状态、目标规范、迁移前置和旧文档横幅已建立 |
 | TASK-022-A | COMPLETED（自动化与本机 doctor） | 干净资格模块、minimal-profile、状态、设置/反馈账本和 CLI 基础已完成 |
-| TASK-022-B～F | BACKLOG | 尚未启动；下一阶段是画像与场景 |
+| TASK-022-B | COMPLETED（合成数据 QA） | 行为事实仓、画像生命周期与临时/预设场景已完成 |
+| TASK-022-C～F | BACKLOG | 尚未启动；下一阶段是内容与实时终选 |
 
 ## 022-A 完成结果
 
@@ -49,6 +50,25 @@ TASK-022 已进入实施：**022-A 宿主契约与状态基础完成，022-B 尚
 - `npm run test:task022a` 为 11/11，`npm test` 为 292/292；传递 import 图 16 个模块、0 个冻结依赖；
 - 本机空状态 doctor 为 `ready_022a`，`VERSION=1.0.0`，没有导入新行为或生成新画像。
 
+## 022-B 完成结果
+
+- `behavior import/inspect` 已实现明确授权闸门、白名单最小化、凭据拒绝、游标、版本、批次幂等和
+  跨幂等键内容去重；真实行为源仍未获本轮授权，因此只运行合成 fixture；
+- `profile prepare/resolve/inspect/rollback/delete-preview/delete` 已实现新的
+  `host-profile-proposal.v1`，只发布 `minimal-profile.v1`，不复用旧数值 `ProfilePatch`；
+- 没有新事实时只接受 `no_change`；`manual_corrections` 必须逐字匹配事实，Agent 无法删除、
+  改写或反驳用户修正；
+- 画像发布保留不可变版本和 active，回滚生成新版本；删除会精确清理 active、版本和关联的
+  画像/场景请求快照，不删除独立行为事实仓；
+- `scene prepare/resolve/list/publish` 已支持零预设冷启动、30 分钟请求快照、最多两次生成尝试、
+  显式 preset fallback 和带 `base_version`/确认词的 preset 发布；
+- 临时 Scene Card 只写 `selections/<request-id>/scene.json`，不会自动进入 preset；preset 只由
+  `SAVE_PRESET_SCENE` 明确动作创建或更新；
+- `npm run test:task022b` 为 7/7，`npm test` 为 299/299；活动传递 import 图为 25 个模块、
+  0 个冻结依赖；
+- 本机正式宿主 doctor 为 `ready_022b`，16 个私有目录、1 个 VERSION 文件、0 个符号链接；
+  behavior/profile/scene 均为空，没有执行真实数据导入或画像重建。
+
 ## 022-A 已核销的硬启动前置
 
 ### 1. 资格模块必须先拆干净
@@ -61,10 +81,9 @@ TASK-022 已进入实施：**022-A 宿主契约与状态基础完成，022-B 尚
 仍经 `recommender.mjs` 的采集、严格供给或内容复审模块，不能直接进入新宿主路径；要么改为依赖
 干净资格模块，要么保留在旧链路直至拆分完成。
 
-### 2. minimal-profile 迁移源没有 Git 基线
+### 2. minimal-profile 迁移源原先没有 Git 基线
 
-当前工作区的 `src/profile-minimal/` 为空。正式能力只存在于旧工作区的未跟踪目录，并与 Phase C-2
-实验文件混放。022-A 能否启动依赖：
+022-A 启动前，正式能力只存在于旧工作区的未跟踪目录，并与 Phase C-2 实验文件混放。迁移当时依赖：
 
 1. 旧工作区迁移源仍然可读取；
 2. 按 [`task-022-profile-minimal-manifest.md`](migrations/task-022-profile-minimal-manifest.md)
@@ -118,10 +137,10 @@ TASK-022 已进入实施：**022-A 宿主契约与状态基础完成，022-B 尚
 - 当前分支：`codex/task-022-host-architecture`；
 - 基点：`0d01b2b`；
 - 旧工作区 `/Users/mac/Documents/bilibili-curator-agent` 保留不动；
-- 022-A 代码位于当前隔离分支；本机 `.runtime/production/host/` 仅创建空状态骨架并继续被 Git 忽略；
+- 022-A/022-B 代码位于当前隔离分支；本机 `.runtime/production/host/` 仍为空业务状态并继续被 Git 忽略；
 - 尚未修改或安装 Skill/cron，未 push、未 merge。
 
 ## 下一步
 
-等待产品负责人明确启动 TASK-022-B。022-B 只能在现有宿主门面上实现画像与场景动作，不能把
-旧 Runtime、Profile v3、联合召回或冻结语义模块接回活动路径；真实增量行为导入仍需单独授权。
+等待产品负责人明确启动 TASK-022-C。022-C 只能在现有宿主门面上实现受控内容刷新与实时终选，
+不能把旧 Runtime、Profile v3、联合召回或冻结语义模块接回活动路径；真实增量行为导入仍需单独授权。

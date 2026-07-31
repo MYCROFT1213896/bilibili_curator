@@ -1,7 +1,7 @@
 # 宿主工具门面目标规格
 
-> **状态：022-A 门面骨架已实现。** 当前支持 `doctor run` 与 settings 四个动作；
-> behavior/profile/scene/content/recommend/queue/maintenance 仍按 022-B～E 分阶段实现。
+> **状态：022-B 门面已实现。** 当前支持 doctor、behavior、profile、scene 与 settings；
+> content/recommend/queue/maintenance 仍按 022-C～E 分阶段实现。
 
 ## 通用协议
 
@@ -28,6 +28,43 @@ node tools/curator-host-cli.mjs <domain> <action> [--input-file <path>]
 | recommend | prepare / resolve | 硬过滤、候选视图和安全终选 |
 | queue | prepare / resolve / publish / claim / inspect | 每日队列生成、切换和领取 |
 | maintenance | daily | 幂等编排授权导入、内容刷新和队列生成 |
+
+## 022-B 画像与场景契约
+
+### 行为导入
+
+`behavior import` 只接受 stdin/输入文件中的白名单字段，并要求：
+
+- `authorization.granted=true`、`purpose=profile_maintenance`、
+  `retention=host_private_state` 和受支持的 `source_kind`；
+- `profile_id`、`source_id`、`base_version`、`idempotency_key`；
+- `cursor.before` 必须等于该来源已保存游标，成功后原子切换到 `cursor.next`；
+- 观看、关注、显式偏好、项目反馈和用户修正分别最小化保存；凭据键或凭据样式内容直接拒绝；
+- 同一幂等键重放返回原结果；同一批次换幂等键重传也不产生重复事实。
+
+真实来源读取不属于 022-B 的默认授权；当前只用合成 fixture 验证导入契约。
+
+### 画像维护
+
+`profile prepare` 读取行为事实仓和 active 画像，生成绑定请求、事实摘要、30 分钟有效期以及
+`host-profile-proposal.v1` Schema。提案模式为 `initial/update/no_change/correction`：
+
+- 没有新证据时只接受 `no_change`，且不得携带新画像；
+- 其余模式只能携带 `minimal-profile.v1`；
+- `manual_corrections` 必须与授权事实逐字一致；
+- resolve 绑定请求、画像基础版本、行为版本和 facts digest 后才发布不可变版本与 active；
+- rollback 复制历史合法快照并发布为新版本，不倒转版本号；
+- delete-preview 统计 active、历史版本和关联短期快照，delete 精确清理这些状态。
+
+### 场景生命周期
+
+`scene prepare` 即使没有任何 preset 也能创建临时 SceneSpec 请求，只发送用户原话、最多 800 字
+画像摘要、active preset 模板和合法词表。`scene resolve` 第一次非法返回错误供 Hermes 修正，
+第二次仍非法时只使用请求显式绑定的合法 fallback，否则要求用户澄清。
+
+合法临时卡只写 `selections/<request-id>/scene.json` 并随 30 分钟请求过期。只有用户明确提交
+`SAVE_PRESET_SCENE`、名称、`base_version` 和仍合法的来源请求时，`scene publish` 才创建或更新
+版本化 preset；修改已有 preset 的名称/active 状态也必须匹配基础版本。
 
 ## 推荐准备契约
 

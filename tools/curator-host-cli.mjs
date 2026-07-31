@@ -31,6 +31,42 @@ async function main(argv) {
   if (domain === "doctor" && (action === "run" || action === undefined)) {
     return { doctor: await runHostDoctor(foundation) };
   }
+  if (domain === "behavior" && action === "inspect") {
+    return { behavior: await foundation.behavior.inspect() };
+  }
+  if (domain === "behavior" && action === "import") {
+    return { behavior_import: await foundation.behavior.importIncrement(await readInput(args)) };
+  }
+  if (domain === "profile" && action === "prepare") {
+    return { profile_prepare: await foundation.profile.prepare(await readInput(args)) };
+  }
+  if (domain === "profile" && action === "resolve") {
+    return { profile_resolve: await foundation.profile.resolve(await readInput(args)) };
+  }
+  if (domain === "profile" && action === "inspect") {
+    return { profile: await foundation.profile.inspect() };
+  }
+  if (domain === "profile" && action === "rollback") {
+    return { profile_rollback: await foundation.profile.rollback(await readInput(args)) };
+  }
+  if (domain === "profile" && action === "delete-preview") {
+    return { deletion_preview: await foundation.profile.deletePreview() };
+  }
+  if (domain === "profile" && action === "delete") {
+    return { deletion: await foundation.profile.delete(await readInput(args)) };
+  }
+  if (domain === "scene" && action === "prepare") {
+    return { scene_prepare: await foundation.scene.prepare(await readInput(args)) };
+  }
+  if (domain === "scene" && action === "resolve") {
+    return { scene_resolve: await foundation.scene.resolve(await readInput(args)) };
+  }
+  if (domain === "scene" && action === "list") {
+    return { scenes: await foundation.scene.list() };
+  }
+  if (domain === "scene" && action === "publish") {
+    return { scene_publish: await foundation.scene.publish(await readInput(args)) };
+  }
   if (domain === "settings" && action === "inspect") {
     return { settings: await foundation.settings.inspect() };
   }
@@ -43,8 +79,8 @@ async function main(argv) {
   if (domain === "settings" && action === "delete") {
     return { deletion: await foundation.settings.delete(await readInput(args)) };
   }
-  if (["behavior", "profile", "scene", "content", "recommend", "queue", "maintenance"].includes(domain)) {
-    throw hostError("HOST_ACTION_NOT_IMPLEMENTED", "该宿主动作不属于 022-A，实现阶段尚未到达");
+  if (["content", "recommend", "queue", "maintenance"].includes(domain)) {
+    throw hostError("HOST_ACTION_NOT_IMPLEMENTED", "该宿主动作尚未到达对应实施阶段");
   }
   throw hostError("HOST_UNKNOWN_COMMAND", "不支持的宿主工具命令");
 }
@@ -52,15 +88,27 @@ async function main(argv) {
 function help() {
   return {
     schema_version: "host-cli-help.v1",
-    stage: "022-A",
+    stage: "022-B",
     commands: {
-      "doctor run": "检查状态版本、权限和 022-A 基础能力",
+      "doctor run": "检查状态版本、权限和当前宿主基础能力",
+      "behavior inspect": "返回去标识化行为事实仓摘要",
+      "behavior import": "导入明确授权的增量行为并推进游标",
+      "profile prepare": "准备 minimal-profile 维护请求",
+      "profile resolve": "校验并发布 Hermes 画像提案",
+      "profile inspect": "查看当前自然语言画像",
+      "profile rollback": "把历史画像快照发布为新版本",
+      "profile delete-preview": "预览画像删除范围",
+      "profile delete": "执行精确画像删除",
+      "scene prepare": "准备临时 SceneSpec 请求",
+      "scene resolve": "校验 SceneSpec 并保存请求级临时场景",
+      "scene list": "列出预设场景摘要",
+      "scene publish": "显式保存或更新预设场景",
       "settings inspect": "返回去标识化设置摘要",
       "settings update": "从 stdin 或 --input-file 接收版本化显式设置",
       "settings delete-preview": "预览显式设置删除范围",
       "settings delete": "从 stdin 或 --input-file 接收精确删除确认"
     },
-    planned_domains: ["behavior", "profile", "scene", "content", "recommend", "queue", "maintenance"],
+    planned_domains: ["content", "recommend", "queue", "maintenance"],
     input_limit_bytes: 1_048_576
   };
 }

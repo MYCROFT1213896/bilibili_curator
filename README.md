@@ -4,13 +4,13 @@
 
 ## 当前状态
 
-TASK-022 的目标架构已经批准，当前处于 022-A 完成、022-B 尚未启动的过渡期：
+TASK-022 的目标架构已经批准，当前处于 022-A/022-B 完成、022-C 尚未启动的过渡期：
 
 - 当前可执行的仍是旧六节点 `ProductionRuntime`、旧 CLI 和旧 Skill；
 - 它们只作为迁移和回归参照，不再作为新功能设计依据；
 - 目标是“Hermes 宿主 Agent + Skill 工作手册 + 一个受控 CLI + 本机私有状态”；
 - 目标覆盖画像维护、简短描述场景编译、增量行为与公开内容池管理、实时终选和每日预设队列；
-- 022-A 已交付宿主状态与 CLI 基础；画像和场景业务要由产品负责人另行启动 TASK-022-B。
+- 022-A/022-B 已交付宿主状态、行为事实仓、自然语言画像与临时/预设场景；内容和实时终选待 022-C。
 
 项目不登录 B站，不读取 Cookie、Token、密码或浏览器登录数据。新增真实数据来源、真实 Skill 或 cron
 安装、push、merge 和旧工作树删除仍需单独批准。
@@ -54,7 +54,7 @@ npm test
 ## 过渡期操作边界
 
 - 旧 `npm run serve`、`npm run runtime`、data-readiness 和 vNext Skill 命令仅用于迁移核对或旧环境维护；
-- `curator-host-cli` 当前只支持 doctor 和 settings 基础动作，其他业务域尚未实现；
+- `curator-host-cli` 当前支持 doctor、behavior、profile、scene 和 settings；content/recommend/queue/maintenance 尚未实现；
 - 不从旧工作区整目录复制 `src/profile-minimal/`；必须按迁移 manifest 逐文件核验；
 - `taxonomy.mjs` 基础词表保留，只有 `taxonomy-hierarchy.mjs` 层级语义匹配计划删除；
 - `.runtime/` 保存本机私有数据并由 Git 忽略，Hermes memory 不是业务数据库。

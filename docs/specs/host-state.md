@@ -1,18 +1,20 @@
 # 宿主私有状态目标规格
 
-> **状态：022-A 基础已实现。** VERSION、目录权限、校验和、原子写、previous 恢复、锁、
-> settings 和 feedback 基础已落地；后续业务域状态由 022-B～D 扩展。
+> **状态：022-A/022-B 已实现。** VERSION、权限、校验和、原子写、previous、锁、settings、
+> feedback、behavior、profiles、临时 selections 与 preset scenes 已落地；content/queue 待后续阶段。
 
 ## 根目录
 
 ```text
 .runtime/production/host/
   VERSION
-  behavior/
-  profiles/
-  scenes/presets/
+  behavior/active.json
+  profiles/active.json
+  profiles/versions/
+  scenes/presets/active/
+  scenes/presets/versions/
   content/
-  selections/
+  selections/<request-id>/
   queues/
   feedback/
   settings/active.json

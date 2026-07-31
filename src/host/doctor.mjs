@@ -19,13 +19,18 @@ export async function runHostDoctor(foundation) {
       && profileSchema?.properties?.schema_version?.const === "minimal-profile.v1",
     eligibility_core: typeof evaluateEligibility === "function"
       && ELIGIBILITY_MODES.REALTIME_HARD === "realtime-hard-v2",
+    behavior_store: typeof foundation.behavior.importIncrement === "function",
+    profile_lifecycle: typeof foundation.profile.prepare === "function"
+      && typeof foundation.profile.resolve === "function",
+    scene_lifecycle: typeof foundation.scene.prepare === "function"
+      && typeof foundation.scene.resolve === "function",
     settings_ledger: typeof foundation.settings.update === "function",
     feedback_ledger: typeof foundation.feedback.record === "function"
   };
   const passed = permissions.passed && Object.values(capabilities).every(Boolean);
   return {
     schema_version: "host-doctor.v1",
-    status: passed ? "ready_022a" : "degraded",
+    status: passed ? "ready_022b" : "degraded",
     state_version: HOST_STATE_VERSION,
     state_created: initialized.created,
     permissions,

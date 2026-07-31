@@ -2,11 +2,13 @@ import { createHash, randomUUID } from "node:crypto";
 import {
   chmod,
   copyFile,
+  lstat,
   mkdir,
   open,
   readFile,
   readdir,
   rename,
+  rmdir,
   stat,
   unlink
 } from "node:fs/promises";
@@ -19,8 +21,11 @@ export const HOST_RECORD_SCHEMA_VERSION = "host-record.v1";
 export const HOST_STATE_DIRECTORIES = Object.freeze([
   "behavior",
   "profiles",
+  "profiles/versions",
   "scenes",
   "scenes/presets",
+  "scenes/presets/active",
+  "scenes/presets/versions",
   "content",
   "selections",
   "queues",
@@ -182,6 +187,38 @@ export class HostStateStore {
       .sort();
   }
 
+  async listDirectoryNames(relativeDirectory) {
+    await this.initialize();
+    const directory = this.pathFor(relativeDirectory);
+    return (await readdir(directory, { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
+  }
+
+  async removeDirectoryIfEmpty(relativeDirectory) {
+    await this.initialize();
+    const directory = this.pathFor(relativeDirectory);
+    try {
+      await rmdir(directory);
+      return true;
+    } catch (error) {
+      if (["ENOENT", "ENOTEMPTY"].includes(error.code)) return false;
+      throw error;
+    }
+  }
+
+  async ensureDirectory(relativeDirectory) {
+    await this.initialize();
+    const directory = this.pathFor(relativeDirectory);
+    await mkdir(directory, { recursive: true, mode: 0o700 });
+    const mode = (await lstat(directory)).mode & 0o777;
+    if (mode !== 0o700) {
+      throw hostError("HOST_STATE_PERMISSION_MISMATCH", "宿主私有目录权限必须为 0700");
+    }
+    return relative(this.rootDirectory, directory);
+  }
+
   async withLock(lockKey, operation) {
     await this.initialize();
     const normalizedKey = safeLockKey(lockKey);
@@ -207,38 +244,28 @@ export class HostStateStore {
 
   async inspectPermissions() {
     await this.initialize();
-    const directories = [".", ...HOST_STATE_DIRECTORIES];
-    const badDirectories = [];
-    for (const item of directories) {
-      const mode = (await stat(item === "." ? this.rootDirectory : this.pathFor(item))).mode & 0o777;
-      if (mode !== 0o700) badDirectories.push(item);
-    }
-    const files = await collectPrivateFiles(this.rootDirectory);
-    const badFileCount = files.filter((item) => item.mode !== 0o600).length;
+    const entries = await collectPrivateEntries(this.rootDirectory);
+    const badDirectoryCount = entries.directories.filter((item) => item.mode !== 0o700).length;
+    const badFileCount = entries.files.filter((item) => item.mode !== 0o600).length;
     return {
-      passed: badDirectories.length === 0 && badFileCount === 0,
-      directory_count: directories.length,
-      file_count: files.length,
-      bad_directory_count: badDirectories.length,
-      bad_file_count: badFileCount
+      passed: badDirectoryCount === 0 && badFileCount === 0 && entries.symlink_count === 0,
+      directory_count: entries.directories.length,
+      file_count: entries.files.length,
+      bad_directory_count: badDirectoryCount,
+      bad_file_count: badFileCount,
+      symlink_count: entries.symlink_count
     };
   }
 
   async assertSecurePermissions() {
-    const directories = [".", ...HOST_STATE_DIRECTORIES];
-    for (const item of directories) {
-      const path = item === "." ? this.rootDirectory : this.pathFor(item);
-      const mode = (await stat(path)).mode & 0o777;
-      if (mode !== 0o700) {
-        throw hostError("HOST_STATE_PERMISSION_MISMATCH", "宿主私有目录权限必须为 0700");
-      }
+    const entries = await collectPrivateEntries(this.rootDirectory);
+    if (entries.symlink_count > 0) {
+      throw hostError("HOST_STATE_SYMLINK_DETECTED", "宿主私有状态不允许符号链接");
     }
-    const versionMode = (await stat(join(this.rootDirectory, "VERSION"))).mode & 0o777;
-    if (versionMode !== 0o600) {
-      throw hostError("HOST_STATE_PERMISSION_MISMATCH", "宿主 VERSION 权限必须为 0600");
+    if (entries.directories.some((item) => item.mode !== 0o700)) {
+      throw hostError("HOST_STATE_PERMISSION_MISMATCH", "宿主私有目录权限必须为 0700");
     }
-    const files = await collectPrivateFiles(this.rootDirectory);
-    if (files.some((item) => item.mode !== 0o600)) {
+    if (entries.files.some((item) => item.mode !== 0o600)) {
       throw hostError("HOST_STATE_PERMISSION_MISMATCH", "宿主私有文件权限必须为 0600");
     }
   }
@@ -317,19 +344,28 @@ async function readEnvelope(path) {
   return structuredClone(value.payload);
 }
 
-async function collectPrivateFiles(rootDirectory) {
-  const output = [];
+async function collectPrivateEntries(rootDirectory) {
+  const directories = [];
+  const files = [];
+  let symlinkCount = 0;
   const pending = [rootDirectory];
   while (pending.length > 0) {
     const directory = pending.pop();
+    const directoryDetails = await lstat(directory);
+    directories.push({ mode: directoryDetails.mode & 0o777 });
     for (const name of await readdir(directory)) {
       const path = join(directory, name);
-      const details = await stat(path);
-      if (details.isDirectory()) pending.push(path);
-      else output.push({ mode: details.mode & 0o777 });
+      const details = await lstat(path);
+      if (details.isSymbolicLink()) {
+        symlinkCount += 1;
+      } else if (details.isDirectory()) {
+        pending.push(path);
+      } else {
+        files.push({ mode: details.mode & 0o777 });
+      }
     }
   }
-  return output;
+  return { directories, files, symlink_count: symlinkCount };
 }
 
 async function removeStaleLock(path) {
