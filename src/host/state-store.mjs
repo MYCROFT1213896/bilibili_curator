@@ -27,6 +27,8 @@ export const HOST_STATE_DIRECTORIES = Object.freeze([
   "scenes/presets/active",
   "scenes/presets/versions",
   "content",
+  "content/staging",
+  "content/versions",
   "selections",
   "queues",
   "feedback",

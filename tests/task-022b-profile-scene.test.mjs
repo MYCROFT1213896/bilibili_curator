@@ -352,7 +352,7 @@ test("只有显式 publish 才创建预设，第二次非法输出可使用请�
   assert.equal(second.scene_card.scene_id, "scene_saved_focus");
 });
 
-test("022-B CLI 门面只输出 JSON，后续域继续稳定拒绝", async (t) => {
+test("022-B CLI 门面只输出 JSON，尚未实施域继续稳定拒绝", async (t) => {
   const root = await temporaryStateRoot(t);
   const inspect = await runCli(["behavior", "inspect"], root);
   assert.equal(inspect.code, 0);
@@ -370,7 +370,7 @@ test("022-B CLI 门面只输出 JSON，后续域继续稳定拒绝", async (t) =
   assert.equal(inspect.stderr, "");
   assert(!inspect.stdout.includes(root));
 
-  const planned = await runCli(["content", "refresh"], root);
+  const planned = await runCli(["queue", "prepare"], root);
   assert.equal(planned.code, 1);
   assert.equal(JSON.parse(planned.stdout).error.code, "HOST_ACTION_NOT_IMPLEMENTED");
 });

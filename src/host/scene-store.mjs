@@ -234,6 +234,54 @@ export class HostSceneStore {
     };
   }
 
+  async getSelectionForRequest(requestId, profileId) {
+    const normalizedRequestId = safeIdentifier(
+      requestId,
+      "HOST_REQUEST_ID_INVALID",
+      "场景请求 ID 格式无效"
+    );
+    const normalizedProfileId = safeIdentifier(
+      profileId,
+      "HOST_PROFILE_ID_INVALID",
+      "画像 ID 格式无效"
+    );
+    const selection = (await this.stateStore.readRecord(
+      `selections/${normalizedRequestId}/scene.json`,
+      { recover: false }
+    )).value;
+    if (selection?.schema_version !== HOST_SCENE_SELECTION_SCHEMA_VERSION
+      || selection.request_id !== normalizedRequestId
+      || selection.profile_id !== normalizedProfileId
+      || !selection.scene_card) {
+      throw hostError("HOST_STATE_SCHEMA_MISMATCH", "临时场景记录 Schema 或画像绑定不兼容");
+    }
+    if (Date.parse(toIso(this.clock())) > Date.parse(selection.expires_at)) {
+      throw hostError("HOST_REQUEST_EXPIRED", "临时场景已经过期");
+    }
+    return {
+      kind: "temporary",
+      source_id: normalizedRequestId,
+      version: checksumValue(selection),
+      expires_at: selection.expires_at,
+      scene_card: structuredClone(selection.scene_card)
+    };
+  }
+
+  async getActivePresetRecord(sceneId) {
+    const normalizedSceneId = safeSceneId(sceneId);
+    const preset = await this.#readPreset(normalizedSceneId);
+    if (!preset || !preset.active) {
+      throw hostError("HOST_SCENE_UNAVAILABLE", "没有可用的 active 预设场景");
+    }
+    return {
+      kind: "preset",
+      source_id: normalizedSceneId,
+      version: preset.version,
+      expires_at: null,
+      scene_card: structuredClone(preset.scene_card)
+    };
+  }
+
   async publish(input = {}) {
     const sceneId = safeSceneId(input.scene_id);
     const name = requiredText(input.name, 60, "预设场景必须提供名称");

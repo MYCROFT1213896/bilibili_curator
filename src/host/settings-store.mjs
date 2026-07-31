@@ -200,7 +200,7 @@ function summarize(active) {
 
 function safeIdentifier(value, code, message) {
   const text = String(value ?? "").trim();
-  if (!/^[0-9A-Za-z_-]{1,120}$/.test(text)) throw hostError(code, message);
+  if (!/^[0-9A-Za-z._-]{1,120}$/.test(text)) throw hostError(code, message);
   return text;
 }
 

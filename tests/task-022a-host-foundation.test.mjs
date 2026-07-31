@@ -344,7 +344,7 @@ test("curator-host-cli 只输出单个去标识化 JSON，并为未到阶段的�
   assert.equal(doctor.code, 0);
   const doctorOutput = JSON.parse(doctor.stdout);
   assert.equal(doctorOutput.ok, true);
-  assert.equal(doctorOutput.doctor.status, "ready_022b");
+  assert.equal(doctorOutput.doctor.status, "ready_022c");
   assert(!doctor.stdout.includes(root));
   assert(!doctor.stdout.includes("stack"));
 
@@ -361,7 +361,7 @@ test("curator-host-cli 只输出单个去标识化 JSON，并为未到阶段的�
   assert(!inspect.stdout.includes("CLI 私有屏蔽项"));
   assert(!inspect.stdout.includes(root));
 
-  const planned = await runCli(["recommend", "prepare"], root);
+  const planned = await runCli(["queue", "prepare"], root);
   assert.equal(planned.code, 1);
   assert.equal(JSON.parse(planned.stdout).error.code, "HOST_ACTION_NOT_IMPLEMENTED");
 });

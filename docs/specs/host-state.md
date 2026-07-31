@@ -1,7 +1,8 @@
 # 宿主私有状态目标规格
 
-> **状态：022-A/022-B 已实现。** VERSION、权限、校验和、原子写、previous、锁、settings、
-> feedback、behavior、profiles、临时 selections 与 preset scenes 已落地；content/queue 待后续阶段。
+> **状态：022-A～C 已实现。** VERSION、权限、校验和、原子写、previous、锁、settings、
+> feedback、behavior、profiles、临时 selections、preset scenes、content 与实时候选快照已落地；
+> queue 待 022-D。
 
 ## 根目录
 
@@ -13,7 +14,9 @@
   profiles/versions/
   scenes/presets/active/
   scenes/presets/versions/
-  content/
+  content/active.json
+  content/staging/
+  content/versions/
   selections/<request-id>/
   queues/
   feedback/
@@ -51,7 +54,7 @@
 
 ## 反馈、选择与队列
 
-- feedback 记录幂等的 `shown/played/like/dislike/skip/later/not_fit_scene`，展示与接受分离；
+- feedback 当前记录幂等的 `shown/played/dislike/skip/later/not_fit_scene`，展示与接受分离；
 - selections 保存短期 Scene Card、候选视图哈希、版本和时效，到期后清理；
 - queues 保存不可变 generation、active pointer、claim journal 和 tombstone；预生成不写 `shown`；
 - claim 成功投递时才写反馈，并绑定 generation 与候选 ID。

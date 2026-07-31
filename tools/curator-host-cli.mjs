@@ -79,7 +79,19 @@ async function main(argv) {
   if (domain === "settings" && action === "delete") {
     return { deletion: await foundation.settings.delete(await readInput(args)) };
   }
-  if (["content", "recommend", "queue", "maintenance"].includes(domain)) {
+  if (domain === "content" && action === "inspect") {
+    return { content: await foundation.content.inspect() };
+  }
+  if (domain === "content" && action === "refresh") {
+    return { content_refresh: await foundation.content.refresh(await readInput(args)) };
+  }
+  if (domain === "recommend" && action === "prepare") {
+    return { recommend_prepare: await foundation.recommend.prepare(await readInput(args)) };
+  }
+  if (domain === "recommend" && action === "resolve") {
+    return { recommend_resolve: await foundation.recommend.resolve(await readInput(args)) };
+  }
+  if (["queue", "maintenance"].includes(domain)) {
     throw hostError("HOST_ACTION_NOT_IMPLEMENTED", "该宿主动作尚未到达对应实施阶段");
   }
   throw hostError("HOST_UNKNOWN_COMMAND", "不支持的宿主工具命令");
@@ -88,7 +100,7 @@ async function main(argv) {
 function help() {
   return {
     schema_version: "host-cli-help.v1",
-    stage: "022-B",
+    stage: "022-C",
     commands: {
       "doctor run": "检查状态版本、权限和当前宿主基础能力",
       "behavior inspect": "返回去标识化行为事实仓摘要",
@@ -103,12 +115,16 @@ function help() {
       "scene resolve": "校验 SceneSpec 并保存请求级临时场景",
       "scene list": "列出预设场景摘要",
       "scene publish": "显式保存或更新预设场景",
+      "content refresh": "校验 staging 并原子发布公开内容池",
+      "content inspect": "返回去标识化内容池摘要",
+      "recommend prepare": "硬过滤并准备 Hermes 实时终选输入",
+      "recommend resolve": "校验 FinalSelection 并执行展示前复核",
       "settings inspect": "返回去标识化设置摘要",
       "settings update": "从 stdin 或 --input-file 接收版本化显式设置",
       "settings delete-preview": "预览显式设置删除范围",
       "settings delete": "从 stdin 或 --input-file 接收精确删除确认"
     },
-    planned_domains: ["content", "recommend", "queue", "maintenance"],
+    planned_domains: ["queue", "maintenance"],
     input_limit_bytes: 1_048_576
   };
 }

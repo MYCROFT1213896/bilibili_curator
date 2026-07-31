@@ -4,7 +4,7 @@
 
 ## 一句话状态
 
-TASK-022 已进入实施：**022-A/022-B 已完成，022-C 内容与实时终选尚未启动**。
+TASK-022 已进入实施：**022-A～C 已完成，下一阶段是 022-D 每日队列与投递**。
 旧 `ProductionRuntime` 仍可执行，但只作为迁移和回归参照，不再指导新功能设计。
 
 ## 当前与目标双状态
@@ -12,11 +12,11 @@ TASK-022 已进入实施：**022-A/022-B 已完成，022-C 内容与实时终选
 | 维度 | 当前可执行基线 | 已批准目标（未实现） |
 |---|---|---|
 | 宿主 | 六节点 `ProductionRuntime` | Hermes 是唯一宿主 Agent |
-| 工作手册 | 旧 vNext Skill 仍是现有业务入口 | `curator-host-cli` 已支持 behavior/profile/scene/settings；新 Skill 待 022-E |
+| 工作手册 | 旧 vNext Skill 仍是现有业务入口 | `curator-host-cli` 已支持 behavior/profile/scene/content/settings/recommend；新 Skill 待 022-E |
 | 语义画像 | 旧链路仍含 Profile v3 等兼容层 | `minimal-profile.v1` 生命周期已由 022-B 实现 |
-| 推荐 | 旧联合召回、软打分与 Hermes 终选 | 本地硬过滤 + Hermes 语义终选 |
+| 推荐 | 旧联合召回、软打分与 Hermes 终选 | 本地硬过滤 + Hermes 语义终选已由 022-C 实现 |
 | 场景 | 旧 Scene Card/编译链路 | 临时场景编译 + 版本化预设场景已由 022-B 实现 |
-| 状态 | 旧业务仍读 `.runtime/production/` | `.runtime/production/host/` 已包含 A/B 私有状态 |
+| 状态 | 旧业务仍读 `.runtime/production/` | `.runtime/production/host/` 已包含 A～C 私有状态 |
 | 自动化 | 旧内容检查/画像维护定义 | 每日导入、内容刷新、预设队列生成 |
 
 切换条件是 TASK-022 A～E 实现并通过测试、Hermes 隔离实测和产品验收；022-F 再按批次
@@ -33,7 +33,8 @@ TASK-022 已进入实施：**022-A/022-B 已完成，022-C 内容与实时终选
 | TASK-022-0 | COMPLETED（文档治理） | 双状态、目标规范、迁移前置和旧文档横幅已建立 |
 | TASK-022-A | COMPLETED（自动化与本机 doctor） | 干净资格模块、minimal-profile、状态、设置/反馈账本和 CLI 基础已完成 |
 | TASK-022-B | COMPLETED（合成数据 QA） | 行为事实仓、画像生命周期与临时/预设场景已完成 |
-| TASK-022-C～F | BACKLOG | 尚未启动；下一阶段是内容与实时终选 |
+| TASK-022-C | COMPLETED（合成数据 QA） | 受控内容刷新、候选快照与实时终选已完成 |
+| TASK-022-D～F | BACKLOG | 尚未启动；下一阶段是每日队列与投递 |
 
 ## 022-A 完成结果
 
@@ -68,6 +69,20 @@ TASK-022 已进入实施：**022-A/022-B 已完成，022-C 内容与实时终选
   0 个冻结依赖；
 - 本机正式宿主 doctor 为 `ready_022b`，16 个私有目录、1 个 VERSION 文件、0 个符号链接；
   behavior/profile/scene 均为空，没有执行真实数据导入或画像重建。
+
+## 022-C 完成结果
+
+- `content refresh/inspect` 已实现公开/合成来源白名单、凭据拒绝、staging 校验、版本幂等与
+  immutable/active 原子发布；失败保留上一份 active；
+- `recommend prepare` 只调用 `realtime-hard-v2`，保持内容池源顺序，并将完整合法集合保存在
+  `HostCandidateSnapshot`；Hermes 视图最多 100 条；
+- 99/100/101 条专项分别发送 99/100/100 条；反馈与设置只影响本地成员资格，不发送账本、
+  被过滤 ID 或原因；
+- `recommend resolve` 完整绑定 FinalSelection 的请求、哈希、证据、runtime、时效和输入版本，
+  展示前只在 Hermes 已选子集做可用性与当前去重复核，实际投递后幂等记录 `shown`；
+- 语义要求和 Scene 软偏好/权重不会改变候选快照；活动传递 import 图为 29 个模块、0 个冻结依赖；
+- `npm run test:task022c` 为 9/9，`npm test` 为 308/308；本机正式 doctor 为 `ready_022c`，
+  18 个私有目录、1 个 VERSION 文件，业务状态仍为空，没有真实内容刷新或 Hermes 调用。
 
 ## 022-A 已核销的硬启动前置
 
@@ -137,10 +152,11 @@ TASK-022 已进入实施：**022-A/022-B 已完成，022-C 内容与实时终选
 - 当前分支：`codex/task-022-host-architecture`；
 - 基点：`0d01b2b`；
 - 旧工作区 `/Users/mac/Documents/bilibili-curator-agent` 保留不动；
-- 022-A/022-B 代码位于当前隔离分支；本机 `.runtime/production/host/` 仍为空业务状态并继续被 Git 忽略；
+- 022-A～C 代码位于当前隔离分支；本机 `.runtime/production/host/` 仍为空业务状态并继续被 Git 忽略；
 - 尚未修改或安装 Skill/cron，未 push、未 merge。
 
 ## 下一步
 
-等待产品负责人明确启动 TASK-022-C。022-C 只能在现有宿主门面上实现受控内容刷新与实时终选，
-不能把旧 Runtime、Profile v3、联合召回或冻结语义模块接回活动路径；真实增量行为导入仍需单独授权。
+等待产品负责人明确启动 TASK-022-D。022-D 只能在现有候选快照与终选安全门上实现每日队列和
+单条投递，不能把旧 Runtime、Profile v3、联合召回或冻结语义模块接回活动路径；真实增量行为、
+真实内容刷新、Skill/cron 安装仍需单独授权。

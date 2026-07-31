@@ -1,6 +1,6 @@
 # TASK-022：Hermes 宿主策展架构重构（Skill + 工具 + 私有状态）
 
-**状态**：IN_PROGRESS（022-A/022-B 已完成，等待产品负责人启动 022-C）
+**状态**：IN_PROGRESS（022-A～C 已完成，等待产品负责人启动 022-D）
 
 **当前负责人**：ChatGPT
 
@@ -337,13 +337,30 @@ node tools/curator-host-cli.mjs <domain> <action>
 
 ### 022-C：内容与实时终选
 
-- [ ] 接入受控内容刷新和 active/staging 发布；
-- [ ] 实现无语义软排序的 `recommend prepare/resolve`；
-- [ ] 实现独立 `HostCandidateSnapshot`：Hermes 载荷最多 100 条，101 条及以上按稳定源顺序
+- [x] 接入受控内容刷新和 active/staging 发布；
+- [x] 实现无语义软排序的 `recommend prepare/resolve`；
+- [x] 实现独立 `HostCandidateSnapshot`：Hermes 载荷最多 100 条，101 条及以上按稳定源顺序
   确定性截断，并携带总数、发送数、截断标记和视图哈希；
-- [ ] 接入 `FinalSelection`、可用性、基于 022-A 反馈账本的去重/反馈记录与快照子集安全降级；
-- [ ] 证明 Profile v3、`taxonomy-hierarchy.mjs`、taste profile 和六通道配置不影响候选快照；
+- [x] 接入 `FinalSelection`、可用性、基于 022-A 反馈账本的去重/反馈记录与快照子集安全降级；
+- [x] 证明 Profile v3、`taxonomy-hierarchy.mjs`、taste profile 和六通道配置不影响候选快照；
   `taxonomy.mjs` 基础词表只用于硬契约校验。
+
+022-C 完成证据（2026-07-31）：
+
+- `content refresh/inspect` 已实现受控公开/合成来源、凭据拒绝、staging 诊断、版本与幂等、
+  immutable version + active 原子发布；校验失败不覆盖上一 active；
+- `recommend prepare` 对 active 池逐项调用唯一 `realtime-hard-v2`，完整快照保存在本机，Hermes
+  只收到自然语言画像、Scene Card、本轮要求和最多 100 条公开候选；
+- 99/100/101 条用例分别发送 99/100/100 条；101 条保持源顺序稳定截断，数量元数据和视图哈希正确；
+- `recommend resolve` 拒绝候选外、错请求、错哈希、陌生/被篡改证据、伪造 runtime、过期和
+  画像/场景/内容漂移；展示前只从 Hermes 已选子集删除失效项，并幂等记录实际投递的 `shown`；
+- 022-A 反馈账本在本阶段补齐 `later`，使“稍后看”可进入当前硬资格并阻止重复投递；
+- 语义要求、Scene 软偏好/权重改变不改变候选快照；活动 import 图为 29 个模块、0 个冻结依赖，
+  只保留 `taxonomy.mjs` 供内容与 Hermes 契约硬校验；
+- `npm run test:task022c` 为 9/9，`npm test` 为 308/308；本机正式状态 doctor 为
+  `ready_022c`，18 个私有目录、1 个 VERSION 文件、业务状态为空；
+- 本阶段只使用合成 fixture，没有刷新真实内容、读取新的个人数据、调用 Hermes、安装 Skill/cron、
+  push、merge 或删除旧工作区。
 
 ### 022-D：每日队列与投递
 

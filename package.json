@@ -33,6 +33,7 @@
     "test:task015": "node --test tests/task-015-hermes-skill.test.mjs",
     "test:task022a": "node --test tests/task-022a-host-foundation.test.mjs",
     "test:task022b": "node --test tests/task-022b-profile-scene.test.mjs",
+    "test:task022c": "node --test tests/task-022c-content-recommend.test.mjs",
     "test:coverage": "node --test --experimental-test-coverage tests/*.test.mjs"
   },
   "engines": {

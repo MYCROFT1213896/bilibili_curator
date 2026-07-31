@@ -1,7 +1,7 @@
 # 宿主工具门面目标规格
 
-> **状态：022-B 门面已实现。** 当前支持 doctor、behavior、profile、scene 与 settings；
-> content/recommend/queue/maintenance 仍按 022-C～E 分阶段实现。
+> **状态：022-C 门面已实现。** 当前支持 doctor、behavior、profile、scene、content、settings 与
+> recommend；queue/maintenance 仍按 022-D/022-E 分阶段实现。
 
 ## 通用协议
 
@@ -95,6 +95,17 @@ node tools/curator-host-cli.mjs <domain> <action> [--input-file <path>]
 候选按内容池稳定源顺序，不按画像、topic、创作者、taste 或 recall score 预排序。合法候选不超过
 100 条时全部发送；超过时取稳定前 100 条。被过滤或截断候选的 ID 和原因不发送给 Hermes。
 
+## 022-C 内容刷新契约
+
+`content refresh` 从 stdin 或输入文件接收受控采集器已经标准化的公开 VideoItem 列表，以及
+`base_version`、`idempotency_key`、`pool_id`、`source_kind` 和生成时间。第一版支持
+`public_bilibili_api` 与测试专用 `synthetic_fixture`；它不接收 Cookie、Token、UID 或浏览器状态。
+
+刷新先写 `content/staging/latest.json` 的去标识化校验结果。Schema、基础 taxonomy 枚举或重复
+视频 ID 校验失败时保留旧 active；通过后写不可变版本并原子切换 `content/active.json`。active
+只保存合法且标记为 available 的公开内容，维持输入源顺序。公开 API 的采集器仍是可替换上游，
+不会把旧画像规划、Scene 软排序或旧 recommender 接入宿主活动路径。
+
 ## 推荐解析契约
 
 - `FinalSelection` 默认 1 条、最多 3 条；每个 ID 必须属于本次候选视图；
@@ -102,6 +113,7 @@ node tools/curator-host-cli.mjs <domain> <action> [--input-file <path>]
 - 展示前重新检查可用性、最新反馈和硬设置；
 - 单项失效只从 Hermes 已选结果删除；全部失效返回 `no_selection`；
 - 不从未选候选补位，不在 resolve 内重做 prepare，不调用旧确定性软终选。
+- resolve 成功投递后以确定性事件 ID 幂等记录 `shown`；工具重放不重复记账。
 
 ## 静态依赖闸门
 

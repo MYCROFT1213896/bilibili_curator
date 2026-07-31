@@ -11,6 +11,7 @@ export const HOST_FEEDBACK_ACTIONS = Object.freeze([
   "shown",
   "played",
   "skip",
+  "later",
   "dislike",
   "not_fit_scene"
 ]);
@@ -115,6 +116,9 @@ function applyEvent(state, event) {
   } else if (event.action === "skip") {
     record.delivery_status = "skipped";
     record.skip_remaining = SKIP_ROUNDS;
+  } else if (event.action === "later") {
+    record.delivery_status = "saved";
+    record.skip_remaining = 0;
   } else if (event.action === "dislike") {
     record.content_feedback = "dislike";
   } else if (event.action === "not_fit_scene") {
@@ -179,7 +183,7 @@ function validateActive(value) {
 
 function safeIdentifier(value, code, message) {
   const text = String(value ?? "").trim();
-  if (!/^[0-9A-Za-z_-]{1,120}$/.test(text)) throw hostError(code, message);
+  if (!/^[0-9A-Za-z._-]{1,120}$/.test(text)) throw hostError(code, message);
   return text;
 }
 

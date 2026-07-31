@@ -1,7 +1,18 @@
 # 内容池规格
 
-> **局部复用，待 TASK-022-C 收敛。** 公开采集、Schema、staging/active 发布和可用性检查可保留；
-> 画像/场景软排序、旧 recommender 间接依赖和旧 Runtime 接线不得进入新宿主传递 import 图。
+> **TASK-022-C 已收敛宿主发布边界。** 公开采集、Schema 和可用性检查继续复用；新宿主通过
+> `content refresh` 完成 staging/active 发布。下文旧画像驱动采集策略只作迁移证据，不进入
+> 新宿主传递 import 图或候选排序。
+
+## 新宿主发布边界
+
+- 受控公开采集器先产出标准化 VideoItem，宿主 `content refresh` 不读取 Cookie、Token、UID 或
+  浏览器登录状态；
+- staging 校验 Schema、基础 taxonomy 枚举和重复 BVID，失败时不覆盖上一 active；
+- 通过后保存不可变版本并原子切换 active，只将合法且标记为 `available` 的视频按源顺序发布；
+- `recommend prepare` 再基于当前场景、反馈和显式设置执行 `realtime-hard-v2`，内容池本身不按
+  画像、话题、创作者、taste 或 recall score 重排；
+- `recommend resolve` 只对 Hermes 已选内容做展示前 B站可用性复核。
 
 内容池是规则推荐的候选输入。TASK-002 使用 schema `4.0` 的真实 B站公开视频池；单元测试继续使用隔离的 mock API 响应，不依赖外部网络。
 

@@ -8,7 +8,7 @@
 
 - **当前可执行基线**：旧六节点 `ProductionRuntime`、旧 CLI、旧 Skill 和旧状态仍在仓库中可运行；
   它们只用于迁移核对和回归，不再指导新功能设计。
-- **实施中的目标**：Hermes 宿主 Agent + Skill + 受控工具 + 私有状态；TASK-022-A/022-B 已完成，C～F 尚未实施。
+- **实施中的目标**：Hermes 宿主 Agent + Skill + 受控工具 + 私有状态；TASK-022-A～C 已完成，D～F 尚未实施。
 - **切换完成**：022-A～E 实现与测试通过、Hermes 隔离实测和产品验收通过，再由 022-F 分批清理旧代码。
 
 权威实施卡是
@@ -32,7 +32,7 @@
 当前内容采集、可用性检查、授权解析、原子状态和 Hermes 契约中仍有可复用的确定性能力；是否复用
 以 TASK-022 白名单和传递 import 审计为准，不以旧目录名或旧文档的“生产”标签为准。
 
-## 3. 已批准目标架构（022-A/022-B 已实现）
+## 3. 已批准目标架构（022-A～C 已实现）
 
 ```mermaid
 flowchart TD
@@ -56,7 +56,7 @@ flowchart TD
 
 仓库不自建第二个 Agent Runtime，不要求 MCP，也不允许 Skill、Hermes 或 cron 直接编辑状态文件。
 
-## 4. 四条目标生产链路（画像与场景已实现）
+## 4. 四条目标生产链路（画像、场景、内容与实时终选已实现）
 
 ### 画像构建与维护
 
@@ -89,6 +89,8 @@ B站公开 API → content refresh → staging 校验 → active 内容池
 ```
 
 第一版继续用可替换的私有 JSON 仓储。Cookie、Token、UID、浏览器登录信息和未授权来源永不进入状态或提示。
+`content refresh` 接收受控采集器标准化后的公开 VideoItem；失败只更新 staging 结果，不覆盖上一
+active。实时 `recommend prepare/resolve` 已实现稳定候选快照、Hermes FinalSelection 校验和展示前复核。
 
 ### 每日预设场景队列
 
@@ -119,7 +121,7 @@ Hermes 已选集合中删除，不能从未选候选补位或偷偷重做终选�
 ### 已完成的拆分
 
 `evaluateEligibility()` 及其纯依赖已抽到 `src/recommendation-core/eligibility.mjs`。当前宿主 CLI
-传递可达 25 个模块，未加载软打分、taste profile、Profile v3、六通道召回或层级语义匹配。
+传递可达 29 个模块，未加载软打分、taste profile、Profile v3、六通道召回或层级语义匹配。
 
 ### taxonomy 不是一个整体
 
@@ -132,7 +134,7 @@ Hermes 已选集合中删除，不能从未选候选补位或偷偷重做终选�
 四个正式文件已按 [`迁移 manifest`](migrations/task-022-profile-minimal-manifest.md) 逐文件核验
 SHA-256 后迁入；重建的 `index.mjs` 只导出白名单能力，没有复制旧工作区混合目录。
 
-## 7. 目标私有状态（A/B 已实现部分）
+## 7. 目标私有状态（A～C 已实现部分）
 
 ```text
 .runtime/production/host/
@@ -164,7 +166,7 @@ SHA-256 后迁入；重建的 `index.mjs` 只导出白名单能力，没有复�
 
 1. 022-A 已建立干净资格模块、迁移溯源、状态和 CLI 骨架；
 2. 022-B 已完成行为事实仓、画像生命周期和临时/预设场景；
-3. 022-C/D 分别完成内容实时终选、每日队列；
+3. 022-C 已完成内容与实时终选；022-D 实现每日队列；
 4. 022-E 重写 Skill，跑专项、全量、隐私、恢复和 Hermes 隔离测试；
 5. 达到产品验收后，022-F 按导入关系图分批删除旧代码；
 6. 任一阶段失败都保留上一份合法数据，不扩大权限，不把旧软算法接回目标链路。
