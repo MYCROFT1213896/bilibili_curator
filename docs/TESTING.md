@@ -7,16 +7,19 @@
 旧 `ProductionRuntime` 测试仍可作为迁移证据，但不再证明目标宿主架构已经可用。TASK-022
 开始实施后，质量信号按“保留能力、新宿主契约、迁移期旧链路、随冻结模块删除”四类管理。
 
-022-0 只治理 Markdown；022-A～C 已新增独立专项，并继续要求旧全量回归不能因拆分而退化。
+022-0 只治理 Markdown；022-A～E 已新增独立专项，并继续要求旧全量回归不能因拆分而退化。
 
-2026-07-31 022-C 最新结果：
+2026-07-31 022-E 最新结果：
 
 - `npm run test:task022a`：11/11 通过；
 - `npm run test:task022b`：7/7 通过；
-- `npm run test:task022c`：9/9 通过；
-- `npm run check:host-imports`：29 个可达模块、0 个冻结依赖；
-- `npm test`：308/308 通过；
-- 本机空业务状态 doctor：`ready_022c`，未导入真实增量行为、重建画像、刷新真实内容或调用 Hermes。
+- `npm run test:task022c`：10/10 通过；
+- `npm run test:task022d`：10/10 通过；
+- `npm run test:task022e`：19/19 通过（维护/CLI 10 + Skill/安装/cron 9）；
+- `npm run check:host-imports`：34 个可达模块、80 条边、0 个冻结依赖；
+- `npm test`：329/329 通过；
+- Skill Creator `quick_validate.py`：通过；Hermes 0.19 临时 `HERMES_HOME` 中为 `local / enabled`，
+  `prompt-size` 离线加载通过；未安装真实 Skill/cron，未读取真实个人数据。
 
 ## 分层责任
 
@@ -75,12 +78,20 @@
 - claim 写账本后不重复领取，投递前按最新反馈、设置、硬资格和可用性复核；
 - 明确临时要求绕过旧队列；合法空集不对同一集合无限重试。
 
-### 022-E/F：Skill、真实环境和删除
+### 022-E：Skill、每日维护和隔离环境
 
 - Skill 只能调用 `curator-host-cli`，静态拒绝直接文件编辑、Cookie/密钥提取和旧 CLI；
 - Hermes 输入快照证明不含 facts、历史/反馈明细、设置账本、被排除 ID/原因或绝对路径；
 - 四条链路的超时、非法输出、版本漂移、状态损坏和恢复均有测试；
 - 真实 Skill/cron 只有在单独批准后安装；Hermes 隔离 smoke 通过后再产品验收；
+
+022-E 专项还必须覆盖：无画像/行为时稳定跳过、公开采集局部/整体失败、画像与 QueueSelection
+最多两次、全部 active preset 整代发布、内容输入与 generation 落盘后的中断恢复、同一 daily 并发
+只允许一个持锁者、Hermes 载荷去敏和损坏维护记录拒绝猜测；实时 FinalSelection 还要验证首次
+非法/过期输出重试、第二次 `no_selection`，以及 `shown` 落盘后中断的原输入恢复。
+
+### 022-F：删除
+
 - 022-F 每批删除前保存精确文件清单，删除后重跑传递 import、保留能力和全量测试；
 - `taxonomy.mjs` 与 Hermes 契约测试始终保留，只有 `taxonomy-hierarchy.mjs` 及其语义测试删除。
 

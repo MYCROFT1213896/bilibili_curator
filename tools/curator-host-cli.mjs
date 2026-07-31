@@ -79,6 +79,12 @@ async function main(argv) {
   if (domain === "settings" && action === "delete") {
     return { deletion: await foundation.settings.delete(await readInput(args)) };
   }
+  if (domain === "feedback" && action === "inspect") {
+    return { feedback: await foundation.feedback.inspect() };
+  }
+  if (domain === "feedback" && action === "record") {
+    return { feedback: await foundation.feedback.record(await readInput(args)) };
+  }
   if (domain === "content" && action === "inspect") {
     return { content: await foundation.content.inspect() };
   }
@@ -106,8 +112,14 @@ async function main(argv) {
   if (domain === "queue" && action === "inspect") {
     return { queue: await foundation.queue.inspect() };
   }
+  if (domain === "maintenance" && action === "daily") {
+    return { maintenance: await foundation.maintenance.daily(await readInput(args)) };
+  }
+  if (domain === "maintenance" && action === "inspect") {
+    return { maintenance: await foundation.maintenance.inspect() };
+  }
   if (domain === "maintenance") {
-    throw hostError("HOST_ACTION_NOT_IMPLEMENTED", "该宿主动作尚未到达对应实施阶段");
+    throw hostError("HOST_ACTION_NOT_IMPLEMENTED", "该维护动作尚未实现");
   }
   throw hostError("HOST_UNKNOWN_COMMAND", "不支持的宿主工具命令");
 }
@@ -115,7 +127,7 @@ async function main(argv) {
 function help() {
   return {
     schema_version: "host-cli-help.v1",
-    stage: "022-D",
+    stage: "022-E",
     commands: {
       "doctor run": "检查状态版本、权限和当前宿主基础能力",
       "behavior inspect": "返回去标识化行为事实仓摘要",
@@ -139,12 +151,16 @@ function help() {
       "queue publish": "原子发布覆盖全部 active preset 的队列 generation",
       "queue claim": "按顺序领取一条并在交付成功后记录 shown",
       "queue inspect": "返回去标识化队列运行摘要",
+      "maintenance daily": "幂等执行行为维护、公开内容刷新与预设队列生成",
+      "maintenance inspect": "返回去标识化每日维护运行摘要",
       "settings inspect": "返回去标识化设置摘要",
       "settings update": "从 stdin 或 --input-file 接收版本化显式设置",
       "settings delete-preview": "预览显式设置删除范围",
-      "settings delete": "从 stdin 或 --input-file 接收精确删除确认"
+      "settings delete": "从 stdin 或 --input-file 接收精确删除确认",
+      "feedback inspect": "返回去标识化反馈账本摘要",
+      "feedback record": "幂等记录明确或自然行为反馈"
     },
-    planned_domains: ["maintenance"],
+    planned_domains: [],
     input_limit_bytes: 1_048_576
   };
 }

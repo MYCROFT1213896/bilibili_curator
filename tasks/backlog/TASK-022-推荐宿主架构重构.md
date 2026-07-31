@@ -1,6 +1,6 @@
 # TASK-022：Hermes 宿主策展架构重构（Skill + 工具 + 私有状态）
 
-**状态**：IN_PROGRESS（022-A～D 已完成，022-E 尚未启动）
+**状态**：IN_PROGRESS（022-A～E 已完成实现与隔离 QA，022-F 尚未启动）
 
 **当前负责人**：ChatGPT
 
@@ -377,12 +377,19 @@ node tools/curator-host-cli.mjs <domain> <action>
 
 ### 022-E：Skill、每日维护与验收
 
-- [ ] 将 Skill 重写为宿主 Agent 的统一工作手册；
-- [ ] 实现可手动触发、幂等的 `maintenance daily`；
-- [ ] 准备每日 15:00 cron 配置，但不在本任务自动安装；
-- [ ] 生成新 Skill / `curator-host-cli` 活动导入关系图和保留白名单，在删除前证明待删模块无活动引用；
-- [ ] 运行专项、全量、隐私、损坏恢复和 Hermes 隔离 smoke；
-- [ ] 更新架构、隐私、测试、Skill 与当前状态文档。
+- [x] 将 Skill 重写为宿主 Agent 的统一工作手册；
+- [x] 实现可手动触发、幂等的 `maintenance daily`；
+- [x] 准备每日 15:00 cron 配置，但不在本任务自动安装；
+- [x] 生成新 Skill / `curator-host-cli` 活动导入关系图和保留白名单，在删除前证明待删模块无活动引用；
+- [x] 运行专项、全量、隐私、损坏恢复和 Hermes 隔离 smoke；
+- [x] 更新架构、隐私、测试、Skill 与当前状态文档。
+
+022-E 完成记录（2026-07-31）：`maintenance daily` 已实现画像按需维护、匿名公开内容刷新、全部
+active preset 整代队列编排、两次输出上限、幂等/并发和两个崩溃窗口恢复；仓库 Skill 0.2.0
+仅调用 `curator-host-cli`，只准备每日 15:00 的单一 cron 且未安装。专项 19/19、全量 329/329；
+Hermes 0.19 临时 profile 加载为 local/enabled，Skill Creator 校验与全新只读前向复测通过。
+活动图 34 个模块、80 条边、0 个冻结依赖。没有读取真实个人数据、调用真实 provider、修改默认
+Hermes/cron、push、merge 或执行 022-F 删除；用户可感知的真实推荐/队列质量验收仍待单独授权。
 
 ### 022-F：清理冻结代码
 

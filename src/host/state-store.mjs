@@ -39,6 +39,7 @@ export const HOST_STATE_DIRECTORIES = Object.freeze([
   "settings",
   "settings/versions",
   "jobs",
+  "jobs/daily",
   "locks"
 ]);
 

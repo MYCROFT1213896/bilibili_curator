@@ -282,7 +282,7 @@ test("画像或场景版本漂移时旧 generation 不降低门槛并要求实�
   assert.equal((await foundation.feedback.inspect()).event_count, 0);
 });
 
-test("022-D CLI 暴露队列门面且 doctor 达到 ready_022d", async (t) => {
+test("022-D CLI 暴露队列门面且 doctor 保持当前就绪状态", async (t) => {
   const foundation = await fixtureFoundation(t);
   const root = foundation.stateStore.rootDirectory;
   const inspected = await runCli(["queue", "inspect"], root);
@@ -293,7 +293,7 @@ test("022-D CLI 暴露队列门面且 doctor 达到 ready_022d", async (t) => {
 
   const doctor = await runCli(["doctor", "run"], root);
   assert.equal(doctor.code, 0);
-  assert.equal(JSON.parse(doctor.stdout).doctor.status, "ready_022d");
+  assert.equal(JSON.parse(doctor.stdout).doctor.status, "ready_022e");
   assert.equal(JSON.parse(doctor.stdout).doctor.capabilities.daily_queue, true);
 });
 

@@ -14,8 +14,11 @@ import { hostError } from "./errors.mjs";
 
 export const HOST_CANDIDATE_SNAPSHOT_SCHEMA_VERSION = "host-candidate-snapshot.v1";
 export const HOST_RECOMMEND_RESOLUTION_SCHEMA_VERSION = "host-recommend-resolution.v1";
+export const HOST_RECOMMEND_ATTEMPTS_SCHEMA_VERSION = "host-recommend-attempts.v1";
+export const HOST_RECOMMEND_PENDING_SCHEMA_VERSION = "host-recommend-pending.v1";
 export const HOST_FINAL_SELECTION_PROMPT_VERSION = "task-022c-final-curator-v1";
 export const HOST_CANDIDATE_LIMIT = 100;
+export const HOST_RECOMMEND_MAX_ATTEMPTS = 2;
 
 const REQUEST_TTL_MS = 30 * 60_000;
 
@@ -29,6 +32,7 @@ export class HostRecommendStore {
     this.feedbackLedger = dependencies.feedbackLedger;
     this.clock = options.clock ?? (() => new Date());
     this.availabilityChecker = options.availabilityChecker ?? new VideoAvailabilityChecker(options);
+    this.hooks = options.recommendHooks ?? {};
   }
 
   async prepare(input = {}) {
@@ -160,13 +164,11 @@ export class HostRecommendStore {
       "HOST_IDEMPOTENCY_KEY_INVALID",
       "推荐解析幂等键格式无效"
     );
-    if (!input.final_selection || typeof input.final_selection !== "object" || Array.isArray(input.final_selection)) {
-      throw hostError("HOST_FINAL_SELECTION_INVALID", "推荐解析需要 FinalSelection 对象");
-    }
+    const finalSelection = input.final_selection;
     const inputHash = checksumValue({
       request_id: requestId,
       idempotency_key: idempotencyKey,
-      final_selection: input.final_selection
+      final_selection: finalSelection ?? null
     });
     return this.stateStore.withLock(`recommend_resolve_${requestId}`, async () => {
       const directory = `selections/${requestId}`;
@@ -185,43 +187,116 @@ export class HostRecommendStore {
         `${directory}/candidate-snapshot.json`,
         { recover: false }
       )).value);
-      const now = toIso(this.clock());
-      const finalSelection = input.final_selection;
-      const evidenceIds = snapshot.evidence_refs.map((item) => item.ref_id);
-      const errors = validateFinalSelection(finalSelection, {
-        expectedRuntime: "hermes",
-        expectedPromptVersion: HOST_FINAL_SELECTION_PROMPT_VERSION,
-        expectedRequestId: requestId,
-        allowedCandidateIds: snapshot.sent_candidate_ids,
-        candidateSnapshotHash: snapshot.snapshot_hash,
-        allowedEvidenceRefIds: evidenceIds,
-        requiredEvidenceRefIds: evidenceIds
-      });
-      errors.push(...evidenceReferenceMismatches(finalSelection.evidence_refs, snapshot.evidence_refs));
-      if (errors.length > 0) {
-        throw hostError("HOST_FINAL_SELECTION_INVALID", "FinalSelection 未通过请求、快照或证据校验", {
-          details: { error_count: errors.length, first_error_code: errors[0].code }
-        });
+      const attemptsPath = `${directory}/recommend-attempts.json`;
+      const attempts = validateAttempts((await this.stateStore.readRecord(attemptsPath, {
+        allowMissing: true,
+        recover: false
+      })).value, requestId);
+      const replayedAttempt = attempts.attempts.find((item) => item.idempotency_key === idempotencyKey);
+      if (replayedAttempt) {
+        if (replayedAttempt.input_hash !== inputHash) {
+          throw hostError("HOST_IDEMPOTENCY_CONFLICT", "同一推荐解析幂等键对应了不同输出");
+        }
+        return { ...structuredClone(replayedAttempt.response), replayed: true };
       }
-      if (Date.parse(finalSelection.generated_at) < Date.parse(snapshot.created_at)
-        || Date.parse(finalSelection.generated_at) > Date.parse(now)
-        || Date.parse(finalSelection.valid_until) > Date.parse(snapshot.expires_at)
-        || Date.parse(now) > Date.parse(finalSelection.valid_until)
-        || Date.parse(now) > Date.parse(snapshot.expires_at)) {
-        throw hostError("HOST_FINAL_SELECTION_EXPIRED", "FinalSelection 已过期或超出准备请求有效期");
+      if (attempts.attempts.length >= HOST_RECOMMEND_MAX_ATTEMPTS) {
+        return { ...structuredClone(attempts.attempts.at(-1).response), replayed: true };
+      }
+      const now = toIso(this.clock());
+      const evidenceIds = snapshot.evidence_refs.map((item) => item.ref_id);
+      const errors = !finalSelection || typeof finalSelection !== "object" || Array.isArray(finalSelection)
+        ? [{ path: "final_selection", code: "invalid_type" }]
+        : validateFinalSelection(finalSelection, {
+            expectedRuntime: "hermes",
+            expectedPromptVersion: HOST_FINAL_SELECTION_PROMPT_VERSION,
+            expectedRequestId: requestId,
+            allowedCandidateIds: snapshot.sent_candidate_ids,
+            candidateSnapshotHash: snapshot.snapshot_hash,
+            allowedEvidenceRefIds: evidenceIds,
+            requiredEvidenceRefIds: evidenceIds
+          });
+      if (finalSelection && typeof finalSelection === "object" && !Array.isArray(finalSelection)) {
+        errors.push(...evidenceReferenceMismatches(finalSelection.evidence_refs, snapshot.evidence_refs));
+        if (errors.length === 0 && (Date.parse(finalSelection.generated_at) < Date.parse(snapshot.created_at)
+          || Date.parse(finalSelection.generated_at) > Date.parse(now)
+          || Date.parse(finalSelection.valid_until) > Date.parse(snapshot.expires_at)
+          || Date.parse(now) > Date.parse(finalSelection.valid_until)
+          || Date.parse(now) > Date.parse(snapshot.expires_at))) {
+          errors.push({ path: "valid_until", code: "selection_expired" });
+        }
+      }
+      if (errors.length > 0) {
+        const attempt = attempts.attempts.length + 1;
+        const response = attempt < HOST_RECOMMEND_MAX_ATTEMPTS
+          ? {
+              schema_version: "host-recommend-retry.v1",
+              status: "retry_required",
+              request_id: requestId,
+              attempt,
+              attempts_remaining: HOST_RECOMMEND_MAX_ATTEMPTS - attempt,
+              validation_errors: errors.map(publicValidationError)
+            }
+          : {
+              ...noSelectionResult(
+                requestId,
+                snapshot.snapshot_hash,
+                "Hermes 终选连续两次未通过本地契约校验。",
+                0
+              ),
+              attempt,
+              attempts_remaining: 0
+            };
+        await this.stateStore.writeRecord(attemptsPath, {
+          ...attempts,
+          attempts: [...attempts.attempts, {
+            attempt,
+            idempotency_key: idempotencyKey,
+            input_hash: inputHash,
+            response
+          }]
+        }, { preservePrevious: attempts.attempts.length > 0 });
+        return { ...structuredClone(response), replayed: false };
       }
       await this.assertCandidateSnapshotCurrent(snapshot);
+
+      const pendingPath = `${directory}/recommend-pending.json`;
+      let pending = (await this.stateStore.readRecord(pendingPath, {
+        allowMissing: true,
+        recover: false
+      })).value;
+      if (pending) {
+        pending = validatePending(pending, requestId);
+        if (pending.idempotency_key !== idempotencyKey || pending.input_hash !== inputHash) {
+          throw hostError("HOST_REQUEST_ALREADY_RESOLVING", "该推荐请求已有不同的合法终选正在收口");
+        }
+      } else {
+        pending = {
+          schema_version: HOST_RECOMMEND_PENDING_SCHEMA_VERSION,
+          request_id: requestId,
+          idempotency_key: idempotencyKey,
+          input_hash: inputHash,
+          resolved_at: now
+        };
+        await this.stateStore.writeRecord(pendingPath, pending, { preservePrevious: false });
+      }
+      const resolvedAt = pending.resolved_at;
 
       let result;
       if (finalSelection.decision === "no_selection" || snapshot.sent_candidate_ids.length === 0) {
         result = noSelectionResult(requestId, snapshot.snapshot_hash, finalSelection.decision_reason, 0);
       } else {
-        result = await this.#resolveSelected(snapshot, finalSelection, now);
+        result = await this.#resolveSelected(
+          snapshot,
+          finalSelection,
+          resolvedAt,
+          pending,
+          pendingPath
+        );
       }
       const resolution = {
         schema_version: HOST_RECOMMEND_RESOLUTION_SCHEMA_VERSION,
         request_id: requestId,
-        resolved_at: now,
+        resolved_at: resolvedAt,
         idempotency_key: idempotencyKey,
         input_hash: inputHash,
         result
@@ -259,7 +334,11 @@ export class HostRecommendStore {
     return true;
   }
 
-  async #resolveSelected(snapshot, finalSelection, now) {
+  async #resolveSelected(snapshot, finalSelection, now, pending, pendingPath) {
+    if (pending.result) {
+      await this.#recordShown(snapshot, pending.result.selections, now);
+      return structuredClone(pending.result);
+    }
     const feedbackState = await this.feedbackLedger.readState(snapshot.profile_id);
     const hardEligibilityContext = await this.settingsStore.buildHardEligibilityContext(snapshot.profile_id);
     const byId = new Map(snapshot.eligible_items.map((item) => [item.video_id, item]));
@@ -296,19 +375,7 @@ export class HostRecommendStore {
         finalSelection.selections.length
       );
     }
-    for (const item of deliverable) {
-      const feedback = await this.feedbackLedger.inspect();
-      await this.feedbackLedger.record({
-        event_id: `shown_${checksumValue({ request_id: snapshot.request_id, video_id: item.video.video_id }).slice(0, 32)}`,
-        profile_id: snapshot.profile_id,
-        video_id: item.video.video_id,
-        action: "shown",
-        scene_id: snapshot.scene_card.scene_id,
-        base_version: feedback.version,
-        occurred_at: now
-      });
-    }
-    return {
+    const result = {
       schema_version: "host-recommend-result.v1",
       status: "selected",
       request_id: snapshot.request_id,
@@ -325,6 +392,28 @@ export class HostRecommendStore {
       invalidated_selection_count: finalSelection.selections.length - deliverable.length,
       decision_reason: finalSelection.decision_reason
     };
+    await this.stateStore.writeRecord(pendingPath, { ...pending, result });
+    await this.#recordShown(snapshot, result.selections, now);
+    return result;
+  }
+
+  async #recordShown(snapshot, selections, now) {
+    for (const item of selections) {
+      const feedback = await this.feedbackLedger.inspect();
+      await this.feedbackLedger.record({
+        event_id: `shown_${checksumValue({ request_id: snapshot.request_id, video_id: item.video_id }).slice(0, 32)}`,
+        profile_id: snapshot.profile_id,
+        video_id: item.video_id,
+        action: "shown",
+        scene_id: snapshot.scene_card.scene_id,
+        base_version: feedback.version,
+        occurred_at: now
+      });
+      await this.hooks.afterFeedback?.({
+        request_id: snapshot.request_id,
+        video_id: item.video_id
+      });
+    }
   }
 
   async #readScene(source, profileId) {
@@ -391,6 +480,44 @@ function validateSnapshot(value) {
     throw hostError("HOST_STATE_CHECKSUM_MISMATCH", "候选快照成员或视图哈希不一致");
   }
   return value;
+}
+
+function validateAttempts(value, requestId) {
+  if (value === null) {
+    return {
+      schema_version: HOST_RECOMMEND_ATTEMPTS_SCHEMA_VERSION,
+      request_id: requestId,
+      attempts: []
+    };
+  }
+  if (value?.schema_version !== HOST_RECOMMEND_ATTEMPTS_SCHEMA_VERSION
+    || value.request_id !== requestId
+    || !Array.isArray(value.attempts)
+    || value.attempts.length > HOST_RECOMMEND_MAX_ATTEMPTS) {
+    throw hostError("HOST_STATE_SCHEMA_MISMATCH", "推荐尝试状态 Schema 不兼容");
+  }
+  return value;
+}
+
+function validatePending(value, requestId) {
+  if (value?.schema_version !== HOST_RECOMMEND_PENDING_SCHEMA_VERSION
+    || value.request_id !== requestId
+    || typeof value.idempotency_key !== "string"
+    || typeof value.input_hash !== "string"
+    || typeof value.resolved_at !== "string"
+    || (value.result !== undefined && value.result?.request_id !== requestId)) {
+    throw hostError("HOST_STATE_SCHEMA_MISMATCH", "推荐收口状态 Schema 不兼容");
+  }
+  return value;
+}
+
+function publicValidationError(value) {
+  return {
+    path: typeof value?.path === "string" ? value.path : "final_selection",
+    code: /^[a-z0-9_]{1,80}$/i.test(String(value?.code ?? ""))
+      ? String(value.code)
+      : "invalid_output"
+  };
 }
 
 export function toPublicCandidate(video) {

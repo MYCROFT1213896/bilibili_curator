@@ -98,9 +98,9 @@ function help() {
       "install plan": "预览目标、冲突、备份和安装动作，不写入",
       "install execute": "执行可回滚安装；真实 Hermes profile 需要双重确认",
       "install rollback": "按安装回执恢复旧版本和冲突 Skill",
-      "cron plan": "输出每日 15:00 与每周日 15:30 的安装计划",
-      "cron install": "幂等安装两项真实 Hermes cron，需要双重确认",
-      "cron remove": "只移除本项目两项 cron，需要双重确认"
+      "cron plan": "输出每日 15:00 的安装计划",
+      "cron install": "幂等安装一项真实 Hermes cron，需要双重确认",
+      "cron remove": "只移除本项目每日 cron，需要双重确认"
     },
     real_skills_root: realSkillsRoot,
     note: "package check、install plan 和 cron plan 均为只读；本工具不会调用 hermes skills install 处理本机目录。"

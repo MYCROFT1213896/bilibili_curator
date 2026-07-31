@@ -344,7 +344,7 @@ test("curator-host-cli 只输出单个去标识化 JSON，并为未到阶段的�
   assert.equal(doctor.code, 0);
   const doctorOutput = JSON.parse(doctor.stdout);
   assert.equal(doctorOutput.ok, true);
-  assert.equal(doctorOutput.doctor.status, "ready_022d");
+  assert.equal(doctorOutput.doctor.status, "ready_022e");
   assert(!doctor.stdout.includes(root));
   assert(!doctor.stdout.includes("stack"));
 

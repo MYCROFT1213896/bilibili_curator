@@ -24,18 +24,15 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PACKAGE = join(ROOT, "hermes-skill/bilibili-curator-vnext");
 const NOW = "2026-07-25T08:00:00.000Z";
 
-test("仓库内 vNext Skill 的结构、frontmatter、四角色引用和安全扫描通过", async () => {
+test("仓库内 vNext Skill 只保留统一宿主入口且安全扫描通过", async () => {
   const result = await inspectHermesSkillPackage(PACKAGE);
   assert.equal(result.passed, true, JSON.stringify(result.errors));
   assert.equal(result.frontmatter.name, "bilibili-curator-vnext");
-  assert.equal(result.frontmatter.version, result.manifest.version);
-  assert.deepEqual(
-    Object.keys(result.manifest.role_prompts).sort(),
-    ["content_analyst", "final_curator", "profile_curator", "scene_compiler"]
-  );
+  assert.equal(result.frontmatter.version, undefined);
+  assert.equal(result.manifest.version, "0.2.0");
+  assert.equal(result.manifest.host_entrypoint, "tools/curator-host-cli.mjs");
   assert.deepEqual(result.manifest.allowed_business_commands, [
-    "node tools/curator-runtime-cli.mjs",
-    "node tools/data-readiness-cli.mjs"
+    "node tools/curator-host-cli.mjs"
   ]);
 });
 
@@ -157,7 +154,9 @@ test("安装中途失败会自动恢复已移走的冲突 Skill", async () => {
 
 test("cron 计划固定下午时段、Skill 与新项目目录", () => {
   const plan = buildHermesCronPlan({ projectRoot: ROOT });
-  assert.deepEqual(plan.map((item) => item.schedule), ["0 15 * * *", "30 15 * * 0"]);
+  assert.deepEqual(plan.map((item) => item.schedule), ["0 15 * * *"]);
+  assert.deepEqual(plan.map((item) => item.name), ["bilibili-curator-vnext-daily-maintenance"]);
+  assert.ok(plan[0].prompt.includes("maintenance daily"));
   assert.ok(plan.every((item) => item.command.includes("bilibili-curator-vnext")));
   assert.ok(plan.every((item) => item.command.includes(ROOT)));
 });
@@ -169,7 +168,7 @@ test("cron 安装幂等且只移除本项目任务", async () => {
     if (args[0] === "cron" && args[1] === "create") {
       const name = args[args.indexOf("--name") + 1];
       state.push({
-        job_id: name.includes("daily") ? "aaaabbbb1111" : "ccccdddd2222",
+        job_id: "aaaabbbb1111",
         status: "active",
         name,
         schedule: args[2]
@@ -190,7 +189,7 @@ test("cron 安装幂等且只移除本项目任务", async () => {
     confirmRealProfile: REAL_HERMES_PROFILE_CONFIRMATION,
     execute
   });
-  assert.equal(first.created.length, 2);
+  assert.equal(first.created.length, 1);
   const second = await installHermesCronJobs({
     projectRoot: ROOT,
     confirm: HERMES_CRON_CHANGE_CONFIRMATION,
@@ -198,7 +197,7 @@ test("cron 安装幂等且只移除本项目任务", async () => {
     execute
   });
   assert.equal(second.created.length, 0);
-  assert.equal(second.unchanged.length, 2);
+  assert.equal(second.unchanged.length, 1);
   state.push({
     job_id: "eeeeffff3333",
     status: "active",
@@ -210,14 +209,14 @@ test("cron 安装幂等且只移除本项目任务", async () => {
     confirmRealProfile: REAL_HERMES_PROFILE_CONFIRMATION,
     execute
   });
-  assert.equal(removed.removed.length, 2);
+  assert.equal(removed.removed.length, 1);
   assert.deepEqual(state.map((item) => item.name), ["unrelated-job"]);
 });
 
 test("cron 列表解析支持当前 Hermes v0.19 文本格式", () => {
   const parsed = parseHermesCronList(`
   feffbc185d81 [paused]
-    Name:      bilibili-curator-vnext-daily-health
+    Name:      bilibili-curator-vnext-daily-maintenance
     Schedule:  0 15 * * *
 
   a3a0e7e7782b [active]
@@ -228,7 +227,7 @@ test("cron 列表解析支持当前 Hermes v0.19 文本格式", () => {
     {
       job_id: "feffbc185d81",
       status: "paused",
-      name: "bilibili-curator-vnext-daily-health",
+      name: "bilibili-curator-vnext-daily-maintenance",
       schedule: "0 15 * * *"
     },
     {

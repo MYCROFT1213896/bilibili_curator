@@ -1,104 +1,96 @@
-# TASK-015 Hermes Skill vNext 打包、安装与回滚规格
+# Hermes Skill 打包、安装与回滚规格
 
-> **当前可执行旧 Skill，目标已被 TASK-022-E 取代。** 本文只用于核对旧安装/回滚能力；
-> 新 Skill 必须以 Hermes 为唯一宿主并只调用 `curator-host-cli`。本轮不修改或安装真实 Skill/cron。
+最后复核：2026-07-31。
 
-**状态**：仓库包和隔离加载已完成；真实 `~/.hermes` 安装与 cron 尚未获批准、尚未执行。
+**状态**：TASK-022-E 仓库包与隔离加载已完成；默认 `~/.hermes` 安装、真实 cron、真实个人数据和
+产品质量验收尚未获单独批准、尚未执行。
 
 ## 仓库包
 
-包目录：`hermes-skill/bilibili-curator-vnext/`
+包目录：`hermes-skill/bilibili-curator-vnext/`，版本 `0.2.0`。
 
-版本：`0.1.0`
+包只包含：
 
-包含：
+- `SKILL.md`：Hermes 的统一工作手册；
+- `manifest.json`：版本、冲突、唯一工具和 cron 计划。
 
-- `SKILL.md`
-- 四角色最小提示词
-- `manifest.json`
-- `CHANGELOG.md`
-- 仓库侧检查、安装、升级、回滚和 cron 管理器
+旧四角色提示词和 CHANGELOG 已移除。Skill frontmatter 只保留 `name` 与触发型 `description`；版本
+只以 manifest 为准。该包面向 Hermes，不生成 Codex 的 `agents/openai.yaml`。
 
-Skill 只允许调用：
+唯一允许的业务命令是：
 
-- `node tools/curator-runtime-cli.mjs`
-- `node tools/data-readiness-cli.mjs`
+```bash
+node tools/curator-host-cli.mjs
+```
 
-不直接编辑画像、内容池、反馈或运行状态。
+Skill 不直接编辑画像、内容池、队列、反馈或运行状态，不调用旧 runtime/data-readiness/profile-preview，
+也不提取 Cookie、Token、UID 或登录凭据。
 
-## Hermes 0.19.0 本地安装
-
-当前 `hermes skills install` 只接受注册表标识或 HTTP(S) `SKILL.md`，不接受本机目录。因此仓库提供受控本地策略：
-
-1. 校验 frontmatter、版本清单、四角色引用和危险命令；
-2. 只读检测冲突；
-3. 把同名旧版本和冲突 Skill 移入单次安装备份；
-4. 复制到临时目录并再次校验；
-5. 原子切换为正式目录；
-6. 写 `0600` 安装回执；
-7. 失败自动恢复已移动的冲突和旧版本。
-
-重复执行会把当前 vNext 作为“旧版本”备份，因此同一入口同时覆盖安装与升级。回滚按回执恢复旧版本和冲突 Skill，不依赖聊天记忆。
-
-## 当前只读检查
-
-2026-07-28 的真实 Hermes 0.19.0 只读检查存在三项明确冲突：
-
-- `bilibili-personal-recommender` 2.1.0
-- `bilibili-content-pipeline` 1.0.0
-- `autonomous-ai-agents/bilibili-curator-qa` 1.0.0
-
-旧个人推荐 Skill 包含凭据提取流程，不能与 vNext 同时启用。开发用 `curator-harness-experiments` 不再因为宽泛关键词被误判为自然语言推荐冲突。
-
-只读检查：
+## 静态检查
 
 ```bash
 npm run hermes-skill -- package check
+/Users/mac/.hermes/hermes-agent/venv/bin/python3 \
+  /Users/mac/.codex/skills/.system/skill-creator/scripts/quick_validate.py \
+  hermes-skill/bilibili-curator-vnext
+```
+
+仓库检查验证必需文件、frontmatter、SemVer、唯一宿主入口、危险凭据模式和旧入口残留。官方
+Skill Creator 校验器在 Hermes 自带的隔离 Python（含 PyYAML）中运行，不修改系统 Python。
+
+## 可回滚安装器
+
+Hermes 0.19 的 `skills install` 不接受普通本机目录，因此仓库管理器执行受控本地安装：
+
+1. 校验仓库包并只读检测冲突；
+2. 把同名旧版本和精确冲突 Skill 移入单次备份；
+3. 复制到临时目录并再次校验；
+4. 原子切换目标目录并写 `0600` 回执；
+5. 中途失败自动恢复已移动内容；回滚按回执恢复。
+
+只读命令：
+
+```bash
 npm run hermes-skill -- install plan
 npm run hermes-skill -- cron plan
 ```
 
-## 隔离加载结果
+真实 Skill 安装需要同时提供：
 
-仓库已在 `.runtime/hermes-isolated/` 下建立临时 `HERMES_HOME`：
+- `INSTALL_BILIBILI_CURATOR_VNEXT`
+- `PRODUCT_OWNER_APPROVED_REAL_HERMES_INSTALL`
 
-- 安装器成功复制并生成回执；
-- `hermes skills list` 将 `bilibili-curator-vnext` 识别为 `local / enabled`；
-- 离线 `hermes prompt-size` 正常完成；
-- 没有修改默认 `~/.hermes/skills`、默认 Hermes memory、gateway 或 cron。
+没有双重确认时，管理器在创建备份或修改默认 profile 前拒绝。
 
-Hermes 0.19 的 `skills inspect <name>` 面向外部源，不解析这个本地 Skill 名称；本地加载结果以 `skills list` 和后续受控会话为准。
+## TASK-022-E 隔离加载结果
 
-## 真实安装闸门
+2026-07-31 使用 `mktemp` 创建临时 `HERMES_HOME` 和隔离 skills/backups 目录：
 
-真实安装需要同时提供：
+- 可回滚安装器成功安装 `0.2.0` 并生成回执；
+- Hermes Agent `0.19.0` 的 `skills list --source local --enabled-only` 将其识别为
+  `bilibili-curator-vnext / local / enabled`；
+- `hermes prompt-size --json` 离线加载成功，skills index 只包含这一项；
+- 安装计划再次校验通过；
+- 临时目录在 smoke 后删除。
 
-- 通用安装确认：`INSTALL_BILIBILI_CURATOR_VNEXT`
-- 产品负责人真实 profile 批准：`PRODUCT_OWNER_APPROVED_REAL_HERMES_INSTALL`
-
-未同时满足时管理器在创建备份前即拒绝。
-
-真实安装后必须立即：
-
-1. 用 `hermes skills list` 确认 vNext 已启用；
-2. 用 `doctor` 确认 vNext 版本、生产门面、危险命令和旧冲突状态；
-3. 在隔离/受控会话跑推荐、空候选、非法输出和反馈；
-4. 保存安装回执路径，执行一次回滚演练。
+本次没有复制默认配置、凭据、memory、gateway、业务状态或 cron，也没有调用模型/provider。自然语言
+路由另由全新只读审查代理按推荐、反馈和每日维护三条路径做前向测试；真实个人推荐质量仍需单独验收。
 
 ## cron
 
-计划固定为：
+仓库只准备一个计划：
 
-- `bilibili-curator-vnext-daily-health`：每日 15:00
-- `bilibili-curator-vnext-weekly-profile`：每周日 15:30
+- `bilibili-curator-vnext-daily-maintenance`：每日 15:00；
+- 绑定本 Skill 和 `/Users/mac/Documents/bilibili-curator-agent-host-architecture`；
+- 提示只允许通过 `node tools/curator-host-cli.mjs maintenance daily` 幂等推进。
 
-两项都绑定 vNext Skill 和 `/Users/mac/Documents/bilibili-curator-agent-next`。安装器按名称和时间幂等；同名异时拒绝覆盖；卸载只删除这两个精确名称。
+旧的“每日内容健康 + 每周画像”双任务已从 manifest 和管理器移除。安装器按精确名称和时间幂等；
+同名异时拒绝覆盖；卸载只删除这个精确名称。真实安装或移除都需要项目确认与真实 profile 批准。
 
-cron 真实安装和移除也必须同时提供项目确认词与真实 profile 批准词。
+## 尚未授权或完成
 
-## 尚未完成
-
-- 未在默认 Hermes profile 安装或切换触发词。
-- 未在真实 Hermes 会话完成自然语言推荐和反馈闭环。
-- 未实际创建或手动触发两项 cron。
-- 最终回滚演练与 QA 报告待真实安装批准后完成。
+- 未修改默认 `~/.hermes/skills`、冲突 Skill 或默认 memory；
+- 未创建、触发或移除真实 Hermes cron；
+- 未导入真实增量行为、刷新真实内容或生成真实预设队列；
+- 未执行产品负责人用户可感知的推荐质量验收；
+- 未 push、merge，也未启动 TASK-022-F 的冻结代码删除。

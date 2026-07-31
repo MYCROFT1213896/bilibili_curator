@@ -7,14 +7,9 @@ export const HERMES_CRON_REMOVE_CONFIRMATION = "REMOVE_BILIBILI_CURATOR_CRON";
 
 export const HERMES_CRON_SPECS = Object.freeze([
   Object.freeze({
-    name: "bilibili-curator-vnext-daily-health",
+    name: "bilibili-curator-vnext-daily-maintenance",
     schedule: "0 15 * * *",
-    prompt: "执行 B站策展 vNext 每日内容池刷新与四场景候选健康检查。只通过仓库门面；无重要变化时保持安静，失败时报告一次可操作错误。"
-  }),
-  Object.freeze({
-    name: "bilibili-curator-vnext-weekly-profile",
-    schedule: "30 15 * * 0",
-    prompt: "执行 B站策展 vNext 每周增量画像维护。只处理有效授权下新增或变化的高价值证据，先生成预览；未经正式闸门批准不写入画像。"
+    prompt: "执行 B站策展每日维护。只使用 bilibili-curator-vnext Skill 并通过 node tools/curator-host-cli.mjs maintenance daily 幂等推进；同一日复用运行标识。无重要变化时保持安静，失败时只报告一次可操作错误。"
   })
 ]);
 

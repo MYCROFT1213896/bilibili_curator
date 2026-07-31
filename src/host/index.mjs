@@ -1,7 +1,9 @@
 import { HostBehaviorStore } from "./behavior-store.mjs";
 import { HostContentStore } from "./content-store.mjs";
 import { HostFeedbackLedger } from "./feedback-ledger.mjs";
+import { HostMaintenanceStore } from "./maintenance-store.mjs";
 import { HostProfileStore } from "./profile-store.mjs";
+import { HostPublicContentCollector } from "./public-content-collector.mjs";
 import { HostQueueStore } from "./queue-store.mjs";
 import { HostRecommendStore } from "./recommend-store.mjs";
 import { HostSceneStore } from "./scene-store.mjs";
@@ -27,6 +29,11 @@ export {
 } from "./feedback-ledger.mjs";
 export { runHostDoctor } from "./doctor.mjs";
 export {
+  HOST_MAINTENANCE_MAX_ATTEMPTS,
+  HOST_MAINTENANCE_SCHEMA_VERSION,
+  HostMaintenanceStore
+} from "./maintenance-store.mjs";
+export {
   DELETE_PROFILE_CONFIRMATION,
   HOST_PROFILE_PREPARE_SCHEMA_VERSION,
   HOST_PROFILE_PROMPT_VERSION,
@@ -39,6 +46,9 @@ export {
   HOST_CANDIDATE_LIMIT,
   HOST_CANDIDATE_SNAPSHOT_SCHEMA_VERSION,
   HOST_FINAL_SELECTION_PROMPT_VERSION,
+  HOST_RECOMMEND_ATTEMPTS_SCHEMA_VERSION,
+  HOST_RECOMMEND_MAX_ATTEMPTS,
+  HOST_RECOMMEND_PENDING_SCHEMA_VERSION,
   HOST_RECOMMEND_RESOLUTION_SCHEMA_VERSION,
   HostRecommendStore
 } from "./recommend-store.mjs";
@@ -58,6 +68,11 @@ export {
   QUEUE_SELECTION_SCHEMA,
   HostQueueStore
 } from "./queue-store.mjs";
+export {
+  HOST_PUBLIC_COLLECTION_DEFAULT_LIMIT,
+  HOST_PUBLIC_COLLECTION_SCHEMA_VERSION,
+  HostPublicContentCollector
+} from "./public-content-collector.mjs";
 export {
   HOST_PRESET_SCENE_SCHEMA_VERSION,
   HOST_SCENE_PREPARE_SCHEMA_VERSION,
@@ -104,6 +119,17 @@ export function createHostFoundation(rootDirectory, options = {}) {
     feedbackLedger: feedback,
     recommendStore: recommend
   }, options);
+  const publicContentCollector = options.publicContentCollector
+    ?? new HostPublicContentCollector(options);
+  const maintenance = new HostMaintenanceStore({
+    stateStore,
+    behaviorStore: behavior,
+    profileStore: profile,
+    sceneStore: scene,
+    contentStore: content,
+    queueStore: queue,
+    contentCollector: publicContentCollector
+  }, options);
   return {
     stateStore,
     behavior,
@@ -113,6 +139,7 @@ export function createHostFoundation(rootDirectory, options = {}) {
     settings,
     feedback,
     recommend,
-    queue
+    queue,
+    maintenance
   };
 }

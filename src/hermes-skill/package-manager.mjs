@@ -18,12 +18,7 @@ export const REAL_HERMES_PROFILE_CONFIRMATION = "PRODUCT_OWNER_APPROVED_REAL_HER
 
 const REQUIRED_FILES = Object.freeze([
   "SKILL.md",
-  "manifest.json",
-  "CHANGELOG.md",
-  "prompts/scene-compiler.md",
-  "prompts/profile-curator.md",
-  "prompts/content-analyst.md",
-  "prompts/final-curator.md"
+  "manifest.json"
 ]);
 
 const DANGEROUS_EXTRACTION_PATTERNS = Object.freeze([
@@ -32,7 +27,8 @@ const DANGEROUS_EXTRACTION_PATTERNS = Object.freeze([
   { code: "bilibili_session_identifier", pattern: /\b(?:DedeUserID|SESSDATA|bili_jct)\b/ },
   { code: "curl_cookie_option", pattern: /\bcurl\b[^\n]*(?:\s-b\s|\s--cookie(?:\s|=))/i },
   { code: "keychain_cookie_lookup", pattern: /security\s+find-internet-password/i },
-  { code: "embedded_secret_assignment", pattern: /(?:api[_ -]?key|access[_ -]?token|password|secret)\s*[:=]\s*["'][^"']+["']/i }
+  { code: "embedded_secret_assignment", pattern: /(?:api[_ -]?key|access[_ -]?token|password|secret)\s*[:=]\s*["'][^"']+["']/i },
+  { code: "direct_host_state_access", pattern: /(?:readFile|writeFile|sqlite3?|jq|sed|awk)\s+[^\n]*(?:\.runtime|profiles\/|queues\/|feedback\/)/i }
 ]);
 
 export async function inspectHermesSkillPackage(packageDirectory) {
@@ -63,7 +59,7 @@ export async function inspectHermesSkillPackage(packageDirectory) {
   if (!frontmatter) {
     errors.push(finding("SKILL.md", "invalid_frontmatter"));
   } else {
-    for (const field of ["name", "description", "version"]) {
+    for (const field of ["name", "description"]) {
       if (!frontmatter[field]) errors.push(finding(`SKILL.md.${field}`, "missing_frontmatter_field"));
     }
   }
@@ -73,25 +69,14 @@ export async function inspectHermesSkillPackage(packageDirectory) {
   if (manifest?.name !== frontmatter?.name) {
     errors.push(finding("manifest.json.name", "frontmatter_mismatch"));
   }
-  if (manifest?.version !== frontmatter?.version) {
-    errors.push(finding("manifest.json.version", "frontmatter_mismatch"));
-  }
   if (!/^\d+\.\d+\.\d+$/.test(manifest?.version ?? "")) {
     errors.push(finding("manifest.json.version", "invalid_semver"));
   }
   if (!/^\d+\.\d+\.\d+$/.test(manifest?.minimum_hermes_version ?? "")) {
     errors.push(finding("manifest.json.minimum_hermes_version", "invalid_semver"));
   }
-  for (const [role, path] of Object.entries(manifest?.role_prompts ?? {})) {
-    if (!["scene_compiler", "profile_curator", "content_analyst", "final_curator"].includes(role)) {
-      errors.push(finding(`manifest.json.role_prompts.${role}`, "unknown_role"));
-    }
-    if (!REQUIRED_FILES.includes(path)) {
-      errors.push(finding(`manifest.json.role_prompts.${role}`, "untracked_prompt_path"));
-    }
-  }
-  if (Object.keys(manifest?.role_prompts ?? {}).length !== 4) {
-    errors.push(finding("manifest.json.role_prompts", "four_roles_required"));
+  if (manifest?.host_entrypoint !== "tools/curator-host-cli.mjs") {
+    errors.push(finding("manifest.json.host_entrypoint", "invalid_host_entrypoint"));
   }
   const combined = Object.entries(files)
     .filter(([name]) => name.endsWith(".md") || name.endsWith(".json"))
@@ -102,10 +87,12 @@ export async function inspectHermesSkillPackage(packageDirectory) {
   }
   const allowedCommands = manifest?.allowed_business_commands;
   if (!Array.isArray(allowedCommands)
-    || allowedCommands.length !== 2
-    || !allowedCommands.includes("node tools/curator-runtime-cli.mjs")
-    || !allowedCommands.includes("node tools/data-readiness-cli.mjs")) {
+    || allowedCommands.length !== 1
+    || allowedCommands[0] !== "node tools/curator-host-cli.mjs") {
     errors.push(finding("manifest.json.allowed_business_commands", "invalid_command_allowlist"));
+  }
+  if (/curator-runtime-cli|data-readiness-cli|profile-preview-cli|bilibili-curator-agent-next/.test(combined)) {
+    errors.push(finding("$package", "obsolete_business_entrypoint"));
   }
   return {
     passed: errors.length === 0,

@@ -50,9 +50,9 @@
 
 - 状态：待真实安装
 - 仓库包：`hermes-skill/bilibili-curator-vnext/`。
-- 真实默认 Hermes profile、冲突 Skill 和两项 cron 的修改，同时需要通用操作确认和产品负责人批准。
-- 旧定时任务：每日 15:00 内容池健康检查；每周日 15:30 增量画像维护。目标每日维护编排由
-  TASK-022-E 重新定义，真实安装仍沿用双重批准。
+- 真实默认 Hermes profile、冲突 Skill 和每日 cron 的修改，同时需要通用操作确认和产品负责人批准。
+- TASK-022-E 已将旧“双任务”收敛为每日 15:00 的 `maintenance daily`：按需维护画像、刷新公开内容
+  并完整生成全部 active preset 队列；仓库只准备计划，真实安装仍沿用双重批准。
 - 旧手工 crontab、launchd 和旧 Skill 不属于当前部署方式。
 
 ## D-007：归档不参与生产
@@ -121,7 +121,7 @@
 
 ## D-012：TASK-022 扩展为完整 Hermes 宿主方案
 
-- 状态：产品负责人已批准目标；TASK-022-A～C 已完成，D～F 等待实施；
+- 状态：产品负责人已批准目标；TASK-022-A～E 已完成实现与隔离 QA，F 等待实施；
 - 宿主：Hermes 是唯一宿主 Agent；仓库只提供 Skill 工作手册、一个稳定工具门面和私有状态，
   不自建 Agent Runtime、通用 Tool Registry、MCP 或多 Agent 编排；
 - 产品范围：统一承担画像构建与维护、简短描述场景编译、增量行为与公开内容池管理、实时终选、

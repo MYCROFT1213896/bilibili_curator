@@ -1,8 +1,8 @@
 # 宿主私有状态目标规格
 
-> **状态：022-A～D 已实现。** VERSION、权限、校验和、原子写、previous、锁、settings、
+> **状态：022-A～E 已实现。** VERSION、权限、校验和、原子写、previous、锁、settings、
 > feedback、behavior、profiles、临时 selections、preset scenes、content、实时候选快照与
-> queue generation/claim 状态均已落地。
+> queue generation/claim、daily maintenance 状态均已落地。
 
 ## 根目录
 
@@ -26,7 +26,7 @@
   feedback/
   settings/active.json
   settings/versions/
-  jobs/
+  jobs/daily/
   locks/
 ```
 

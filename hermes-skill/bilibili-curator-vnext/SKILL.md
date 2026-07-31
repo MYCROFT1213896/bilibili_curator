@@ -1,103 +1,102 @@
 ---
 name: bilibili-curator-vnext
-description: "B站个人内容策展 vNext：分析观看历史与关注事实形成可裁决画像，吸收产品负责人反馈持续修订画像，并根据当前场景推荐内容。"
-version: 0.1.0
-author: B站个人内容策展 Agent
+description: "通过统一推荐宿主为用户选择最多三个 B站内容；适用于通勤、睡前、专注、随便看看等推荐请求，以及换一个、稍后看、不喜欢、场景不合适、查看或修正画像、每日维护等连续交互。"
 ---
 
-# B站个人内容策展 vNext
+# B站个人内容策展
 
-## 何时使用
+## 唯一边界
 
-用户表达以下任一意图时使用本 Skill：
+工作目录固定为 `/Users/mac/Documents/bilibili-curator-agent-host-architecture`。
 
-- 想在通勤、睡前、专注或电台场景找一个 B站内容；
-- 询问某个候选是否需要持续看屏幕；
-- 对刚才的推荐说“换一个”“这个不错”“不喜欢”“不适合现在”；
-- 询问、修改或删除系统记住的内容偏好。
-- 导入观看历史或关注列表、生成画像、审阅画像结论，或提交 partial / overreach 等裁决。
+所有业务读写只能执行 `node tools/curator-host-cli.mjs <domain> <action>`。JSON 输入通过 stdin 传入；不要直接读写 `.runtime`、画像、内容池、队列、反馈账本或状态文件，也不要调用旧 runtime、data-readiness、profile-preview、旧四角色提示词或 B站私有接口。
 
-不要与旧 `bilibili-personal-recommender` 或测试 Skill 同时响应同一请求。
+不得获取 Cookie、Token、UID、私信、浏览器凭据或未授权历史。不要把未点击、沉默、短暂试播或一次跳过推断成不喜欢。
 
-## 唯一业务入口
+## 通用调用协议
 
-项目目录固定为：
+1. 先调用对应的 `prepare`、`claim`、`inspect` 或 `maintenance daily`。普通流程从 `scene_prepare.request` / `recommend_prepare.request` 读取请求；维护流程从 `maintenance.next_action.request` 读取请求。
+2. 只依据该请求内的 `instructions`、`output_schema` 与 `evidence_refs` 生成一个 JSON 对象；不要添加候选外内容或陌生证据。
+3. 用匹配的 `resolve` 或 `maintenance daily` 提交该 JSON。宿主允许重试时最多再生成一次。
+4. 正确处理 `action_required`、`retry_required`、`resolved`、`completed`、`selected`、`degraded`、`skipped`、`clarification_required`、`bypass_required`、`realtime_required` 和 `no_selection`，不自行放宽硬约束。
+5. 对用户只展示标题、UP 主、时长、公开链接和一句可核查理由；默认一个，最多三个。不要展示路径、哈希、内部版本、候选分数或调试字段。
 
-`/Users/mac/Documents/bilibili-curator-agent-next`
+每个用户动作生成稳定且唯一的 `request_id` / `claim_id` / `event_id`，并在第一次调用时冻结 `now` / `occurred_at`。同一 `request_id` 的第 1、2 次生成分别使用稳定的 `..._attempt_1`、`..._attempt_2` 幂等键；同一次尝试中断重放时必须复用该次幂等键、时间和完全相同的输出，只有宿主明确返回 `retry_required` 才开始下一次尝试。
 
-只允许通过下列门面读写业务状态：
+## 推荐流程
 
-- `node tools/curator-runtime-cli.mjs`
-- `node tools/data-readiness-cli.mjs`
-- `node tools/profile-preview-cli.mjs`（仅用于画像过滤、影子预览、检查和确认删除）
+### 没有明确新要求
 
-不得直接编辑画像、内容池、反馈账本、运行状态或部署闸门。不得提取浏览器 Cookie、Token、UID 或登录凭据。浏览器只能在用户可见页面获取已经授权的公开视频证据。
+先用 `profile inspect` 取得 active `profile_id`，用 `scene list` 取得目标 active preset 的 `scene_id`，再调用 `queue claim`：
 
-## 推荐回合
+```json
+{"claim_id":"claim_<稳定值>","profile_id":"<active profile_id>","scene_id":"<active scene_id>"}
+```
 
-1. 把用户原话映射为 `scene_id` 或 `user_description`，调用 `recommend start`。
-2. 读取返回 JSON 的 `next_action`。只看它给出的 `role`、`request.hermes_input`、`request.instructions` 和 `request.output_schema`。
-3. 按对应角色最小提示词生成一个 JSON 对象，再调用 `recommend continue`。
-4. 重复第 2～3 步，直到状态为 `completed`、`degraded` 或需要用户澄清。
-5. 默认只展示第一条推荐，最多三条。只告诉用户标题、UP 主、时长、公开链接和一句可核查理由，不展示内部路径、分数、候选哈希、运行 ID 或调试字段。
-6. 展示成功后记录 `shown`；只有用户真实打开、播放、喜欢、不喜欢、换一个或明确说场景不合适时，才记录对应反馈。展示不等于接受。
+只有返回 `selected` 才向用户交付该条；宿主会在交付前复核并幂等记录 `shown`。
 
-四个外部角色分别读取：
+- `realtime_required`：转入下方实时终选。
+- `bypass_required`：用户有明确临时要求，直接实时终选。
+- `no_selection`：说明当前严格条件下没有合格内容，可询问是否换场景或等待维护，不要调用旧规则。
 
-- `prompts/scene-compiler.md`
-- `prompts/profile-curator.md`
-- `prompts/content-analyst.md`
-- `prompts/final-curator.md`
+### 有明确临时要求或队列不可用
 
-## 画像分析与裁决闭环
+1. 先 `profile inspect` 取得 active `profile_id`。调用 `scene prepare`，把用户原话放在 `user_description`，并固定 `request_id`、准备幂等键、`now`；读取 `scene_prepare.request`，生成严格符合输出 Schema 的 `SceneSpec`。提交包络为 `{"request_id":"<场景请求>","idempotency_key":"<场景请求>_attempt_1","scene_spec":{}}`。宿主要求重试时保持 `request_id` 不变，改用 `_attempt_2` 并替换完整 `scene_spec`。
+2. 调用 `recommend prepare` 时，把上一步的原始场景请求 ID 放在 `scene_request_id`（不是临时 Scene Card 的 `scene_id`），并固定新的推荐 `request_id`、准备幂等键、`now`；读取 `recommend_prepare.request`，生成 `FinalSelection`。提交包络为 `{"request_id":"<推荐请求>","idempotency_key":"<推荐请求>_attempt_1","final_selection":{}}`；若返回 `retry_required`，保持请求 ID 与候选快照不变，改用 `_attempt_2` 并替换完整 `final_selection`。
+3. 只有 `recommend resolve` 返回可交付结果才展示。非法输出按宿主返回重试一次；之后接受澄清或降级结果。
 
-1. 接收本地代码从观看历史和关注列表提取的公开字段白名单；不要求代码预先判断偏好强弱。
-2. 对大批历史先执行 Phase E 过滤：本地编排默认同时处理最多 3 个升序切片；每个切片内逐行返回短 `row_key`、动作码和原因码。不得改变行序，不得漏行或补行。遇到 provider 限流时保留已完成批次，并以 `--concurrency 1` 续跑。
-3. 过滤只允许核心保留、证据不足保留、短期保留和有直接字段支持的高置信排除。现有字段不能证明自动播放、搜索、后台播放、助眠或用户厌恶，不得把这些原因写成事实。
-4. 只有过滤账本完整时，才使用 `run-filtered` 对全部保留原始事实做一次完整语义分析，自主判断稳定兴趣、近期关注、内容形式、场景倾向、探索表现或创作者观察。源覆盖摘要只说明原始规模和时间边界，不能用来恢复被排除内容。
-5. 关注关系只说明用户关注了该创作者，不自动等于喜欢其全部内容；点赞、收藏不作为偏好权重。
-6. 合法画像默认可用，不要求用户逐条审核；用户主动打开“高级修正画像”时，只接收被修改的结论和遗漏补充，再把这些选择性裁决、原画像和最新事实一起重新分析：
-   - `accurate` 可保留，但仍允许在整体重分析中调整表述；
-   - `partial` 保留有证据支持的部分，并根据反馈修正范围、表述或归类；
-   - `overreach` 等结论要理解反馈所指出的越界原因，避免再次作出同类判断；
-   - 不用代码规则自动删除结论。
-7. 输出新的完整 `ready` 画像；过滤、生成或修订失败时继续使用上一份
-   `ready` 画像，不得切换到任何归档算法冒充 Phase E 成功。闸门关闭时不得
-   写正式画像文件。
-8. 每次画像更新只维护一份可读短摘要：替换旧摘要，不按轮次追加聊天记忆。完整画像、原始证据、过滤账本和裁决留在项目的结构化存储中。
+临时场景只服务当前请求。只有用户明确要求保存时，复述名称与范围并取得确认，再调用 `scene publish`；不要默认为预设。
 
-画像分析输入包括白名单观看事实、关注关系、秒级 UTC `watched_at`、`Asia/Shanghai` 本地日期和事实型每日计数，以及可选旧画像、选择性裁决和场景定义。形成稳定兴趣、近期兴趣或创作者观察前必须比较短期集中和跨月分散。1～3 天密集相似内容不能直接成为稳定偏好；时间集中本身不能证明自动播放，证据不足只能写“疑似”并保留不确定性。输出沿用请求提供的现有画像格式，不新增维度或 Schema 版本。
+## 连续反馈
 
-## 连续交互
+调用 `feedback inspect` 获取当前 `base_version`，再用 `feedback record` 写入明确事件。输入至少包含稳定的 `event_id`、`profile_id`、`video_id`、`action`、`base_version` 和首次事件时间 `occurred_at`；`not_fit_scene` 还必须包含 `scene_id`。
 
-- “换一个”：为同一场景启动新请求，并把上一条作为明确排除；不要绕过当前合法候选池。
-- “这个不错”：记录 `like`；如果只是播放，记录 `played`，不要擅自升级成喜欢。
-- “不喜欢”：记录 `dislike`，但只把用户明确表达作为负向证据。
-- “不适合现在”：记录 `not_fit_scene`，只影响当前场景，不污染全局厌恶。
-- “你觉得我喜欢什么”：读取当前画像的可读摘要，不展示证据账本或内部权重。
-- 修改或删除偏好：先复述将变更的具体字段，走画像补丁预览；未经用户确认不提交正式画像。
+- 实际打开或播放：`played`
+- 换一个或跳过：`skip`
+- 稍后看：`later`
+- 明确不喜欢：`dislike`
+- 只是不适合当前场景：`not_fit_scene`，必须带 `scene_id`
 
-## 失败与降级
+“换一个”记录 `skip` 后重新 claim 或启动实时流程；不要重复上一条。若用户同时说“不适合当前场景”和“换一个”，只记录更精确的 `not_fit_scene`，不要再重复记 `skip`。`shown` 通常由 queue/recommend 交付闭环记录，不能把展示当成喜欢。
 
-- `ok:false`：用简短中文说明可操作原因，不泄漏路径、堆栈或输入数据。
-- Hermes 输出被拒绝：接受门面的确定性回退，不自行扩大候选范围。
-- 空候选：明确说当前严格条件下没有合格内容；可以询问用户是否换场景或等待内容池更新，但不能切到旧宽松规则冒充结果。
-- 状态可恢复：若进程中断，使用 `recommend inspect --run-id` 继续当前 `next_action`，不要重放已完成动作。
-- 正式画像或内容闸门关闭：只保留预览，向用户说明尚未批准写入。
+## 画像、设置与隐私请求
 
-## 隐私边界
+- 查看画像：`profile inspect`，仅转述可读摘要和不确定性。
+- 修正画像：把明确授权的增量事实通过 `behavior import` 导入，执行 `profile prepare`，生成 `ProfileProposal` 后 `profile resolve`。只依据白名单事实，不把时间集中解释成自动播放。
+- 回滚画像：先说明目标版本，再调用 `profile rollback`。
+- 修改屏蔽项等显式设置：先 `settings inspect`，再以正确 `base_version` 调用 `settings update`。
+- 删除画像或设置：必须先调用对应 `delete-preview`，向用户复述精确范围并取得宿主要求的确认词，再调用 `delete`。
 
-- Hermes 画像分析只接收本地白名单提取后的全量 `behavior_evidence_batch`，不直接读取未经清洗的原始导出。
-- Phase E 过滤账本只保存证据 ID、枚举决策、可观察支持摘要和运行元数据；不保存标题、UP 主、完整提示或自由文本理由。
-- 白名单证据可以包含公开视频标题、UP 主、分区、由 `view_at` 得到的秒级 UTC 时间、本地日期、时长、观看进度、事实型每日计数和关注关系；不包含 Cookie、Token、UID、私信或原始文件路径。
-- 不把短暂试播、沉默、未点击或单次跳过推断为“不喜欢”。
-- Hermes memory 只保存简短可读画像投影和使用习惯；结构化画像、证据、反馈和审计仍以项目门面为真相源。
+导入行为必须包含明确授权、用途、保留边界和增量游标。未授权或来源不明时停止导入，但仍可使用现有合法画像和队列。
 
-## 定时维护
+## 每日维护
 
-定时任务只由仓库安装器配置：
+cron 或手动维护都只执行 `maintenance daily`。先 `profile inspect`：已有画像时使用其 `profile_id`；冷启动时固定使用 `profile_primary`，并在后续 `behavior import`、画像和维护调用中保持一致。每天使用稳定的日历运行标识，例如 `daily-2026-07-31`，同一天重试必须复用相同 `run_id`、`idempotency_key`、`now` 与有效期。
 
-- 每日 15:00：内容池刷新与候选健康检查；
-- 每周日 15:30：新增高价值证据的增量画像维护。
+1. 首次至少提交 `run_id`、`profile_id`、`idempotency_key`、`now`；只有存在明确授权的新行为增量时才附 `behavior_import`。
+2. 若返回 `action_required`，根据 `next_action.submission_type` 生成结果，并用同一运行参数提交以下包络之一：
 
-成功且无重要变化时保持安静；失败时只报告一次可操作错误。Skill 自己不得新增、修改或删除 cron。
+```json
+{"submission":{"type":"profile_proposal","proposal":{}}}
+```
+
+```json
+{"submission":{"type":"queue_selection","request_id":"<next_action.request_id>","queue_selection":{}}}
+```
+
+花括号内必须替换为严格符合 `next_action.request.output_schema` 的完整对象。
+3. 重复至 `completed`、`degraded` 或 `skipped`。每个 Hermes 输出最多两次，次数由宿主状态控制。
+4. `completed` 且无重要变化时保持安静；`degraded` 只报告失败阶段和可操作建议；`skipped` 说明缺少合法画像/行为即可。
+
+维护由宿主自行采集匿名公开内容、原子刷新内容池、为所有 active preset 生成完整一代队列。Skill 不自行联网采集、不逐文件更新，也不在失败时清空旧内容或旧队列。
+
+## 失败处理
+
+- `ok:false`：简短说明公开错误码和建议，不泄漏输入、路径、堆栈或凭据。
+- 版本冲突：重新 inspect/prepare 后使用新基础版本；不要覆盖状态。
+- 幂等冲突：说明同一标识绑定了不同输入，保留原运行，另一个真实用户动作才可换新标识。
+- 输出两次不合法：接受宿主降级或澄清，不扩大候选集。
+- 内容采集、画像或整代队列失败：继续使用上一份合法画像、内容池或队列。
+- 运行中断：复用原调用；`maintenance inspect` 可查看去标识化进度。
+
+Skill 不创建、修改、安装或删除 cron。定时任务只能由仓库管理器在产品负责人批准后处理。

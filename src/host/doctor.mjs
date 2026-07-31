@@ -32,19 +32,21 @@ export async function runHostDoctor(foundation) {
       && typeof foundation.queue.resolve === "function"
       && typeof foundation.queue.publish === "function"
       && typeof foundation.queue.claim === "function",
+    daily_maintenance: typeof foundation.maintenance.daily === "function",
     settings_ledger: typeof foundation.settings.update === "function",
     feedback_ledger: typeof foundation.feedback.record === "function"
   };
   const passed = permissions.passed && Object.values(capabilities).every(Boolean);
   return {
     schema_version: "host-doctor.v1",
-    status: passed ? "ready_022d" : "degraded",
+    status: passed ? "ready_022e" : "degraded",
     state_version: HOST_STATE_VERSION,
     state_created: initialized.created,
     permissions,
     capabilities,
     settings,
     feedback,
-    queue: await foundation.queue.inspect()
+    queue: await foundation.queue.inspect(),
+    maintenance: await foundation.maintenance.inspect()
   };
 }

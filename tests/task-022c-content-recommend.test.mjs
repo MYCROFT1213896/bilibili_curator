@@ -159,12 +159,10 @@ test("当前语义要求、Scene 软偏好与旧冻结配置都不参与候选�
   assert(!/recall|tasteProfile|hierarchyAware|recommendForScene/.test(source));
 });
 
-test("FinalSelection 拒绝候选外、错请求、错哈希、陌生证据和伪造 runtime", async (t) => {
+test("FinalSelection 拒绝候选外、错请求、错哈希、陌生证据和伪造 runtime，并最多重试一次", async (t) => {
   const foundation = await fixtureFoundation(t);
   await establishProfileAndScene(foundation, "scene_source_contract");
   await refreshContent(foundation, [video(1), video(2)], 0, "content_contract");
-  const request = await prepareFor(foundation, "recommend_contract", "scene_source_contract", null);
-  const valid = finalSelection(request, [request.hermes_input.candidates[0].video_id]);
   const mutations = [
     (value) => { value.selections[0].video_id = "BVoutside0000"; },
     (value) => { value.request_id = "recommend_other"; },
@@ -175,13 +173,36 @@ test("FinalSelection 拒绝候选外、错请求、错哈希、陌生证据和�
     (value) => { value.generated_by.runtime = "deterministic"; }
   ];
   for (const [index, mutate] of mutations.entries()) {
+    const request = await prepareFor(
+      foundation,
+      `recommend_contract_${index}`,
+      "scene_source_contract",
+      null
+    );
+    const valid = finalSelection(request, [request.hermes_input.candidates[0].video_id]);
     const candidate = structuredClone(valid);
     mutate(candidate);
-    await assert.rejects(foundation.recommend.resolve({
+    const rejected = await foundation.recommend.resolve({
       request_id: request.request_id,
       idempotency_key: `resolve_invalid_${index}`,
       final_selection: candidate
-    }), { code: "HOST_FINAL_SELECTION_INVALID" });
+    });
+    assert.equal(rejected.status, "retry_required");
+    assert.equal(rejected.attempts_remaining, 1);
+    assert.equal((await foundation.recommend.resolve({
+      request_id: request.request_id,
+      idempotency_key: `resolve_invalid_${index}`,
+      final_selection: candidate
+    })).replayed, true);
+    if (index === 0) {
+      const exhausted = await foundation.recommend.resolve({
+        request_id: request.request_id,
+        idempotency_key: "resolve_invalid_second",
+        final_selection: {}
+      });
+      assert.equal(exhausted.status, "no_selection");
+      assert.equal(exhausted.attempts_remaining, 0);
+    }
   }
 });
 
@@ -195,11 +216,13 @@ test("FinalSelection 过期与画像/场景/内容漂移会被明确拒绝", asy
   const expired = finalSelection(request, [request.hermes_input.candidates[0].video_id], {
     valid_until: new Date(Date.parse(NOW) + 5 * 60_000).toISOString()
   });
-  await assert.rejects(foundation.recommend.resolve({
+  const expiredResult = await foundation.recommend.resolve({
     request_id: request.request_id,
     idempotency_key: "resolve_expired",
     final_selection: expired
-  }), { code: "HOST_FINAL_SELECTION_EXPIRED" });
+  });
+  assert.equal(expiredResult.status, "retry_required");
+  assert(expiredResult.validation_errors.some((item) => item.code === "selection_expired"));
 
   nowMs = Date.parse(NOW);
   await refreshContent(foundation, [video(1)], 1, "content_drift_2");
@@ -254,6 +277,49 @@ test("展示前失效只从 Hermes 已选子集删除，不补位、不重做快
   assert.equal((await foundation.feedback.inspect()).event_count, 1);
 });
 
+test("实时终选写 shown 后中断会冻结收口时间，原输入重放不产生幂等冲突", async (t) => {
+  let nowMs = Date.parse(NOW);
+  let interrupt = true;
+  const foundation = await fixtureFoundation(t, {
+    clock: () => new Date(nowMs),
+    availabilityChecker: {
+      async check(videoId) {
+        return {
+          schema_version: "1.0",
+          status: "available",
+          bvid: videoId,
+          checked_at: new Date(nowMs).toISOString(),
+          code: "VERIFIED",
+          retryable: false
+        };
+      }
+    },
+    recommendHooks: {
+      async afterFeedback() {
+        if (interrupt) {
+          interrupt = false;
+          throw new Error("synthetic crash after recommend feedback");
+        }
+      }
+    }
+  });
+  await establishProfileAndScene(foundation, "scene_source_recovery");
+  await refreshContent(foundation, [video(1)], 0, "content_recovery");
+  const request = await prepareFor(foundation, "recommend_recovery", "scene_source_recovery", null);
+  const input = {
+    request_id: request.request_id,
+    idempotency_key: "resolve_recovery",
+    final_selection: finalSelection(request, [request.hermes_input.candidates[0].video_id])
+  };
+  await assert.rejects(foundation.recommend.resolve(input), /synthetic crash/);
+  assert.equal((await foundation.feedback.inspect()).event_count, 1);
+  nowMs += 60_000;
+  const recovered = await foundation.recommend.resolve(input);
+  assert.equal(recovered.status, "selected");
+  assert.equal((await foundation.feedback.inspect()).event_count, 1);
+  assert.equal((await foundation.recommend.resolve(input)).replayed, true);
+});
+
 test("空候选接受 no_selection 且不会调用可用性检查", async (t) => {
   let availabilityCalls = 0;
   const foundation = await fixtureFoundation(t, {
@@ -299,7 +365,8 @@ async function fixtureFoundation(t, options = {}) {
   const root = join(base, "host");
   const foundation = createHostFoundation(root, {
     clock: options.clock ?? (() => new Date(NOW)),
-    availabilityChecker: options.availabilityChecker
+    availabilityChecker: options.availabilityChecker,
+    recommendHooks: options.recommendHooks
   });
   await foundation.stateStore.initialize();
   return foundation;

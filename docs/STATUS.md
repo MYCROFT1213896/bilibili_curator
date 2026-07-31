@@ -4,7 +4,7 @@
 
 ## 一句话状态
 
-TASK-022 已进入实施：**022-A～D 已完成，下一阶段 022-E 尚未启动**。
+TASK-022 已进入实施：**022-A～E 已完成实现与隔离 QA，022-F 尚未启动**。
 旧 `ProductionRuntime` 仍可执行，但只作为迁移和回归参照，不再指导新功能设计。
 
 ## 当前与目标双状态
@@ -12,11 +12,11 @@ TASK-022 已进入实施：**022-A～D 已完成，下一阶段 022-E 尚未启�
 | 维度 | 当前可执行基线 | 已批准目标（实施中） |
 |---|---|---|
 | 宿主 | 六节点 `ProductionRuntime` | Hermes 是唯一宿主 Agent |
-| 工作手册 | 旧 vNext Skill 仍是现有业务入口 | `curator-host-cli` 已支持 behavior/profile/scene/content/settings/recommend；新 Skill 待 022-E |
+| 工作手册 | 默认 Hermes profile 尚未切换 | 仓库 v0.2.0 Skill 只允许 `curator-host-cli`，隔离加载已通过 |
 | 语义画像 | 旧链路仍含 Profile v3 等兼容层 | `minimal-profile.v1` 生命周期已由 022-B 实现 |
 | 推荐 | 旧联合召回、软打分与 Hermes 终选 | 本地硬过滤 + Hermes 语义终选已由 022-C 实现 |
 | 场景 | 旧 Scene Card/编译链路 | 临时场景编译 + 版本化预设场景已由 022-B 实现 |
-| 状态 | 旧业务仍读 `.runtime/production/` | `.runtime/production/host/` 已包含 A～D 私有状态 |
+| 状态 | 旧业务仍读 `.runtime/production/` | `.runtime/production/host/` 已包含 A～E 私有状态 |
 | 自动化 | 旧内容检查/画像维护定义 | 每日导入、内容刷新、预设队列生成 |
 
 切换条件是 TASK-022 A～E 实现并通过测试、Hermes 隔离实测和产品验收；022-F 再按批次
@@ -35,7 +35,8 @@ TASK-022 已进入实施：**022-A～D 已完成，下一阶段 022-E 尚未启�
 | TASK-022-B | COMPLETED（合成数据 QA） | 行为事实仓、画像生命周期与临时/预设场景已完成 |
 | TASK-022-C | COMPLETED（合成数据 QA） | 受控内容刷新、候选快照与实时终选已完成 |
 | TASK-022-D | COMPLETED（合成数据 QA） | 每日队列 generation、发布、领取与投递复核已完成 |
-| TASK-022-E～F | BACKLOG | 尚未启动，需产品负责人另行启动 |
+| TASK-022-E | COMPLETED（合成与隔离 QA） | 统一 Skill、maintenance daily、单一 cron 计划与 Hermes 隔离加载已完成 |
+| TASK-022-F | BACKLOG | 尚未启动，冻结代码暂不删除 |
 
 ## 022-A 完成结果
 
@@ -100,6 +101,26 @@ TASK-022 已进入实施：**022-A～D 已完成，下一阶段 022-E 尚未启�
 - `npm run test:task022d` 为 10/10，`npm test` 为 318/318；活动传递 import 图保持 30 个模块、
   0 个冻结依赖；本机正式空状态 doctor 为 `ready_022d`，22 个私有目录、1 个 VERSION 文件；
 - 本阶段只使用合成 fixture，没有读取真实行为、刷新真实内容、调用 Hermes 或安装 Skill/cron。
+
+## 022-E 完成结果
+
+- 新增 `maintenance daily/inspect`：按需导入已授权增量、维护 minimal 画像、匿名采集公开内容、
+  遍历全部 active preset、驱动 Hermes QueueSelection，并只在整代完整后原子发布；
+- daily 以运行锁、稳定请求哈希和不可变内容输入恢复中断；内容输入落盘后和 generation 落盘后的
+  人工崩溃测试都能复用原动作收口，同一运行并发只允许一个持锁者；
+- 公开采集器只调用热门与分区公开 API，过滤广告、重复和非法内容；局部失败写去敏诊断，整体失败
+  保留旧内容/队列；画像与队列输出均最多两次，实时 FinalSelection 也补齐两次尝试账本与
+  `shown` 前 pending receipt，反馈落盘后中断可用原输入收口；
+- 仓库 Skill 升级为 0.2.0，只允许 `node tools/curator-host-cli.mjs`；旧四角色提示词和旧双 cron
+  定义已移除，只准备 `bilibili-curator-vnext-daily-maintenance` 每日 15:00 计划，未安装；
+- Skill Creator 官方校验通过；全新只读前向测试发现的 `scene_request_id`、输入包络、稳定时间和
+  实时两次尝试问题均已修复并复测；Hermes Agent 0.19 临时 `HERMES_HOME` 将 Skill 识别为
+  `local / enabled`，离线 prompt-size 通过，临时目录已删除；
+- `npm run test:task022e` 为 19/19，`npm test` 为 329/329；活动传递 import 图为 34 个模块、
+  80 条边、0 个冻结依赖，精确白名单见 `docs/evidence/TASK-022E-ACTIVE-IMPORTS.md`；
+- 本机合成空状态 doctor 为 `ready_022e`，23 个私有目录、1 个 VERSION 文件。没有读取真实行为、
+  刷新真实内容、调用真实 provider、修改默认 Hermes profile/memory/cron、push、merge 或执行
+  022-F 删除。真实个人推荐与队列质量验收仍需产品负责人单独授权数据与默认 Hermes 安装。
 
 ## 022-A 已核销的硬启动前置
 
@@ -169,10 +190,10 @@ TASK-022 已进入实施：**022-A～D 已完成，下一阶段 022-E 尚未启�
 - 当前分支：`codex/task-022-host-architecture`；
 - 基点：`0d01b2b`；
 - 旧工作区 `/Users/mac/Documents/bilibili-curator-agent` 保留不动；
-- 022-A～D 代码位于当前隔离分支；本机 `.runtime/production/host/` 仍为空业务状态并继续被 Git 忽略；
-- 尚未修改或安装 Skill/cron，未 push、未 merge。
+- 022-A～E 代码位于当前隔离分支；本机 `.runtime/production/host/` 仍为空业务状态并继续被 Git 忽略；
+- 只修改了仓库内 Skill 包和 cron 计划；未安装默认 Hermes Skill/cron，未 push、未 merge。
 
 ## 下一步
 
-等待产品负责人另行启动 TASK-022-E。下一阶段才重写 Skill、实现 `maintenance daily` 并做真实
-Hermes 隔离与产品质量验收；不会自动读取真实行为、刷新真实内容、安装 Skill/cron、push 或 merge。
+TASK-022-E 已完成实现与隔离 QA。等待产品负责人决定是否单独批准默认 Hermes/cron 与真实数据验收，
+或另行启动 TASK-022-F；在明确指令前不安装、不读取真实数据、不 push/merge，也不删除冻结代码。
