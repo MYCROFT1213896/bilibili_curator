@@ -1,8 +1,8 @@
 # 宿主私有状态目标规格
 
-> **状态：022-A～C 已实现。** VERSION、权限、校验和、原子写、previous、锁、settings、
-> feedback、behavior、profiles、临时 selections、preset scenes、content 与实时候选快照已落地；
-> queue 待 022-D。
+> **状态：022-A～D 已实现。** VERSION、权限、校验和、原子写、previous、锁、settings、
+> feedback、behavior、profiles、临时 selections、preset scenes、content、实时候选快照与
+> queue generation/claim 状态均已落地。
 
 ## 根目录
 
@@ -18,7 +18,11 @@
   content/staging/
   content/versions/
   selections/<request-id>/
-  queues/
+  queues/active.json
+  queues/staging/
+  queues/generations/
+  queues/claims/
+  queues/tombstones/
   feedback/
   settings/active.json
   settings/versions/

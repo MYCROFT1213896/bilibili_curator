@@ -2,6 +2,7 @@ import { HostBehaviorStore } from "./behavior-store.mjs";
 import { HostContentStore } from "./content-store.mjs";
 import { HostFeedbackLedger } from "./feedback-ledger.mjs";
 import { HostProfileStore } from "./profile-store.mjs";
+import { HostQueueStore } from "./queue-store.mjs";
 import { HostRecommendStore } from "./recommend-store.mjs";
 import { HostSceneStore } from "./scene-store.mjs";
 import { HostSettingsStore } from "./settings-store.mjs";
@@ -42,6 +43,22 @@ export {
   HostRecommendStore
 } from "./recommend-store.mjs";
 export {
+  HOST_QUEUE_ACTIVE_SCHEMA_VERSION,
+  HOST_QUEUE_CLAIM_JOURNAL_SCHEMA_VERSION,
+  HOST_QUEUE_CLAIM_SCHEMA_VERSION,
+  HOST_QUEUE_DEFAULT_DEPTH,
+  HOST_QUEUE_DRAFT_SCHEMA_VERSION,
+  HOST_QUEUE_GENERATION_SCHEMA_VERSION,
+  HOST_QUEUE_MAX_DEPTH,
+  HOST_QUEUE_MIN_DEPTH,
+  HOST_QUEUE_PREPARE_SCHEMA_VERSION,
+  HOST_QUEUE_PROMPT_VERSION,
+  HOST_QUEUE_SELECTION_SCHEMA_VERSION,
+  HOST_QUEUE_TOMBSTONE_SCHEMA_VERSION,
+  QUEUE_SELECTION_SCHEMA,
+  HostQueueStore
+} from "./queue-store.mjs";
+export {
   HOST_PRESET_SCENE_SCHEMA_VERSION,
   HOST_SCENE_PREPARE_SCHEMA_VERSION,
   HOST_SCENE_SELECTION_SCHEMA_VERSION,
@@ -78,6 +95,15 @@ export function createHostFoundation(rootDirectory, options = {}) {
     settingsStore: settings,
     feedbackLedger: feedback
   }, options);
+  const queue = new HostQueueStore({
+    stateStore,
+    profileStore: profile,
+    sceneStore: scene,
+    contentStore: content,
+    settingsStore: settings,
+    feedbackLedger: feedback,
+    recommendStore: recommend
+  }, options);
   return {
     stateStore,
     behavior,
@@ -86,6 +112,7 @@ export function createHostFoundation(rootDirectory, options = {}) {
     content,
     settings,
     feedback,
-    recommend
+    recommend,
+    queue
   };
 }

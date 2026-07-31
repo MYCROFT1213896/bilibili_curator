@@ -1,7 +1,7 @@
 # 宿主工具门面目标规格
 
-> **状态：022-C 门面已实现。** 当前支持 doctor、behavior、profile、scene、content、settings 与
-> recommend；queue/maintenance 仍按 022-D/022-E 分阶段实现。
+> **状态：022-D 门面已实现。** 当前支持 doctor、behavior、profile、scene、content、settings、
+> recommend 与 queue；maintenance 留待 022-E。
 
 ## 通用协议
 
@@ -114,6 +114,20 @@ node tools/curator-host-cli.mjs <domain> <action> [--input-file <path>]
 - 单项失效只从 Hermes 已选结果删除；全部失效返回 `no_selection`；
 - 不从未选候选补位，不在 resolve 内重做 prepare，不调用旧确定性软终选。
 - resolve 成功投递后以确定性事件 ID 幂等记录 `shown`；工具重放不重复记账。
+
+## 022-D 每日队列契约
+
+- `queue prepare` 只接受 active preset，默认深度 5、可配置 3～10；临时 Scene Card 不参与枚举；
+- 合法候选为空时本地直接生成 empty 草稿，不请求 Hermes；其余情况只向 Hermes 发送与实时终选
+  相同边界内的画像、当前场景和过滤后公开候选；
+- `queue resolve` 严格绑定 QueueSelection 的请求、快照、版本、证据、顺序与时效；非法输出最多
+  修正一次，第二次仍失败即停止；
+- `queue publish` 必须精确覆盖全部 active preset，先写不可变 generation，再切 active pointer；
+  任一步失败保留旧 active，幂等重放可恢复已落盘但尚未切 pointer 的 generation；
+- `queue claim` 每次最多一条，按当前画像/场景版本、当前内容池成员、反馈、设置、硬资格和 B站
+  可用性逐项复核；旧 generation 只可复用当前池仍存在且合法的条目，失效项只写本 generation 的
+  tombstone，成功后才写 `shown` 与 claim journal；
+- empty 稳定返回 `no_selection`；队列耗尽、过期或版本漂移要求实时终选；明确临时要求始终绕过旧队列。
 
 ## 静态依赖闸门
 

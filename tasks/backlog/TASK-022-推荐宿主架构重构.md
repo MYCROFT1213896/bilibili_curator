@@ -1,6 +1,6 @@
 # TASK-022：Hermes 宿主策展架构重构（Skill + 工具 + 私有状态）
 
-**状态**：IN_PROGRESS（022-A～C 已完成，等待产品负责人启动 022-D）
+**状态**：IN_PROGRESS（022-A～D 已完成，022-E 尚未启动）
 
 **当前负责人**：ChatGPT
 
@@ -364,11 +364,16 @@ node tools/curator-host-cli.mjs <domain> <action>
 
 ### 022-D：每日队列与投递
 
-- [ ] 实现 `QueueSelection`、generation 和 active pointer；
-- [ ] 在 022-A 反馈账本上扩展队列专用 claim journal、generation 关联和 tombstone；
-- [ ] 实现 `queue prepare/resolve/publish/claim/inspect`；
-- [ ] 实现投递前当前硬资格、反馈、版本与 B站可用性复核；
-- [ ] 队列失败保留未超过硬有效期的上一代。
+- [x] 实现 `QueueSelection`、generation 和 active pointer；
+- [x] 在 022-A 反馈账本上扩展队列专用 claim journal、generation 关联和 tombstone；
+- [x] 实现 `queue prepare/resolve/publish/claim/inspect`；
+- [x] 实现投递前当前硬资格、反馈、版本与 B站可用性复核；
+- [x] 队列失败保留未超过硬有效期的上一代。
+
+完成记录（2026-07-31）：专项合成测试 10/10、全量 318/318，活动 import 图 30 个模块且无冻结依赖；
+正式空状态 doctor 为 `ready_022d`（22 个私有目录、1 个 VERSION 文件）。没有读取真实行为、刷新
+真实内容、调用 Hermes、安装 Skill/cron、push 或 merge。真实 Hermes 队列质量验收按既定阶段
+留待 022-E。
 
 ### 022-E：Skill、每日维护与验收
 

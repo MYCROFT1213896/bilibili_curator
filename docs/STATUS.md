@@ -4,19 +4,19 @@
 
 ## 一句话状态
 
-TASK-022 已进入实施：**022-A～C 已完成，下一阶段是 022-D 每日队列与投递**。
+TASK-022 已进入实施：**022-A～D 已完成，下一阶段 022-E 尚未启动**。
 旧 `ProductionRuntime` 仍可执行，但只作为迁移和回归参照，不再指导新功能设计。
 
 ## 当前与目标双状态
 
-| 维度 | 当前可执行基线 | 已批准目标（未实现） |
+| 维度 | 当前可执行基线 | 已批准目标（实施中） |
 |---|---|---|
 | 宿主 | 六节点 `ProductionRuntime` | Hermes 是唯一宿主 Agent |
 | 工作手册 | 旧 vNext Skill 仍是现有业务入口 | `curator-host-cli` 已支持 behavior/profile/scene/content/settings/recommend；新 Skill 待 022-E |
 | 语义画像 | 旧链路仍含 Profile v3 等兼容层 | `minimal-profile.v1` 生命周期已由 022-B 实现 |
 | 推荐 | 旧联合召回、软打分与 Hermes 终选 | 本地硬过滤 + Hermes 语义终选已由 022-C 实现 |
 | 场景 | 旧 Scene Card/编译链路 | 临时场景编译 + 版本化预设场景已由 022-B 实现 |
-| 状态 | 旧业务仍读 `.runtime/production/` | `.runtime/production/host/` 已包含 A～C 私有状态 |
+| 状态 | 旧业务仍读 `.runtime/production/` | `.runtime/production/host/` 已包含 A～D 私有状态 |
 | 自动化 | 旧内容检查/画像维护定义 | 每日导入、内容刷新、预设队列生成 |
 
 切换条件是 TASK-022 A～E 实现并通过测试、Hermes 隔离实测和产品验收；022-F 再按批次
@@ -34,7 +34,8 @@ TASK-022 已进入实施：**022-A～C 已完成，下一阶段是 022-D 每日�
 | TASK-022-A | COMPLETED（自动化与本机 doctor） | 干净资格模块、minimal-profile、状态、设置/反馈账本和 CLI 基础已完成 |
 | TASK-022-B | COMPLETED（合成数据 QA） | 行为事实仓、画像生命周期与临时/预设场景已完成 |
 | TASK-022-C | COMPLETED（合成数据 QA） | 受控内容刷新、候选快照与实时终选已完成 |
-| TASK-022-D～F | BACKLOG | 尚未启动；下一阶段是每日队列与投递 |
+| TASK-022-D | COMPLETED（合成数据 QA） | 每日队列 generation、发布、领取与投递复核已完成 |
+| TASK-022-E～F | BACKLOG | 尚未启动，需产品负责人另行启动 |
 
 ## 022-A 完成结果
 
@@ -83,6 +84,22 @@ TASK-022 已进入实施：**022-A～C 已完成，下一阶段是 022-D 每日�
 - 语义要求和 Scene 软偏好/权重不会改变候选快照；活动传递 import 图为 29 个模块、0 个冻结依赖；
 - `npm run test:task022c` 为 9/9，`npm test` 为 308/308；本机正式 doctor 为 `ready_022c`，
   18 个私有目录、1 个 VERSION 文件，业务状态仍为空，没有真实内容刷新或 Hermes 调用。
+
+## 022-D 完成结果
+
+- 新增独立 `QueueSelection` 严格契约，默认深度 5、可配置 3～10；请求、场景/画像/内容版本、
+  候选快照、证据、顺序、重复 ID、时效与 Hermes runtime 均在本地校验，同一快照最多两次尝试；
+- `queue prepare/resolve/publish/claim/inspect` 已接入统一 CLI；只接受 active preset，临时场景不会
+  进入每日队列，空合法集合直接形成确定性 empty，不请求 Hermes；
+- 发布采用不可变 generation + 单一 active pointer，必须精确覆盖全部 active preset；准备、解析或
+  发布失败不会切换旧 active，幂等重放可修复“generation 已落盘但 pointer 未切换”的中断窗口；
+- 预生成不写 `shown`；claim 每次最多一条，按当前画像/场景版本、反馈、显式设置、统一硬资格与
+  B站可用性逐项复核，局部失效写 tombstone，领取成功后写 shown 与 claim journal；
+- 明确临时要求直接返回实时终选路由；合法 empty 不实时重试，队列耗尽/过期/版本漂移才要求进入
+  实时终选；shown 后中断可用原 generation 和确定性事件 ID 幂等收口；
+- `npm run test:task022d` 为 10/10，`npm test` 为 318/318；活动传递 import 图保持 30 个模块、
+  0 个冻结依赖；本机正式空状态 doctor 为 `ready_022d`，22 个私有目录、1 个 VERSION 文件；
+- 本阶段只使用合成 fixture，没有读取真实行为、刷新真实内容、调用 Hermes 或安装 Skill/cron。
 
 ## 022-A 已核销的硬启动前置
 
@@ -152,11 +169,10 @@ TASK-022 已进入实施：**022-A～C 已完成，下一阶段是 022-D 每日�
 - 当前分支：`codex/task-022-host-architecture`；
 - 基点：`0d01b2b`；
 - 旧工作区 `/Users/mac/Documents/bilibili-curator-agent` 保留不动；
-- 022-A～C 代码位于当前隔离分支；本机 `.runtime/production/host/` 仍为空业务状态并继续被 Git 忽略；
+- 022-A～D 代码位于当前隔离分支；本机 `.runtime/production/host/` 仍为空业务状态并继续被 Git 忽略；
 - 尚未修改或安装 Skill/cron，未 push、未 merge。
 
 ## 下一步
 
-等待产品负责人明确启动 TASK-022-D。022-D 只能在现有候选快照与终选安全门上实现每日队列和
-单条投递，不能把旧 Runtime、Profile v3、联合召回或冻结语义模块接回活动路径；真实增量行为、
-真实内容刷新、Skill/cron 安装仍需单独授权。
+等待产品负责人另行启动 TASK-022-E。下一阶段才重写 Skill、实现 `maintenance daily` 并做真实
+Hermes 隔离与产品质量验收；不会自动读取真实行为、刷新真实内容、安装 Skill/cron、push 或 merge。

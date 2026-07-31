@@ -370,7 +370,7 @@ test("022-B CLI 门面只输出 JSON，尚未实施域继续稳定拒绝", async
   assert.equal(inspect.stderr, "");
   assert(!inspect.stdout.includes(root));
 
-  const planned = await runCli(["queue", "prepare"], root);
+  const planned = await runCli(["maintenance", "run"], root);
   assert.equal(planned.code, 1);
   assert.equal(JSON.parse(planned.stdout).error.code, "HOST_ACTION_NOT_IMPLEMENTED");
 });

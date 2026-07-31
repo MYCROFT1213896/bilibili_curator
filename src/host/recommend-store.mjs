@@ -210,7 +210,7 @@ export class HostRecommendStore {
         || Date.parse(now) > Date.parse(snapshot.expires_at)) {
         throw hostError("HOST_FINAL_SELECTION_EXPIRED", "FinalSelection 已过期或超出准备请求有效期");
       }
-      await this.#assertBindingsCurrent(snapshot);
+      await this.assertCandidateSnapshotCurrent(snapshot);
 
       let result;
       if (finalSelection.decision === "no_selection" || snapshot.sent_candidate_ids.length === 0) {
@@ -229,6 +229,34 @@ export class HostRecommendStore {
       await this.stateStore.writeRecord(resolutionPath, resolution, { preservePrevious: false });
       return { ...structuredClone(result), replayed: false };
     });
+  }
+
+  async getCandidateSnapshot(requestId) {
+    const normalizedRequestId = safeIdentifier(
+      requestId,
+      "HOST_REQUEST_ID_INVALID",
+      "推荐请求 ID 格式无效"
+    );
+    return structuredClone(validateSnapshot((await this.stateStore.readRecord(
+      `selections/${normalizedRequestId}/candidate-snapshot.json`,
+      { recover: false }
+    )).value));
+  }
+
+  async assertCandidateSnapshotCurrent(snapshot) {
+    const validated = validateSnapshot(snapshot);
+    const profile = await this.profileStore.getActiveRecord(validated.profile_id);
+    const content = await this.contentStore.getActiveRecord();
+    const scene = await this.#readScene({
+      kind: validated.bindings.scene_kind,
+      source_id: validated.bindings.scene_source_id
+    }, validated.profile_id);
+    if (profile.version !== validated.bindings.profile_version
+      || content.version !== validated.bindings.content_version
+      || scene.version !== validated.bindings.scene_version) {
+      throw hostError("HOST_SNAPSHOT_DRIFT", "画像、场景或内容池在终选前已经变化");
+    }
+    return true;
   }
 
   async #resolveSelected(snapshot, finalSelection, now) {
@@ -306,19 +334,6 @@ export class HostRecommendStore {
     return this.sceneStore.getActivePresetRecord(source.source_id);
   }
 
-  async #assertBindingsCurrent(snapshot) {
-    const profile = await this.profileStore.getActiveRecord(snapshot.profile_id);
-    const content = await this.contentStore.getActiveRecord();
-    const scene = await this.#readScene({
-      kind: snapshot.bindings.scene_kind,
-      source_id: snapshot.bindings.scene_source_id
-    }, snapshot.profile_id);
-    if (profile.version !== snapshot.bindings.profile_version
-      || content.version !== snapshot.bindings.content_version
-      || scene.version !== snapshot.bindings.scene_version) {
-      throw hostError("HOST_SNAPSHOT_DRIFT", "画像、场景或内容池在终选前已经变化");
-    }
-  }
 }
 
 function normalizePrepare(input, clock) {
@@ -378,7 +393,7 @@ function validateSnapshot(value) {
   return value;
 }
 
-function toPublicCandidate(video) {
+export function toPublicCandidate(video) {
   const candidate = {
     video_id: video.video_id,
     title: video.title,

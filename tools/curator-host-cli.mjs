@@ -91,7 +91,22 @@ async function main(argv) {
   if (domain === "recommend" && action === "resolve") {
     return { recommend_resolve: await foundation.recommend.resolve(await readInput(args)) };
   }
-  if (["queue", "maintenance"].includes(domain)) {
+  if (domain === "queue" && action === "prepare") {
+    return { queue_prepare: await foundation.queue.prepare(await readInput(args)) };
+  }
+  if (domain === "queue" && action === "resolve") {
+    return { queue_resolve: await foundation.queue.resolve(await readInput(args)) };
+  }
+  if (domain === "queue" && action === "publish") {
+    return { queue_publish: await foundation.queue.publish(await readInput(args)) };
+  }
+  if (domain === "queue" && action === "claim") {
+    return { queue_claim: await foundation.queue.claim(await readInput(args)) };
+  }
+  if (domain === "queue" && action === "inspect") {
+    return { queue: await foundation.queue.inspect() };
+  }
+  if (domain === "maintenance") {
     throw hostError("HOST_ACTION_NOT_IMPLEMENTED", "该宿主动作尚未到达对应实施阶段");
   }
   throw hostError("HOST_UNKNOWN_COMMAND", "不支持的宿主工具命令");
@@ -100,7 +115,7 @@ async function main(argv) {
 function help() {
   return {
     schema_version: "host-cli-help.v1",
-    stage: "022-C",
+    stage: "022-D",
     commands: {
       "doctor run": "检查状态版本、权限和当前宿主基础能力",
       "behavior inspect": "返回去标识化行为事实仓摘要",
@@ -119,12 +134,17 @@ function help() {
       "content inspect": "返回去标识化内容池摘要",
       "recommend prepare": "硬过滤并准备 Hermes 实时终选输入",
       "recommend resolve": "校验 FinalSelection 并执行展示前复核",
+      "queue prepare": "为一个 active preset 准备每日 QueueSelection 输入",
+      "queue resolve": "校验 Hermes 队列提案并生成待发布草稿",
+      "queue publish": "原子发布覆盖全部 active preset 的队列 generation",
+      "queue claim": "按顺序领取一条并在交付成功后记录 shown",
+      "queue inspect": "返回去标识化队列运行摘要",
       "settings inspect": "返回去标识化设置摘要",
       "settings update": "从 stdin 或 --input-file 接收版本化显式设置",
       "settings delete-preview": "预览显式设置删除范围",
       "settings delete": "从 stdin 或 --input-file 接收精确删除确认"
     },
-    planned_domains: ["queue", "maintenance"],
+    planned_domains: ["maintenance"],
     input_limit_bytes: 1_048_576
   };
 }

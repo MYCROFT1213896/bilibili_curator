@@ -34,6 +34,7 @@
     "test:task022a": "node --test tests/task-022a-host-foundation.test.mjs",
     "test:task022b": "node --test tests/task-022b-profile-scene.test.mjs",
     "test:task022c": "node --test tests/task-022c-content-recommend.test.mjs",
+    "test:task022d": "node --test tests/task-022d-queue.test.mjs",
     "test:coverage": "node --test --experimental-test-coverage tests/*.test.mjs"
   },
   "engines": {
