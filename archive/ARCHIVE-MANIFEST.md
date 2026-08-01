@@ -12,7 +12,7 @@
 | `docs/` | 已完成阶段的方案、QA、外援审查和旧规格 | 根目录现行文档与 `docs/specs/` |
 | `docs/legacy-root/architecture-diagram-path-b.excalidraw` | 旧主工作区遗留的 Harness/Path B 架构图 | `docs/ARCHITECTURE.md` 与生产 Runtime 规格 |
 | `docs/task-009/TASK-009-核心资产迁移到Skill-旧草案.md` | 未进入版本控制、且已被正式 TASK-009 与后续决策取代的早期草案 | `tasks/completed/TASK-009-配件接口设计与影子对比方案.md` |
-| `artifacts/task-014/` | 旧画像 HTML、诊断草稿和审查提示 | 私有运行目录中的版本化预览/账本 |
+| `artifacts/task-014/` | 真实画像及其审阅衍生产物已因隐私要求从 Git 历史删除 | 私有运行目录中的版本化预览/账本；不得再次归档入库 |
 
 归档后同步移除了仅由旧链路使用的 `@langchain/langgraph` 和
 `@huggingface/transformers` 运行依赖。

@@ -22,3 +22,6 @@ data/content-pool-real.json
 data/real-user-profile.json
 data/*.json.backup
 .runtime/
+# 真实画像及其审阅/报告衍生产物只能保存在私有运行目录，禁止归档入库
+archive/artifacts/task-014/
+archive/docs/task-014/
