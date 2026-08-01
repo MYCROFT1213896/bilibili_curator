@@ -1,7 +1,7 @@
 # TASK-022-F 冻结代码分批删除证据
 
-日期：2026-07-31  
-分支：`codex/task-022-host-architecture`  
+日期：2026-07-31
+分支：`codex/task-022-host-architecture`
 起点提交：`c7ccfcd feat: complete TASK-022-E maintenance and skill`
 
 ## 删除前置

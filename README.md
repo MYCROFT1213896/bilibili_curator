@@ -4,17 +4,17 @@
 
 ## 当前状态
 
-TASK-022 A～F 的工程实现、隔离 QA 与冻结代码清理已经完成：
+TASK-022 已完成工程实现、默认 Hermes Skill 安装和首轮真实链路验证：
 
 - 唯一仓库工具门面是 `node tools/curator-host-cli.mjs`；
 - Hermes 是唯一宿主 Agent，仓库 Skill 只编排受控工具，不直接编辑业务状态；
 - 已覆盖画像维护、简短描述场景编译、增量行为与公开内容池管理、实时终选和每日预设队列；
 - 旧六节点 `ProductionRuntime`、旧 API/CLI、Profile v3 软打分、层级 taxonomy、taste profile 与
   六通道召回已经物理删除；
-- 默认 Hermes Skill/cron 与真实个人数据验收仍未获单独批准，因此尚未宣称真实环境发布完成。
+- 实机发现的 SceneSpec 十字段契约和预设场景缺口已转交 TASK-023；cron、场景激活与正式质量验收尚未发布。
 
-项目不登录 B站，不读取 Cookie、Token、密码或浏览器登录数据。新增真实数据来源、真实 Skill 或 cron
-安装、push、merge 和旧工作树删除仍需单独批准。
+项目不登录 B站，不读取 Cookie、Token、密码或浏览器登录数据。新增真实数据来源、cron 安装、远端推送、
+正式发布和旧工作树删除仍需单独批准。
 
 ## 架构概览
 
@@ -42,7 +42,7 @@ npm install
 npm test
 ```
 
-上述测试目前主要证明旧基线和可保留能力；不能据此宣称 TASK-022 已完成。新测试分类和阶段闸门见
+上述测试覆盖当前宿主基线，但不能单独替代 Hermes 实机与用户可感知验收。测试分类和阶段闸门见
 [`docs/TESTING.md`](docs/TESTING.md)。
 
 ## 操作边界
@@ -61,7 +61,7 @@ npm test
 - [当前决策](docs/DECISIONS.md)
 - [隐私边界](docs/PRIVACY.md)
 - [测试策略](docs/TESTING.md)
-- [TASK-022 实施卡](tasks/backlog/TASK-022-推荐宿主架构重构.md)
+- [TASK-022 完成卷宗](tasks/completed/TASK-022-推荐宿主架构重构.md)
 - [目标宿主规格](docs/specs/host-agent.md)
 - [目标工具规格](docs/specs/host-tools.md)
 - [目标状态规格](docs/specs/host-state.md)

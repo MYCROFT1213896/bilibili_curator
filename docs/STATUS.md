@@ -1,26 +1,27 @@
 # 当前状态
 
-最后更新：2026-07-31。
+最后更新：2026-08-01。
 
 ## 一句话状态
 
-TASK-022 的 **022-A～F 已完成工程实现、隔离 QA 与冻结代码清理**。
-旧 `ProductionRuntime`、旧 API/CLI 和冻结语义层已物理删除；默认 Hermes/cron 与真实质量验收仍待单独批准。
+TASK-022 已完成宿主架构切换、默认 Hermes Skill 安装和首轮真实链路验证。
+实机发现的 SceneSpec 十字段契约与预设场景缺口已转交 TASK-023；cron、场景激活和正式质量验收尚未发布。
 
 ## 当前与目标双状态
 
 | 维度 | 当前可执行基线 | 已批准目标（实施中） |
 |---|---|---|
 | 宿主 | 旧六节点 Runtime 已删除 | Hermes 是唯一宿主 Agent |
-| 工作手册 | 默认 Hermes profile 尚未安装 | 仓库 v0.2.0 Skill 只允许 `curator-host-cli`，隔离加载已通过 |
+| 工作手册 | 默认 Hermes 环境已安装仓库 Skill | v0.2.0 Skill 只允许 `curator-host-cli`；实机问题转交 TASK-023 |
 | 语义画像 | Profile v3 语义层已删除 | `minimal-profile.v1` 生命周期已由 022-B 实现 |
 | 推荐 | 旧联合召回与软打分已删除 | 本地硬过滤 + Hermes 语义终选已由 022-C 实现 |
 | 场景 | 旧运行时编排已删除 | 临时场景编译 + 版本化预设场景已由 022-B 实现 |
 | 状态 | 旧 Runtime 状态代码已删除 | `.runtime/production/host/` 是唯一活动私有状态根 |
 | 自动化 | 旧双任务定义已删除 | 每日导入、内容刷新、预设队列生成；计划未真实安装 |
 
-工程切换与清理已经完成，但这不等同于真实环境发布。默认 Hermes Skill/cron、真实行为数据读取、
-真实推荐与队列质量验收仍需产品负责人单独授权。
+工程切换、Skill 安装和真实链路启动已经完成，但这不等同于场景正式发布。首轮 Hermes 实机验证因
+SceneSpec 十字段契约报错和运行时无预设场景而暂停；系统没有绕过错误，修复与继续验收已转交
+TASK-023。cron、真实行为数据读取、场景激活和正式质量验收仍需按任务边界单独授权。
 
 ## 当前任务台
 
@@ -37,6 +38,8 @@ TASK-022 的 **022-A～F 已完成工程实现、隔离 QA 与冻结代码清理
 | TASK-022-D | COMPLETED（合成数据 QA） | 每日队列 generation、发布、领取与投递复核已完成 |
 | TASK-022-E | COMPLETED（合成与隔离 QA） | 统一 Skill、maintenance daily、单一 cron 计划与 Hermes 隔离加载已完成 |
 | TASK-022-F | COMPLETED（清理 QA） | 三批清理完成；第三批确认实验代码从未迁入，保留 taxonomy 与 minimal 白名单 |
+| TASK-022 | COMPLETED（实机发现项已转交） | 默认 Hermes Skill 已安装；首轮真实验证发现的问题由 TASK-023 接续 |
+| TASK-023 | BACKLOG（计划已批准） | 修复十字段契约，建立首批 inactive preset 与可靠路由 |
 
 ## 022-A 完成结果
 
@@ -134,7 +137,16 @@ TASK-022 的 **022-A～F 已完成工程实现、隔离 QA 与冻结代码清理
   `taxonomy.mjs` 与 `tests/taxonomy-schema.test.mjs` 均保留；
 - 精确分批清单和恢复规则见
   [`TASK-022F-DELETION-BATCHES.md`](evidence/TASK-022F-DELETION-BATCHES.md)。未读取真实个人数据，
-  未安装默认 Skill/cron，未 push、merge 或删除旧工作树。
+  当时尚未安装默认 Skill/cron，未 push、merge 或删除旧工作树。
+
+## TASK-022 实机收尾
+
+- 2026-08-01，产品负责人已在 Hermes 环境安装仓库 Skill，并发起真实通勤推荐验证；
+- 场景编译暴露 `field_confidence` 十字段路径未完整公开的问题，两次生成机会耗尽后按设计停止；
+- 正式运行时没有 active preset，通勤等高频场景无法复用稳定卡片或队列；
+- 产品负责人决定暂停本轮用户可感知验收，不绕过 Schema、不放宽约束，先实施 TASK-023；
+- 上述发现不回滚 TASK-022 的宿主架构交付，后续由 TASK-023 修复契约、建立 inactive preset 和路由，
+  再按 TASK-024 边界完成真实供给、逐场景激活与质量验收。
 
 ## 022-A 已核销的硬启动前置
 
@@ -204,9 +216,9 @@ TASK-022 的 **022-A～F 已完成工程实现、隔离 QA 与冻结代码清理
 - 基点：`0d01b2b`；
 - 旧工作区 `/Users/mac/Documents/bilibili-curator-agent` 保留不动；
 - 022-A～E 代码位于当前隔离分支；本机 `.runtime/production/host/` 仍为空业务状态并继续被 Git 忽略；
-- 只修改了仓库内 Skill 包和 cron 计划；未安装默认 Hermes Skill/cron，未 push、未 merge。
+- 默认 Hermes Skill 已安装；cron 未安装，远端尚未 push，本状态记录时 TASK-022 尚未合并。
 
 ## 下一步
 
-等待产品负责人决定是否单独批准默认 Hermes/cron 安装、真实数据读取与用户可感知质量验收；
-在明确指令前不安装、不读取真实数据、不 push/merge，也不删除旧工作树。
+从已合并的 TASK-022 工程基线启动 TASK-023；本轮只实现任务卡批准的预设场景基础设施、十字段契约和
+可靠路由，不激活场景、不安装 cron、不扩大真实数据授权。远端推送、正式发布和旧工作树删除仍需单独批准。
