@@ -39,7 +39,7 @@ TASK-023。cron、真实行为数据读取、场景激活和正式质量验收�
 | TASK-022-E | COMPLETED（合成与隔离 QA） | 统一 Skill、maintenance daily、单一 cron 计划与 Hermes 隔离加载已完成 |
 | TASK-022-F | COMPLETED（清理 QA） | 三批清理完成；第三批确认实验代码从未迁入，保留 taxonomy 与 minimal 白名单 |
 | TASK-022 | COMPLETED（实机发现项已转交） | 默认 Hermes Skill 已安装；首轮真实验证发现的问题由 TASK-023 接续 |
-| TASK-023 | BACKLOG（计划已批准） | 修复十字段契约，建立首批 inactive preset 与可靠路由 |
+| TASK-023 | IN_PROGRESS（计划基线已提交） | 修复十字段契约，建立首批 inactive preset 与可靠路由 |
 
 ## 022-A 完成结果
 
@@ -212,13 +212,13 @@ TASK-023。cron、真实行为数据读取、场景激活和正式质量验收�
 ## Git 与工作区
 
 - 当前工作区：`/Users/mac/Documents/bilibili-curator-agent-host-architecture`；
-- 当前分支：`codex/task-022-host-architecture`；
+- 当前分支：`codex/task-023-preset-scenes`，基于已合并 TASK-022 的本地 `main`；
 - 基点：`0d01b2b`；
 - 旧工作区 `/Users/mac/Documents/bilibili-curator-agent` 保留不动；
 - 022-A～E 代码位于当前隔离分支；本机 `.runtime/production/host/` 仍为空业务状态并继续被 Git 忽略；
-- 默认 Hermes Skill 已安装；cron 未安装，远端尚未 push，本状态记录时 TASK-022 尚未合并。
+- 默认 Hermes Skill 已安装；cron 未安装；TASK-022 已 fast-forward 合并到本地 `main`，远端尚未 push。
 
 ## 下一步
 
-从已合并的 TASK-022 工程基线启动 TASK-023；本轮只实现任务卡批准的预设场景基础设施、十字段契约和
+TASK-023 已从合并后的 TASK-022 工程基线启动；本轮只实现任务卡批准的预设场景基础设施、十字段契约和
 可靠路由，不激活场景、不安装 cron、不扩大真实数据授权。远端推送、正式发布和旧工作树删除仍需单独批准。

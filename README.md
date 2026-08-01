@@ -62,6 +62,7 @@ npm test
 - [隐私边界](docs/PRIVACY.md)
 - [测试策略](docs/TESTING.md)
 - [TASK-022 完成卷宗](tasks/completed/TASK-022-推荐宿主架构重构.md)
+- [TASK-023 当前实施卡](tasks/backlog/TASK-023-预设场景设计.md)
 - [目标宿主规格](docs/specs/host-agent.md)
 - [目标工具规格](docs/specs/host-tools.md)
 - [目标状态规格](docs/specs/host-state.md)
